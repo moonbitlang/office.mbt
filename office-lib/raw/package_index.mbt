@@ -1605,7 +1605,7 @@ fn read_bounded_archive(data : BytesView) -> @zip.Archive raise RawError {
       }),
     )
   }
-  let archive = @zip.read(
+  let archive = @zip.read_all(
     data,
     limits=ReadLimits(
       max_package_bytes=raw_max_package_bytes,
@@ -1614,7 +1614,7 @@ fn read_bounded_archive(data : BytesView) -> @zip.Archive raise RawError {
       max_total_uncompressed_bytes=raw_max_total_uncompressed_bytes,
     ),
   ) catch {
-    ZipError(LimitExceeded(kind, limit, actual), _) =>
+    ZipError(LimitExceeded(kind~, limit~, observed=actual), _) =>
       raise raw_error(
         "office.raw.resource_limit",
         "ZIP package exceeds the bounded \{zip_limit_kind_name(kind)} limit",

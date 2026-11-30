@@ -18,11 +18,11 @@ test "validate_ooxml_package flags a missing relationship target" {
   let workbook = @xlsx.Workbook::new()
   ignore(workbook.add_sheet("Sheet1"))
   // drop xl/workbook.xml so the root rels target dangles
-  let archive = @zip.read(@xlsx.write(workbook))
+  let archive = @zip.read_all(@xlsx.write(workbook))
   let broken = @zip.Archive()
   for entry in archive.entries() {
     if entry.name() != "xl/workbook.xml" {
-      broken.add(entry.name(), entry.data())
+      broken.insert(entry.name(), entry.data())
     }
   }
   let problems = @xlsx.validate_ooxml_package(@zip.write(broken, preserve=true))
@@ -40,7 +40,7 @@ test "validate_ooxml_package flags a missing relationship target" {
 test "OOXML validation decodes targets and ignores foreign relationship names" {
   let workbook = @xlsx.Workbook::new()
   ignore(workbook.add_sheet("Sheet1"))
-  let archive = @zip.read(@xlsx.write(workbook))
+  let archive = @zip.read_all(@xlsx.write(workbook))
   let root_rels = match archive.get("_rels/.rels") {
     Some(data) =>
       @encoding/utf8.decode(data) catch {
@@ -57,7 +57,7 @@ test "OOXML validation decodes targets and ignores foreign relationship names" {
     new="<Relationship Id=\"escaped\" Type=\"urn:test\" Target=\"custom/a&amp;b.xml\"/><v:Relationship Id=\"foreign\" Type=\"urn:test\" Target=\"missing.xml\"/></Relationships>",
   )
   assert_true(archive.replace("_rels/.rels", @encoding/utf8.encode(injected)))
-  archive.add("custom/a&b.xml", @encoding/utf8.encode("<custom/>"))
+  archive.insert("custom/a&b.xml", @encoding/utf8.encode("<custom/>"))
   debug_inspect(
     @xlsx.validate_ooxml_package(@zip.write(archive, preserve=true)),
     content=(
@@ -70,13 +70,13 @@ test "OOXML validation decodes targets and ignores foreign relationship names" {
 test "validate_ooxml_package flags an undeclared content type" {
   let workbook = @xlsx.Workbook::new()
   ignore(workbook.add_sheet("Sheet1"))
-  let archive = @zip.read(@xlsx.write(workbook))
+  let archive = @zip.read_all(@xlsx.write(workbook))
   let broken = @zip.Archive()
   for entry in archive.entries() {
-    broken.add(entry.name(), entry.data())
+    broken.insert(entry.name(), entry.data())
   }
   // add a part with an extension no Default/Override covers
-  broken.add("xl/mystery.dat", b"\x00\x01\x02")
+  broken.insert("xl/mystery.dat", b"\x00\x01\x02")
   let problems = @xlsx.validate_ooxml_package(@zip.write(broken, preserve=true))
   inspect(
     problems
@@ -100,7 +100,7 @@ test "validate_ooxml_package flags a corrupt archive" {
 ///|
 test "validate_ooxml_package classifies CRC corruption as unreadable" {
   let archive = @zip.Archive()
-  archive.add("payload.bin", b"alpha", compression=Store)
+  archive.insert("payload.bin", b"alpha", compression=Store)
   let bytes = @zip.write(archive, preserve=true).to_array()
   let original : Bytes = b"alpha"
   let replacement : Bytes = b"bravo"
@@ -129,7 +129,7 @@ test "OOXML validation reuses bounded archives and validates plain ones" {
   ignore(workbook.add_sheet("Sheet1"))
   let bytes = @xlsx.write(workbook)
   let limits = @xlsx.ReadLimits::new()
-  let bounded = @zip.read(
+  let bounded = @zip.read_all(
     bytes,
     limits=ReadLimits(
       max_package_bytes=limits.max_package_bytes(),
@@ -144,7 +144,10 @@ test "OOXML validation reuses bounded archives and validates plain ones" {
       #|[]
     ),
   )
-  let plain = @xlsx.validate_ooxml_bounded_archive(@zip.read(bytes), limits~)
+  let plain = @xlsx.validate_ooxml_bounded_archive(
+    @zip.read_all(bytes),
+    limits~,
+  )
   debug_inspect(
     plain,
     content=(
@@ -176,7 +179,7 @@ test "OOXML validation applies XML limits before scanning relationships" {
 ///|
 test "OOXML validation follows XML content types beyond file suffixes" {
   let archive = @zip.Archive()
-  archive.add(
+  archive.insert(
     "[Content_Types].xml",
     @encoding/utf8.encode(
       (
@@ -189,7 +192,7 @@ test "OOXML validation follows XML content types beyond file suffixes" {
       ),
     ),
   )
-  archive.add(
+  archive.insert(
     "_rels/.rels",
     @encoding/utf8.encode(
       (
@@ -200,7 +203,7 @@ test "OOXML validation follows XML content types beyond file suffixes" {
       ),
     ),
   )
-  archive.add(
+  archive.insert(
     "xl/workbook.xml",
     @encoding/utf8.encode(
       (
@@ -208,7 +211,7 @@ test "OOXML validation follows XML content types beyond file suffixes" {
       ),
     ),
   )
-  archive.add(
+  archive.insert(
     "xl/_rels/workbook.xml.rels",
     @encoding/utf8.encode(
       (
@@ -220,7 +223,7 @@ test "OOXML validation follows XML content types beyond file suffixes" {
     ),
   )
   let oversized = @encoding/utf8.encode(" ".repeat(2048))
-  archive.add("xl/worksheets/%E6%96%87.dat", oversized)
+  archive.insert("xl/worksheets/%E6%96%87.dat", oversized)
   let limit = 1024
   let result : Result[Array[String], Error] = Ok(
     @xlsx.validate_ooxml_package(
@@ -284,7 +287,7 @@ test "OOXML validation enforces aggregate markup tokens" {
 test "OOXML validation bounds relationship findings and scan retention" {
   let workbook = @xlsx.Workbook::new()
   ignore(workbook.add_sheet("Sheet1"))
-  let archive = @zip.read(@xlsx.write(workbook))
+  let archive = @zip.read_all(@xlsx.write(workbook))
   let rels = StringBuilder()
   rels.write_string(
     "<?xml version=\"1.0\" encoding=\"UTF-8\"?>" +
@@ -355,7 +358,7 @@ test "OOXML validation charges relationship records package-wide" {
 test "OOXML validation counts case-varied relationship parts with XML whitespace" {
   let workbook = @xlsx.Workbook::new()
   ignore(workbook.add_sheet("Sheet1"))
-  let source = @zip.read(@xlsx.write(workbook))
+  let source = @zip.read_all(@xlsx.write(workbook))
   let archive = @zip.Archive()
   for entry in source.entries() {
     if entry.name().has_suffix(".rels") {
@@ -364,14 +367,14 @@ test "OOXML validation counts case-varied relationship parts with XML whitespace
       }
       let name = entry.name()
       let case_varied_name = name[:name.length() - 5].to_owned() + ".RELS"
-      archive.add(
+      archive.insert(
         case_varied_name,
         @encoding/utf8.encode(
           xml.replace_all(old="<Relationship ", new="<Relationship\n"),
         ),
       )
     } else {
-      archive.add(entry.name(), entry.data())
+      archive.insert(entry.name(), entry.data())
     }
   }
   let limits = @xlsx.ReadLimits::with_values(max_relationship_records=1)

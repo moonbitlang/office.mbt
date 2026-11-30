@@ -3,7 +3,7 @@
 /// each case below can corrupt exactly one construct. Fails the test if the
 /// target substring is absent (the corruption must actually apply).
 fn corrupt_sheet1(bytes : Bytes, old : String, new : String) -> Bytes raise {
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let part = "xl/worksheets/sheet1.xml"
   let sheet_xml = match archive.get(part) {
     Some(value) => @encoding/utf8.decode(value)
@@ -16,10 +16,14 @@ fn corrupt_sheet1(bytes : Bytes, old : String, new : String) -> Bytes raise {
   let rebuilt = @zip.Archive()
   for entry in archive.entries() {
     if entry.name() != part {
-      rebuilt.add(entry.name(), entry.data(), compression=entry.compression())
+      rebuilt.insert(
+        entry.name(),
+        entry.data(),
+        compression=entry.compression(),
+      )
     }
   }
-  rebuilt.add(part, @encoding/utf8.encode(updated))
+  rebuilt.insert(part, @encoding/utf8.encode(updated))
   @zip.write(rebuilt, preserve=true)
 }
 
@@ -186,7 +190,7 @@ test "malformed defined name is rejected" {
   ignore(workbook.add_sheet("Sheet1"))
   workbook.set_defined_name(@xlsx.DefinedName::new("block", "Sheet1!$A$1"))
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let part = "xl/workbook.xml"
   let workbook_xml = @encoding/utf8.decode(archive.get(part).unwrap())
   inspect(workbook_xml.contains("</definedName>"), content="true")
@@ -194,9 +198,13 @@ test "malformed defined name is rejected" {
   let rebuilt = @zip.Archive()
   for entry in archive.entries() {
     if entry.name() != part {
-      rebuilt.add(entry.name(), entry.data(), compression=entry.compression())
+      rebuilt.insert(
+        entry.name(),
+        entry.data(),
+        compression=entry.compression(),
+      )
     }
   }
-  rebuilt.add(part, @encoding/utf8.encode(updated))
+  rebuilt.insert(part, @encoding/utf8.encode(updated))
   expect_invalid_xml(@zip.write(rebuilt, preserve=true))
 }

@@ -4,7 +4,7 @@ fn rewrite_content_types_fragment(
   old : String,
   replacement : String,
 ) -> Bytes raise {
-  let source = @zip.read(data)
+  let source = @zip.read_all(data)
   let result = @zip.Archive()
   let mut replaced = false
   for entry in source.entries() {
@@ -19,7 +19,7 @@ fn rewrite_content_types_fragment(
     } else {
       entry.data().to_owned()
     }
-    result.add(entry.name(), payload, compression=entry.compression())
+    result.insert(entry.name(), payload, compression=entry.compression())
   }
   if !replaced {
     fail("fixture did not contain [Content_Types].xml")
@@ -95,7 +95,7 @@ fn transaction_zip_eocd(bytes : Array[Byte]) -> Int32 raise {
 
 ///|
 fn transaction_zip_with_descriptors(data : BytesView) -> Bytes raise {
-  let source = @zip.read(data)
+  let source = @zip.read_all(data)
   let result : Array[Byte] = []
   let writer = @zip.Writer(chunk => chunk.iter().each(byte => result.push(byte)))
   for entry in source.entries() {
@@ -116,13 +116,13 @@ fn transaction_zip_with_directories(
   data : BytesView,
   names : Array[String],
 ) -> Bytes raise {
-  let source = @zip.read(data)
+  let source = @zip.read_all(data)
   let result = @zip.Archive()
   for name in names {
-    result.add(name, b"")
+    result.insert(name, b"")
   }
   for entry in source.entries() {
-    result.add(entry.name(), entry.data(), compression=entry.compression())
+    result.insert(entry.name(), entry.data(), compression=entry.compression())
   }
   @zip.write(result, preserve=true)
 }
@@ -476,7 +476,7 @@ async test "custom identifier cannot replace portable input validation" {
   with_transaction_test_dir(directory => {
     let input = "\{directory}/input.docx"
     let readable_zip = @zip.Archive()
-    readable_zip.add("not-office.txt", b"readable zip")
+    readable_zip.insert("not-office.txt", b"readable zip")
     write_test_file(input, @zip.write(readable_zip, preserve=true))
     let identifier_calls = Ref(0)
     let mutated = Ref(false)
@@ -513,7 +513,7 @@ async test "custom identifier cannot replace portable candidate validation" {
     let original = @word.new_blank_docx()
     write_test_file(input, original)
     let readable_zip = @zip.Archive()
-    readable_zip.add("not-office.txt", b"readable zip")
+    readable_zip.insert("not-office.txt", b"readable zip")
     let invalid_candidate = @zip.write(readable_zip, preserve=true)
     let identifier_calls = Ref(0)
     let identifier = @transaction.transaction_identifier("custom-docx", (
@@ -666,7 +666,7 @@ async test "transaction callbacks receive isolated forks of one bounded archive"
     ) => {
       assert_true(archive.get("[Content_Types].xml") is Some(_))
       let format = @office.detect_archive_format(path, archive)
-      archive.add("identifier-only.bin", b"identifier")
+      archive.insert("identifier-only.bin", b"identifier")
       identifier_seen.val = true
       format
     })
@@ -677,7 +677,7 @@ async test "transaction callbacks receive isolated forks of one bounded archive"
     ) => {
       assert_true(archive.get("identifier-only.bin") is None)
       assert_true(archive.get("mutation-only.bin") is None)
-      archive.add("validator-only.bin", b"validator")
+      archive.insert("validator-only.bin", b"validator")
       validator_seen.val = true
       []
     })
@@ -685,7 +685,7 @@ async test "transaction callbacks receive isolated forks of one bounded archive"
       @transaction.transaction_options(input),
       (_format, bytes, archive, _budget) => {
         assert_true(archive.get("identifier-only.bin") is None)
-        archive.add("mutation-only.bin", b"mutation")
+        archive.insert("mutation-only.bin", b"mutation")
         mutation_seen.val = true
         @transaction.transaction_mutation(bytes)
       },

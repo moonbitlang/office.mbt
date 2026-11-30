@@ -11,7 +11,7 @@ test "get base color priority" {
 test "get base color from theme and indexed colors" {
   let workbook = @xlsx.Workbook::new()
   ignore(workbook.add_sheet("Sheet1"))
-  let archive = @zip.read(@xlsx.write(workbook)) catch {
+  let archive = @zip.read_all(@xlsx.write(workbook)) catch {
     err => fail("zip read failed: \{err}")
   }
   let theme_xml =
@@ -50,15 +50,18 @@ test "get base color from theme and indexed colors" {
   let updated_archive = @zip.Archive()
   for entry in archive.entries() {
     if entry.name() != "xl/theme/theme1.xml" && entry.name() != "xl/styles.xml" {
-      updated_archive.add(
+      updated_archive.insert(
         entry.name(),
         entry.data(),
         compression=entry.compression(),
       )
     }
   }
-  updated_archive.add("xl/theme/theme1.xml", @encoding/utf8.encode(theme_xml))
-  updated_archive.add("xl/styles.xml", @encoding/utf8.encode(updated_styles))
+  updated_archive.insert(
+    "xl/theme/theme1.xml",
+    @encoding/utf8.encode(theme_xml),
+  )
+  updated_archive.insert("xl/styles.xml", @encoding/utf8.encode(updated_styles))
   let updated_bytes = @zip.write(updated_archive, preserve=true) catch {
     ZipError(_, message) => fail("zip write failed: \{message}")
   }
@@ -66,7 +69,7 @@ test "get base color from theme and indexed colors" {
   inspect(parsed.get_base_color("", 0, theme_color=4), content="ABCDEF")
   inspect(parsed.get_base_color("", 1), content="654321")
   let roundtrip = @xlsx.write(parsed)
-  let roundtrip_archive = @zip.read(roundtrip) catch {
+  let roundtrip_archive = @zip.read_all(roundtrip) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let roundtrip_theme = match roundtrip_archive.get("xl/theme/theme1.xml") {

@@ -323,7 +323,7 @@ test "page breaks survive read and rewrite" {
   workbook.insert_page_break("Sheet1", "C1")
   let reread = @xlsx.read(@xlsx.write(workbook))
   let second = @xlsx.write(reread)
-  let archive = @zip.read(second)
+  let archive = @zip.read_all(second)
   let sheet_xml = @encoding/utf8.decode(
     archive.get("xl/worksheets/sheet1.xml").unwrap(),
   )
@@ -367,7 +367,7 @@ test "sparkline long-tail options survive read and rewrite" {
   workbook.add_sparkline_options("Sheet1", opts)
   let reread = @xlsx.read(@xlsx.write(workbook))
   let second = @xlsx.write(reread)
-  let archive = @zip.read(second)
+  let archive = @zip.read_all(second)
   let sheet_xml = @encoding/utf8.decode(
     archive.get("xl/worksheets/sheet1.xml").unwrap(),
   )

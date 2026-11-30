@@ -15,7 +15,7 @@ import {
   "moonbitlang/mbtexcel/batch",
   "moonbitlang/mbtexcel/xlsx",
   "moonbitlang/mbtexcel/xlsx2html",
-  "moonbit-community/flate/zip",
+  "moonbitlang/core/archive/zip",
   "moonbitlang/pagelayout",
   "moonbitlang/pagelayout/pptx" @pagelayout_pptx,
   "moonbitlang/pagelayout/fonts" @layout_fonts,
@@ -48,3 +48,7 @@ import {
 supported_targets = "native+wasm"
 
 pkgtype(kind: "executable")
+
+options(
+  "allow-experimental-packages": [ "moonbitlang/core/archive/zip" ],
+)

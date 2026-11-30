@@ -6,7 +6,7 @@ test "ignored errors write and roundtrip" {
   sheet.add_ignored_errors("A1", EvalError)
   sheet.add_ignored_errors("B2:C3", NumberStoredAsText)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let sheet_xml = match archive.get("xl/worksheets/sheet1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing sheet xml")
@@ -57,7 +57,7 @@ test "ignored errors workbook parity (all types + errors)" {
   }
   workbook.add_ignored_errors("Sheet1", "A1", EvalError)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let sheet_xml = match archive.get("xl/worksheets/sheet1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing sheet xml")

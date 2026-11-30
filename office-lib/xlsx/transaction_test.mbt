@@ -227,11 +227,11 @@ async test "oversized relationship metadata fails closed before publication" {
     let input = "\{directory}/input.xlsx"
     let output = "\{directory}/output.xlsx"
     let original = xlsx_transaction_fixture()
-    let archive = @zip.read(original)
+    let archive = @zip.read_all(original)
     let target = "x".repeat(
       @engine.ReadLimits::new().max_relationship_target_chars() + 1,
     )
-    archive.add(
+    archive.insert(
       "xl/custom/_rels/item.xml.rels",
       @utf8.encode(
         "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"urn:test\" Target=\"\{target}\"/></Relationships>",

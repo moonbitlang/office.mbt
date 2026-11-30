@@ -18,8 +18,8 @@ fn archive_payload_differences(
   before : BytesView,
   after : BytesView,
 ) -> Array[String] raise {
-  let left = @zip.read(before)
-  let right = @zip.read(after)
+  let left = @zip.read_all(before)
+  let right = @zip.read_all(after)
   let changed : Array[String] = []
   for entry in left.entries() {
     match right.get(entry.name()) {
@@ -42,8 +42,8 @@ fn assert_archive_metadata_preserved(
   after : BytesView,
   changed_part : String,
 ) -> Unit raise {
-  let left = @zip.read(before)
-  let right = @zip.read(after)
+  let left = @zip.read_all(before)
+  let right = @zip.read_all(after)
   let left_descriptors = raw_test_data_descriptors(before)
   let right_descriptors = raw_test_data_descriptors(after)
   @test.assert_eq(left.entries().length(), right.entries().length())
@@ -63,7 +63,7 @@ fn assert_archive_metadata_preserved(
 
 ///|
 fn raw_test_mixed_zip_policies(source : BytesView) -> Bytes raise {
-  let parsed = @zip.read(source)
+  let parsed = @zip.read_all(source)
   let output : Array[Byte] = []
   let writer = @zip.Writer(chunk => chunk.iter().each(byte => output.push(byte)))
   let expected_descriptors : Array[Bool] = []
@@ -86,7 +86,7 @@ fn raw_test_mixed_zip_policies(source : BytesView) -> Bytes raise {
       writer.write(entry.data())
       writer.end_entry()
     } else {
-      writer.add(entry.name(), entry.data(), compression~)
+      writer.insert(entry.name(), entry.data(), compression~)
     }
   }
   writer.finish()
@@ -99,7 +99,7 @@ fn raw_test_mixed_zip_policies(source : BytesView) -> Bytes raise {
 // Inspect the serialized flag because descriptor layout is no longer part of
 // flate's in-memory entry API. Fixtures here use classic central records.
 fn raw_test_data_descriptors(data : BytesView) -> Array[Bool] raise {
-  let count = @zip.read(data).entries().length()
+  let count = @zip.read_all(data).entries().length()
   let result : Array[Bool] = []
   let mut offset = @zip_fixture.classic_central_directory_offset(data)
   for _ in 0..<count {
@@ -238,7 +238,7 @@ test "archive-backed raw APIs match byte-backed mutation without reinflation" {
     xml=word_paragraph("archive path"),
   )
   let from_bytes = @raw.raw_edit(Docx, original, request)
-  let archive = @zip.read(
+  let archive = @zip.read_all(
     original,
     limits=ReadLimits(
       max_package_bytes=original.length(),
@@ -247,7 +247,7 @@ test "archive-backed raw APIs match byte-backed mutation without reinflation" {
       max_total_uncompressed_bytes=256 * 1024 * 1024,
     ),
   )
-  assert_eq(@raw.raw_identify_archive("input.docx", archive.clone()), Docx)
+  assert_eq(@raw.raw_identify_archive("input.docx", archive.copy()), Docx)
   let from_archive = @raw.raw_edit_archive(
     Docx,
     archive,
@@ -267,7 +267,7 @@ test "archive-backed raw APIs match byte-backed mutation without reinflation" {
 ///|
 test "archive-backed raw serialization applies caller budget before output" {
   let original = @word.new_blank_docx()
-  let archive = @zip.read(
+  let archive = @zip.read_all(
     original,
     limits=ReadLimits(
       max_package_bytes=original.length(),
@@ -299,7 +299,7 @@ test "archive-backed raw serialization applies caller budget before output" {
 ///|
 test "archive-backed identical replacement reuses source before ZIP planning" {
   let original = @word.new_blank_docx()
-  let archive = @zip.read(
+  let archive = @zip.read_all(
     original,
     limits=ReadLimits(
       max_package_bytes=original.length(),

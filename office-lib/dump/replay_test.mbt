@@ -275,7 +275,7 @@ test "custom chart frame metadata prevents lossy chart op emission" {
   let options = @xlsx.ChartOptions::new(Line)
   options.series.push(@xlsx.ChartSeries::new("'Data'!A1:A2", "'Data'!B1:B2"))
   source.add_chart_with_options("Data", "E2", options)
-  let archive = @zip.read(@xlsx.write(source))
+  let archive = @zip.read_all(@xlsx.write(source))
   let drawing_path = "xl/drawings/drawing1.xml"
   guard archive.get(drawing_path) is Some(drawing_bytes) else {
     fail("missing chart drawing")
@@ -320,7 +320,7 @@ test "unmodeled chart frame content prevents lossy chart op emission" {
     let options = @xlsx.ChartOptions::new(Line)
     options.series.push(@xlsx.ChartSeries::new("'Data'!A1:A2", "'Data'!B1:B2"))
     source.add_chart_with_options("Data", "E2", options)
-    let archive = @zip.read(@xlsx.write(source))
+    let archive = @zip.read_all(@xlsx.write(source))
     let drawing_path = "xl/drawings/drawing1.xml"
     guard archive.get(drawing_path) is Some(drawing_bytes) else {
       fail("missing chart drawing")

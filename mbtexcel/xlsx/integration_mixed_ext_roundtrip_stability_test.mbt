@@ -60,7 +60,7 @@ test "integration mixed ext features stable across repeated roundtrip" {
   workbook.set_conditional_format("Dashboard", "C2:C4", [cf_opt])
 
   let bytes_once = @xlsx.write(workbook)
-  let archive_once = @zip.read(bytes_once)
+  let archive_once = @zip.read_all(bytes_once)
   let dashboard_xml_once = match archive_once.get("xl/worksheets/sheet2.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing dashboard xml after first write")
@@ -90,7 +90,7 @@ test "integration mixed ext features stable across repeated roundtrip" {
 
   let parsed_once = @xlsx.read(bytes_once)
   let bytes_twice = @xlsx.write(parsed_once)
-  let archive_twice = @zip.read(bytes_twice)
+  let archive_twice = @zip.read_all(bytes_twice)
   let dashboard_xml_twice = match
     archive_twice.get("xl/worksheets/sheet2.xml") {
     Some(value) => @encoding/utf8.decode(value)

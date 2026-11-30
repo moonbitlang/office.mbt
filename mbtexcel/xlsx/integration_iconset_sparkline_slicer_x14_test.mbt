@@ -32,7 +32,7 @@ test "integration x14 icon-set with sparkline and slicer coexistence" {
   workbook.add_sparkline_options("Dash", sparkline_opts)
 
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let sheet_xml = match archive.get("xl/worksheets/sheet2.xml") {
@@ -52,14 +52,14 @@ test "integration x14 icon-set with sparkline and slicer coexistence" {
   let updated_archive = @zip.Archive()
   for entry in archive.entries() {
     if entry.name() != "xl/worksheets/sheet2.xml" {
-      updated_archive.add(
+      updated_archive.insert(
         entry.name(),
         entry.data(),
         compression=entry.compression(),
       )
     }
   }
-  updated_archive.add(
+  updated_archive.insert(
     "xl/worksheets/sheet2.xml",
     @encoding/utf8.encode(updated_sheet),
   )
@@ -67,7 +67,7 @@ test "integration x14 icon-set with sparkline and slicer coexistence" {
     ZipError(_, message) => fail("zip write failed: \{message}")
   }
 
-  let updated = @zip.read(updated_bytes) catch {
+  let updated = @zip.read_all(updated_bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let updated_sheet_xml = match updated.get("xl/worksheets/sheet2.xml") {

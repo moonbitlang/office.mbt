@@ -1,8 +1,8 @@
 import {
   "moonbitlang/office-lib" @office,
   "moonbitlang/office-lib/transaction",
-  "moonbit-community/flate/zip",
-  "moonbit-community/flate/checksum" @flate_checksum,
+  "moonbitlang/core/archive/zip",
+  "moonbitlang/ooxml/checksum",
   "moonbitlang/docx2html/batch" @docxbatch,
   "moonbitlang/docx2html/core" @docxcore,
   "moonbitlang/docx2html/document",
@@ -18,7 +18,7 @@ import {
 
 import {
   "moonbitlang/docx2html" @word_fixture,
-  "moonbit-community/flate/zip",
+  "moonbitlang/core/archive/zip",
   "moonbitlang/office-lib/template",
   "moonbitlang/office-lib/transaction",
   "moonbitlang/async",
@@ -32,3 +32,7 @@ import {
 } for "wbtest"
 
 supported_targets = "native+wasm"
+
+options(
+  "allow-experimental-packages": [ "moonbitlang/core/archive/zip" ],
+)

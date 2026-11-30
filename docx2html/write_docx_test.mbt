@@ -550,7 +550,7 @@ test "image dimensions are parsed from real headers" {
       @docx2html.run([@docx2html.image("image/png", tiny_png())]),
     ]),
   ])
-  let archive = @mbtzip.read(bytes)
+  let archive = @mbtzip.read_all(bytes)
   guard archive.get("word/document.xml") is Some(doc) else {
     fail("expected document.xml")
   }
@@ -664,7 +664,7 @@ test "multiple images and images inside hyperlinks and cells round-trip" {
   }
   debug_inspect(children == with_writer_font_defaults(body), content="true")
   // Three distinct media parts were emitted.
-  let archive = @mbtzip.read(bytes)
+  let archive = @mbtzip.read_all(bytes)
   let mut media_count = 0
   for entry in archive.entries() {
     if entry.name().has_prefix("word/media/") {
@@ -683,7 +683,7 @@ test "F4 round 2: wide-image extents and direct header truncation pins" {
   let bytes = @docx2html.write_docx([
     @docx2html.paragraph([@docx2html.run([@docx2html.image("image/png", wide)])]),
   ])
-  let archive = @mbtzip.read(bytes)
+  let archive = @mbtzip.read_all(bytes)
   guard archive.get("word/document.xml") is Some(doc) else {
     fail("expected document.xml")
   }
@@ -1081,7 +1081,7 @@ test "K1: anchors are emitted in the canonical intra-paragraph shape" {
       note_body("second"),
     ),
   ])
-  let archive = @mbtzip.read(bytes)
+  let archive = @mbtzip.read_all(bytes)
   guard archive.get("word/document.xml") is Some(doc) else {
     fail("expected document.xml")
   }
@@ -1413,7 +1413,7 @@ test "K2: a threaded, resolved conversation round-trips through the index" {
   )
   // Byte level: the parent's commentEx key is its SECOND paragraph's
   // paraId; the reply links via paraIdParent; done round-trips.
-  let archive = @mbtzip.read(bytes)
+  let archive = @mbtzip.read_all(bytes)
   guard archive.get("word/comments.xml") is Some(comments_part) else {
     fail("unexpected")
   }
@@ -1471,7 +1471,7 @@ test "K2: threading-free output stays byte-identical to the K1 writer" {
     [@docx2html.paragraph([@docx2html.run([@docx2html.text("plain")])])],
     [@docx2html.comment_spec(author="A", from=0, to=0, note_body("note"))],
   )
-  let archive = @mbtzip.read(bytes)
+  let archive = @mbtzip.read_all(bytes)
   inspect(archive.get("word/commentsExtended.xml") is Some(_), content="false")
   guard archive.get("word/comments.xml") is Some(part) else {
     fail("unexpected")
@@ -1530,7 +1530,7 @@ test "K2: resolve-without-reply triggers the extended part on its own" {
     ],
   )
   debug_inspect(@opc.validate_docx_package(bytes), content="[]")
-  let archive = @mbtzip.read(bytes)
+  let archive = @mbtzip.read_all(bytes)
   guard archive.get("word/commentsExtended.xml") is Some(part) else {
     fail("unexpected")
   }
@@ -1633,7 +1633,7 @@ test "K3: written footnotes and endnotes round-trip through the index" {
   json_inspect(second_para.get("text"), content=["longer source."])
   // Byte level: plumbing ids -1/0, content ids from 1, the in-note mark
   // run heading the first paragraph.
-  let archive = @mbtzip.read(bytes)
+  let archive = @mbtzip.read_all(bytes)
   guard archive.get("word/footnotes.xml") is Some(part) else {
     fail("unexpected")
   }
@@ -1772,7 +1772,7 @@ test "L0: body paragraph spans resolve through the public query" {
   inspect(span.self_closing(), content="false")
   guard span.content_start() is Some(content_start) else { fail("unexpected") }
   guard span.close_tag_start() is Some(close_start) else { fail("unexpected") }
-  let archive = @mbtzip.read(bytes)
+  let archive = @mbtzip.read_all(bytes)
   guard archive.get("word/document.xml") is Some(part) else {
     fail("unexpected")
   }
@@ -1853,8 +1853,8 @@ test "L0: a self-closing paragraph rewrites to open form by its own span" {
   inspect(rewritten.self_closing(), content="false")
   // Fidelity: everything outside the rewritten node's own span is the
   // original bytes.
-  let archive = @mbtzip.read(original)
-  let out = @mbtzip.read(spliced)
+  let archive = @mbtzip.read_all(original)
+  let out = @mbtzip.read_all(spliced)
   guard archive.get("word/document.xml") is Some(before_doc) else {
     fail("unexpected")
   }
@@ -2005,7 +2005,7 @@ test "story_row_span resolves table rows in the body story" {
     fail("unexpected")
   }
   let part = annotated.main_story_source().part()
-  let archive = @mbtzip.read(bytes)
+  let archive = @mbtzip.read_all(bytes)
   guard archive.get(part) is Some(source) else {
     fail("main story part missing")
   }

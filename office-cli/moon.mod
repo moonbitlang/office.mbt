@@ -1,6 +1,6 @@
 name = "moonbitlang/office"
 
-version = "0.3.3"
+version = "0.3.4"
 
 readme = "README.md"
 
@@ -13,15 +13,14 @@ keywords = [ "office", "xlsx", "docx", "ooxml", "pdf", "cli" ]
 description = "Agent-oriented Office and PDF command-line tooling"
 
 import {
-  "moonbitlang/pdflite@0.4.3",
-  "moonbitlang/ooxml@0.1.3",
-  "moonbitlang/office-lib@0.7.3",
+  "moonbitlang/pdflite@0.4.4",
+  "moonbitlang/ooxml@0.1.4",
+  "moonbitlang/office-lib@0.8.0",
   "moonbitlang/async@0.22.9",
-  "moonbitlang/docx2html@0.7.3",
-  "moonbitlang/mbtexcel@0.3.3",
-  "moonbitlang/pagelayout@0.8.3",
+  "moonbitlang/docx2html@0.8.0",
+  "moonbitlang/mbtexcel@0.4.0",
+  "moonbitlang/pagelayout@0.8.4",
   "moonbitlang/x@0.5.6",
-  "moonbit-community/flate@0.10.0",
   "moonbit-community/unicode@0.6.0",
 }
 

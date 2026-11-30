@@ -37,7 +37,7 @@ test "issue 264 cache ids for two pivots over two sources" {
 
   // Now check the written package: cacheId, cache part name, pivot table
   // relationship and the workbook-level <pivotCaches> entry must all agree.
-  let archive = @zip.read(@xlsx.write(wb))
+  let archive = @zip.read_all(@xlsx.write(wb))
   fn part(path : String) -> String raise {
     match archive.get(path) {
       Some(bytes) => @encoding/utf8.decode(bytes)
@@ -110,7 +110,7 @@ test "issue 264 cache ids mix generated and raw pivots" {
   options.data.push(@xlsx.PivotTableField::new("Value"))
   let generated = wb.add_pivot_table(options)
   inspect(generated.cache_id, content="1")
-  let archive = @zip.read(@xlsx.write(wb))
+  let archive = @zip.read_all(@xlsx.write(wb))
   let workbook_xml = match archive.get("xl/workbook.xml") {
     Some(bytes) => @encoding/utf8.decode(bytes)
     None => fail("missing xl/workbook.xml")

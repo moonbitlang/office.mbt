@@ -376,7 +376,7 @@ async test "the SDK oracle rejects a misordered sectPr the structural tier accep
     ),
   )
   let authored = @docx_impl.author_docx_bytes(script, Map([]))
-  let archive = @mbtzip.read(authored)
+  let archive = @mbtzip.read_all(authored)
   guard archive.get("word/document.xml") is Some(part) else {
     fail("expected document.xml")
   }
@@ -402,9 +402,9 @@ async test "the SDK oracle rejects a misordered sectPr the structural tier accep
   for entry in archive.entries() {
     let name = entry.name()
     if name == "word/document.xml" {
-      rebuilt.add(name, @utf8.encode(corrupted))
+      rebuilt.insert(name, @utf8.encode(corrupted))
     } else {
-      rebuilt.add(name, archive.get(name).unwrap())
+      rebuilt.insert(name, archive.get(name).unwrap())
     }
   }
   let broken = @mbtzip.write(rebuilt, preserve=true)
@@ -1011,7 +1011,7 @@ async test "L0 spike: a comment splices into an existing document byte-preservin
   )
   // Wire the new part: a relationship in the main part's .rels and an
   // Override in [Content_Types].xml — themselves span edits.
-  let archive = @mbtzip.read(original)
+  let archive = @mbtzip.read_all(original)
   guard archive.get("word/_rels/document.xml.rels") is Some(rels_bytes) else {
     fail("expected rels")
   }
@@ -1076,7 +1076,7 @@ async test "L0 spike: a comment splices into an existing document byte-preservin
   // Gate 3: the fidelity oracle. The mutated main part must be the
   // MANUAL splice of the original bytes — byte-identical outside the
   // two declared spans.
-  let out = @mbtzip.read(spliced)
+  let out = @mbtzip.read_all(spliced)
   guard archive.get(main_part) is Some(original_doc) else {
     fail("expected main_part")
   }
@@ -1330,7 +1330,7 @@ async test "L0: equal-offset insertions splice in plan order" {
       ),
     ),
   )
-  let archive = @mbtzip.read(original)
+  let archive = @mbtzip.read_all(original)
   guard archive.get("word/_rels/document.xml.rels") is Some(rels_bytes) else {
     fail("expected rels")
   }
@@ -1368,7 +1368,7 @@ async test "L0: equal-offset insertions splice in plan order" {
   let spliced = @splice.splice_docx(original, plan)
   validate_docx_via_sdk(dir, "l0_equal_offset", spliced)
   // Order proof at the byte level: start marker precedes the end marker.
-  let out = @mbtzip.read(spliced)
+  let out = @mbtzip.read_all(spliced)
   guard out.get("word/document.xml") is Some(doc) else {
     fail("expected document.xml")
   }
@@ -1459,8 +1459,8 @@ async test "L1: plan_comment_addition splices a comment into an existing documen
   let (start_fragment, end_fragment) = @docx_impl.comment_anchor_fragments(
     id="0",
   )
-  let archive = @mbtzip.read(original)
-  let out = @mbtzip.read(spliced)
+  let archive = @mbtzip.read_all(original)
+  let out = @mbtzip.read_all(spliced)
   guard archive.get("word/document.xml") is Some(original_doc) else {
     fail("expected document.xml")
   }
@@ -1520,7 +1520,7 @@ async test "L1 and L2 preserve true Strict OOXML comment dialect end to end" {
   inspect(root_id, content="0")
   let added = @splice.splice_docx(original, add_plan)
   validate_docx_via_sdk(dir, "strict_comment_added", added)
-  let added_archive = @mbtzip.read(added)
+  let added_archive = @mbtzip.read_all(added)
   guard added_archive.get("word/document.xml") is Some(document_bytes) else {
     fail("expected document.xml")
   }
@@ -1555,7 +1555,7 @@ async test "L1 and L2 preserve true Strict OOXML comment dialect end to end" {
   inspect(reply_id, content="1")
   let replied = @splice.splice_docx(added, reply_plan)
   validate_docx_via_sdk(dir, "strict_comment_replied", replied)
-  let replied_archive = @mbtzip.read(replied)
+  let replied_archive = @mbtzip.read_all(replied)
   guard replied_archive.get("word/comments.xml") is Some(replied_comments) else {
     fail("expected comments.xml")
   }
@@ -1600,7 +1600,7 @@ async test "L1 round 1: the plan survives hostile packages or fails closed" {
         overrides += "<Override PartName=\"/word/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml\"/>"
       }
     }
-    archive.add(
+    archive.insert(
       "[Content_Types].xml",
       @utf8.encode(
         "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/>" +
@@ -1609,7 +1609,7 @@ async test "L1 round 1: the plan survives hostile packages or fails closed" {
         "</Types>",
       ),
     )
-    archive.add(
+    archive.insert(
       "_rels/.rels",
       @utf8.encode(
         "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/></Relationships>",
@@ -1617,13 +1617,13 @@ async test "L1 round 1: the plan survives hostile packages or fails closed" {
     )
     let document =
       #|<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>target</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="12240" w:h="15840"/></w:sectPr></w:body></w:document>
-    archive.add("word/document.xml", @utf8.encode(document))
+    archive.insert("word/document.xml", @utf8.encode(document))
     if rels != "" {
-      archive.add("word/_rels/document.xml.rels", @utf8.encode(rels))
+      archive.insert("word/_rels/document.xml.rels", @utf8.encode(rels))
     }
     for entry in extra_parts {
       let (name, text) = entry
-      archive.add(name, @utf8.encode(text))
+      archive.insert(name, @utf8.encode(text))
     }
     @mbtzip.write(archive, preserve=true)
   }
@@ -1686,7 +1686,7 @@ async test "L1 round 1: the plan survives hostile packages or fails closed" {
     note_spec_for(),
   )
   let spliced_sq = @splice.splice_docx(single_quoted, plan_sq)
-  let out_sq = @mbtzip.read(spliced_sq)
+  let out_sq = @mbtzip.read_all(spliced_sq)
   guard out_sq.get("word/_rels/document.xml.rels") is Some(rels_after) else {
     fail("expected rels")
   }
@@ -1938,19 +1938,19 @@ async test "L1 round 1: the plan survives hostile packages or fails closed" {
   // package is readable enough for the tolerant reader; only the
   // mutation gate refuses.)
   let broken_types = @mbtzip.Archive()
-  broken_types.add(
+  broken_types.insert(
     "[Content_Types].xml",
     @utf8.encode(
       "<?xml version=\"1.0\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/><unclosed></Types>",
     ),
   )
-  broken_types.add(
+  broken_types.insert(
     "_rels/.rels",
     @utf8.encode(
       "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/></Relationships>",
     ),
   )
-  broken_types.add(
+  broken_types.insert(
     "word/document.xml",
     @utf8.encode(
       "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:document xmlns:w=\"" +
@@ -2141,25 +2141,25 @@ async test "L2 round 1: entry-level splicing preserves foreign thread content" {
     extended_xml : String,
   ) -> Bytes raise {
     let archive = @mbtzip.Archive()
-    archive.add(
+    archive.insert(
       "[Content_Types].xml",
       @utf8.encode(
         "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/><Override PartName=\"/word/comments.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml\"/><Override PartName=\"/word/commentsExtended.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.commentsExtended+xml\"/></Types>",
       ),
     )
-    archive.add(
+    archive.insert(
       "_rels/.rels",
       @utf8.encode(
         "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/></Relationships>",
       ),
     )
-    archive.add(
+    archive.insert(
       "word/_rels/document.xml.rels",
       @utf8.encode(
         "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rIdC\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments\" Target=\"comments.xml\"/><Relationship Id=\"rIdX\" Type=\"http://schemas.microsoft.com/office/2011/relationships/commentsExtended\" Target=\"commentsExtended.xml\"/></Relationships>",
       ),
     )
-    archive.add(
+    archive.insert(
       "word/document.xml",
       @utf8.encode(
         "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:document xmlns:w=\"" +
@@ -2167,8 +2167,8 @@ async test "L2 round 1: entry-level splicing preserves foreign thread content" {
         "\"><w:body><w:p><w:commentRangeStart w:id=\"0\"/><w:r><w:t>target</w:t></w:r><w:commentRangeEnd w:id=\"0\"/><w:r><w:commentReference w:id=\"0\"/></w:r></w:p><w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/></w:sectPr></w:body></w:document>",
       ),
     )
-    archive.add("word/comments.xml", @utf8.encode(comments_xml))
-    archive.add("word/commentsExtended.xml", @utf8.encode(extended_xml))
+    archive.insert("word/comments.xml", @utf8.encode(comments_xml))
+    archive.insert("word/commentsExtended.xml", @utf8.encode(extended_xml))
     @mbtzip.write(archive, preserve=true)
   }
   // 1+2. Foreign content (vendor attribute + element + Ignorable
@@ -2206,7 +2206,7 @@ async test "L2 round 1: entry-level splicing preserves foreign thread content" {
   )
   let resolved_v = @splice.splice_docx(vendor_package, plan_v)
   validate_docx_via_sdk(dir, "l2r1_vendor_preserved", resolved_v)
-  let out_v = @mbtzip.read(resolved_v)
+  let out_v = @mbtzip.read_all(resolved_v)
   guard out_v.get("word/commentsExtended.xml") is Some(extended_after) else {
     fail("expected commentsExtended.xml")
   }
@@ -2272,7 +2272,7 @@ async test "L2 round 1: entry-level splicing preserves foreign thread content" {
     done=true,
   )
   let resolved_c = @splice.splice_docx(case_package, plan_c)
-  guard @mbtzip.read(resolved_c).get("word/commentsExtended.xml")
+  guard @mbtzip.read_all(resolved_c).get("word/commentsExtended.xml")
     is Some(case_after) else {
     fail("expected commentsExtended.xml")
   }
@@ -2354,25 +2354,25 @@ async test "L2 round 1: OPC targets and root retrofit adversaries" {
   // A header at stories/header1.xml (reached via ../stories/) holds
   // paraId 00000001 — the retrofit must not allocate it.
   let archive = @mbtzip.Archive()
-  archive.add(
+  archive.insert(
     "[Content_Types].xml",
     @utf8.encode(
       "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/><Override PartName=\"/word/comments.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml\"/><Override PartName=\"/stories/header1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml\"/></Types>",
     ),
   )
-  archive.add(
+  archive.insert(
     "_rels/.rels",
     @utf8.encode(
       "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/></Relationships>",
     ),
   )
-  archive.add(
+  archive.insert(
     "word/_rels/document.xml.rels",
     @utf8.encode(
       "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rIdC\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments\" Target=\"comments.xml\"/><Relationship Id=\"rIdH\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/header\" Target=\"../stories/header1.xml\"/></Relationships>",
     ),
   )
-  archive.add(
+  archive.insert(
     "word/document.xml",
     @utf8.encode(
       "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:document xmlns:w=\"" +
@@ -2380,7 +2380,7 @@ async test "L2 round 1: OPC targets and root retrofit adversaries" {
       "\"><w:body><w:p><w:commentRangeStart w:id=\"0\"/><w:r><w:t>x</w:t></w:r><w:commentRangeEnd w:id=\"0\"/><w:r><w:commentReference w:id=\"0\"/></w:r></w:p><w:sectPr><w:headerReference w:type=\"default\" r:id=\"rIdH\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"/><w:pgSz w:w=\"12240\" w:h=\"15840\"/></w:sectPr></w:body></w:document>",
     ),
   )
-  archive.add(
+  archive.insert(
     "stories/header1.xml",
     @utf8.encode(
       "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:hdr xmlns:w=\"" +
@@ -2394,7 +2394,7 @@ async test "L2 round 1: OPC targets and root retrofit adversaries" {
   )
   // The comments ROOT is the order-adversary: mc:Ignorable BEFORE its
   // xmlns:mc declaration, and the w14 URI bound to prefix q.
-  archive.add(
+  archive.insert(
     "word/comments.xml",
     @utf8.encode(
       "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:comments mc:Ignorable=\"q\" xmlns:mc=\"" +
@@ -2419,7 +2419,7 @@ async test "L2 round 1: OPC targets and root retrofit adversaries" {
   )
   let resolved = @splice.splice_docx(hostile_package, plan)
   validate_docx_via_sdk(dir, "l2r1_retrofit_adversaries", resolved)
-  let out = @mbtzip.read(resolved)
+  let out = @mbtzip.read_all(resolved)
   guard out.get("word/comments.xml") is Some(comments_after) else {
     fail("expected comments.xml")
   }
@@ -2458,25 +2458,25 @@ async test "L2 round 2: Strict dot-dot comments parts resolve end to end" {
   let w14 = "http://schemas.microsoft.com/office/word/2010/wordml"
   let mc = "http://schemas.openxmlformats.org/markup-compatibility/2006"
   let archive = @mbtzip.Archive()
-  archive.add(
+  archive.insert(
     "[Content_Types].xml",
     @utf8.encode(
       "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/><Override PartName=\"/annotations/comments.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml\"/></Types>",
     ),
   )
-  archive.add(
+  archive.insert(
     "_rels/.rels",
     @utf8.encode(
       "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://purl.oclc.org/ooxml/officeDocument/relationships/officeDocument\" Target=\"word/document.xml\"/></Relationships>",
     ),
   )
-  archive.add(
+  archive.insert(
     "word/_rels/document.xml.rels",
     @utf8.encode(
       "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rIdC\" Type=\"http://purl.oclc.org/ooxml/officeDocument/relationships/comments\" Target=\"../annotations/comments.xml\"/></Relationships>",
     ),
   )
-  archive.add(
+  archive.insert(
     "word/document.xml",
     @utf8.encode(
       "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:document xmlns:w=\"" +
@@ -2484,7 +2484,7 @@ async test "L2 round 2: Strict dot-dot comments parts resolve end to end" {
       "\"><w:body><w:p><w:commentRangeStart w:id=\"0\"/><w:r><w:t>strict</w:t></w:r><w:commentRangeEnd w:id=\"0\"/><w:r><w:commentReference w:id=\"0\"/></w:r></w:p><w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/></w:sectPr></w:body></w:document>",
     ),
   )
-  archive.add(
+  archive.insert(
     "annotations/comments.xml",
     @utf8.encode(
       "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:comments xmlns:w=\"" +
@@ -2498,7 +2498,7 @@ async test "L2 round 2: Strict dot-dot comments parts resolve end to end" {
   )
   // An ORPHAN word/comments.xml rides along: it must be rejected even though
   // the Strict relationship authoritatively resolves a relocated part.
-  archive.add(
+  archive.insert(
     "word/comments.xml",
     @utf8.encode(
       "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:comments xmlns:w=\"" +
@@ -2526,9 +2526,9 @@ async test "L2 round 2: Strict dot-dot comments parts resolve end to end" {
     _ => fail("expected the conventional comments decoy to be rejected")
   }
   let clean_archive = @mbtzip.Archive()
-  for entry in @mbtzip.read(hostile_package).entries() {
+  for entry in @mbtzip.read_all(hostile_package).entries() {
     if entry.name() != "word/comments.xml" {
-      clean_archive.add(
+      clean_archive.insert(
         entry.name(),
         entry.data(),
         compression=entry.compression(),

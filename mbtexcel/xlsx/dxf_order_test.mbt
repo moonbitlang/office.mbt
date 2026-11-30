@@ -8,7 +8,7 @@ test "differential formats follow CT_Dxf child order" {
     .with_alignment(@xlsx.Alignment::with_values(vertical="center"))
     .with_border([@xlsx.Border::with_values("left", style=1)])
   workbook.new_conditional_style(style) |> ignore
-  let archive = @zip.read(@xlsx.write(workbook))
+  let archive = @zip.read_all(@xlsx.write(workbook))
   let xml = @encoding/utf8.decode(archive.get("xl/styles.xml").unwrap())
   let start = xml.find("<dxf>").unwrap()
   let end = xml.find("</dxf>").unwrap()

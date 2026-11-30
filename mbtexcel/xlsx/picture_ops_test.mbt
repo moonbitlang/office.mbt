@@ -41,7 +41,7 @@ test "picture from bytes add and write" {
     content="[\"png\"]",
   )
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let stored = match archive.get("xl/media/image1.png") {
     Some(value) => value
     None => fail("missing image1.png")
@@ -59,7 +59,7 @@ test "external drawing relationships are never dereferenced as package parts" {
   let workbook = @xlsx.Workbook::new()
   ignore(workbook.add_sheet("Sheet1"))
   workbook.add_picture_from_bytes("Sheet1", "A1", [1, 2, 3], ".png")
-  let archive = @zip.read(@xlsx.write(workbook))
+  let archive = @zip.read_all(@xlsx.write(workbook))
   let rels_path = "xl/worksheets/_rels/sheet1.xml.rels"
   let rels = match archive.get(rels_path) {
     Some(value) => @encoding/utf8.decode(value)
@@ -113,7 +113,7 @@ test "picture dimension parsing (bmp/tiff/ico)" {
   workbook.add_picture_from_bytes("Sheet1", "B2", tiff, ".tiff")
   workbook.add_picture_from_bytes("Sheet1", "C3", ico, ".ico")
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let drawing_xml = match archive.get("xl/drawings/drawing1.xml") {
@@ -142,7 +142,7 @@ test "picture dimension parsing (svg)" {
   let svg_bytes = @encoding/utf8.encode(svg_text)
   workbook.add_picture_from_bytes("Sheet1", "A1", svg_bytes, ".svg")
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let drawing_xml = match archive.get("xl/drawings/drawing1.xml") {
@@ -177,7 +177,7 @@ test "picture dimension parsing (emf/wmf)" {
   workbook.add_picture_from_bytes("Sheet1", "A1", emf, ".emf")
   workbook.add_picture_from_bytes("Sheet1", "B2", wmf, ".wmf")
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let drawing_xml = match archive.get("xl/drawings/drawing1.xml") {
@@ -207,12 +207,12 @@ test "picture dimension parsing (emz/wmz)" {
     0xD7, 0xCD, 0xC6, 0x9A, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xA0, 0x05, 0xD0,
     0x02, 0xA0, 0x05, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
   ]
-  let emz = @flate_gzip.compress(emf)
-  let wmz = @flate_gzip.compress(wmf)
+  let emz = @gzip.compress(emf)
+  let wmz = @gzip.compress(wmf)
   workbook.add_picture_from_bytes("Sheet1", "A1", emz, ".emz")
   workbook.add_picture_from_bytes("Sheet1", "B2", wmz, ".wmz")
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let drawing_xml = match archive.get("xl/drawings/drawing1.xml") {
@@ -301,7 +301,7 @@ test "picture options write drawing and rels" {
     hyperlink_type=External,
   )
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let drawing_xml = match archive.get("xl/drawings/drawing1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing drawing")
@@ -350,7 +350,7 @@ test "picture options via GraphicOptions" {
     "Sheet1", "C3", img, ".png", opts,
   )
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let drawing_xml = match archive.get("xl/drawings/drawing1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing drawing")
@@ -388,7 +388,7 @@ test "picture clientData flags" {
     print_object=false,
   )
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let drawing_xml = match archive.get("xl/drawings/drawing1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing drawing")
@@ -410,7 +410,7 @@ test "picture name and alt text" {
     alt_text="Excel Logo",
   )
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let drawing_xml = match archive.get("xl/drawings/drawing1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing drawing")
@@ -431,7 +431,7 @@ test "picture lock aspect ratio" {
     lock_aspect_ratio=true,
   )
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let drawing_xml = match archive.get("xl/drawings/drawing1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing drawing")
@@ -452,7 +452,7 @@ test "picture positioning twoCell" {
     positioning=TwoCell,
   )
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let drawing_xml = match archive.get("xl/drawings/drawing1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing drawing")
@@ -473,7 +473,7 @@ test "picture positioning absolute" {
     positioning=Absolute,
   )
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let drawing_xml = match archive.get("xl/drawings/drawing1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing drawing")
@@ -499,7 +499,7 @@ async test "picture autofit preserves aspect" {
     auto_fit=true,
   )
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let drawing_xml = match archive.get("xl/drawings/drawing1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing drawing")
@@ -523,7 +523,7 @@ async test "picture autofit ignore aspect" {
     auto_fit_ignore_aspect=true,
   )
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let drawing_xml = match archive.get("xl/drawings/drawing1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing drawing")
@@ -751,7 +751,7 @@ async test "picture from file path" {
   }
   workbook.add_picture("Sheet1", "A1", path)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let stored = match archive.get("xl/media/image1.png") {
     Some(value) => value
     None => fail("missing image1.png")

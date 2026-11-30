@@ -4,6 +4,15 @@ Breaking and notable changes for the published modules in this workspace.
 Entries are grouped by module and by the version they ship in; `Unreleased`
 covers changes that have landed on `main` but are not yet published.
 
+### Workspace [Unreleased]
+
+- Replaced `moonbit-community/flate` with MoonBit core ZIP, GZIP and DEFLATE
+  packages. **API change:** callers that pass or receive ZIP archives, including
+  custom XLSX ZIP writers and Office transaction callbacks, must use
+  `moonbitlang/core/archive/zip.Archive`. Use `read_all`, `Archive::insert` and
+  `Archive::copy` in place of the old `read`, `add` and `clone`. Packages that
+  import core ZIP directly must opt in to that experimental package in `moon.pkg`.
+
 ### moonbitlang/pagelayout [Unreleased]
 
 - DOCX body inline pictures now occupy their source position in the paragraph,

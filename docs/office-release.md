@@ -17,7 +17,7 @@ on other modules in this workspace are:
 | Directory | Published module | Direct workspace dependencies |
 | --- | --- | --- |
 | `ooxml/` | `moonbitlang/ooxml` | None |
-| `mbtexcel/` | `moonbitlang/mbtexcel` | None |
+| `mbtexcel/` | `moonbitlang/mbtexcel` | ooxml |
 | `docx2html/` | `moonbitlang/docx2html` | ooxml |
 | `pdflite/` | `moonbitlang/pdflite` | None |
 | `pptx/` | `moonbitlang/pptx` | ooxml |

@@ -18,7 +18,7 @@ test "sparkline options write" {
   opts.set_low_color("AABBCC")
   sheet.add_sparkline_options(opts)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let sheet_xml = match archive.get("xl/worksheets/sheet1.xml") {
@@ -147,7 +147,7 @@ test "sparkline options followups" {
   opts.set_empty_cells("zero")
   sheet.add_sparkline_options(opts)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let sheet_xml = match archive.get("xl/worksheets/sheet1.xml") {

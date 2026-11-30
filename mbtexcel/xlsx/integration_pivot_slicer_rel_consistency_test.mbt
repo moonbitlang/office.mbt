@@ -28,7 +28,7 @@ test "integration pivot+slicer relationship consistency" {
   let slicer = @xlsx.SlicerOptions::new("Region", "A1", "Data", "PivotData")
   workbook.add_slicer("Dash", slicer)
 
-  let archive = @zip.read(@xlsx.write(workbook))
+  let archive = @zip.read_all(@xlsx.write(workbook))
 
   let workbook_rels = match archive.get("xl/_rels/workbook.xml.rels") {
     Some(value) => @encoding/utf8.decode(value)

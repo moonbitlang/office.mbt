@@ -2,7 +2,7 @@
 package "moonbitlang/docx2html/splice"
 
 import {
-  "moonbit-community/flate/zip",
+  "moonbitlang/core/archive/zip",
   "moonbitlang/docx2html/core",
 }
 

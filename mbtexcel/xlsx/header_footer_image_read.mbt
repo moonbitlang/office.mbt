@@ -208,8 +208,8 @@ test "header/footer image read wb: parse images with r:id fallback and duplicate
   let archive = @zip.Archive()
   let image1 = @encoding/utf8.encode("img1")
   let image2 = @encoding/utf8.encode("img2")
-  archive.add("xl/media/image1.png", image1)
-  archive.add("xl/media/image2.png", image2)
+  archive.insert("xl/media/image1.png", image1)
+  archive.insert("xl/media/image2.png", image2)
 
   let rels_xml =
     #|<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">

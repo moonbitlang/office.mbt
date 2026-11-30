@@ -1865,7 +1865,7 @@ fn format_from_archive(
     }
     physical_names[name] = true
     let actual_crc = match
-      crc32_cancellable(entry.data(), cancelled=context.cancelled) {
+      @checksum.crc32_cancellable(entry.data(), cancelled=context.cancelled) {
       None => raise Cancelled
       Some(crc) => crc
     }
@@ -2016,7 +2016,7 @@ pub fn detect_format(
   if cancelled() {
     raise Cancelled
   }
-  let archive = @zip.read(
+  let archive = @zip.read_all(
     data,
     limits=ReadLimits(
       max_package_bytes~,
@@ -2026,7 +2026,7 @@ pub fn detect_format(
     ),
     cancelled~,
   ) catch {
-    ZipError(LimitExceeded(kind, limit, actual), _) =>
+    ZipError(LimitExceeded(kind~, limit~, observed=actual), _) =>
       raise ResourceLimit(
         kind=zip_limit_kind_name(kind),
         // Whole-buffer read ceilings are Int32; aggregate actuals can be wider.
@@ -2105,30 +2105,4 @@ pub fn detect_archive_format(
   }
   context.checkpoint()
   actual
-}
-
-///|
-/// The CRC-32 of `bytes`, or `None` if `cancelled` says so: it is asked
-/// before the first byte, between chunks of 4096 bytes and after the last.
-/// (flate 0.8.5 had this as `crc32_cancellable`; 0.9.0 checks the CRC of
-/// every entry it reads and has no such function.)
-fn crc32_cancellable(bytes : BytesView, cancelled~ : () -> Bool) -> UInt32? {
-  if cancelled() {
-    return None
-  }
-  let crc = @flate_checksum.Crc32()
-  let mut start = 0
-  while start < bytes.length() {
-    if start > 0 && cancelled() {
-      return None
-    }
-    let end = start + (bytes.length() - start).min(4096)
-    crc.update(bytes[start:end])
-    start = end
-  }
-  if cancelled() {
-    None
-  } else {
-    Some(crc.finish())
-  }
 }

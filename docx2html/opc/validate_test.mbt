@@ -60,12 +60,12 @@ fn minimal_docx(
   for part in parts {
     let (name, data) = part
     if skip.search(name) is None {
-      archive.add(name, data)
+      archive.insert(name, data)
     }
   }
   for part in extra {
     let (name, data) = part
-    archive.add(name, data)
+    archive.insert(name, data)
   }
   try! @mbtzip.write(archive, preserve=true)
 }
@@ -74,7 +74,7 @@ fn minimal_docx(
 test "a minimal well-formed package is valid" {
   debug_inspect(@opc.validate_docx_package(minimal_docx()), content="[]")
   let report = @opc.validate_docx_archive_report_limited(
-    try! @mbtzip.read(minimal_docx()),
+    try! @mbtzip.read_all(minimal_docx()),
     max_findings=8,
     max_message_chars=256,
   )
@@ -143,7 +143,7 @@ test "byte-backed OPC validation bounds ZIP inflation before XML parsing" {
 
 ///|
 test "archive-backed OPC validation reports typed ZIP-name resource limits" {
-  let data = try! @mbtzip.read(minimal_docx())
+  let data = try! @mbtzip.read_all(minimal_docx())
   let entry_report = @opc.validate_docx_archive_report_limited(
     data,
     max_findings=8,
@@ -167,8 +167,8 @@ test "archive-backed OPC validation reports typed ZIP-name resource limits" {
 test "archive-backed OPC validation handles a maximum deep PartName" {
   let deep = "a/".repeat(32_746) + "a"
   assert_eq(deep.length(), 65_493)
-  let archive = try! @mbtzip.read(minimal_docx())
-  archive.add(deep, b"payload")
+  let archive = try! @mbtzip.read_all(minimal_docx())
+  archive.insert(deep, b"payload")
   let report = @opc.validate_docx_archive_report_limited(
     archive,
     max_findings=8,
@@ -186,8 +186,8 @@ test "archive-backed OPC validation handles a maximum deep PartName" {
 test "OPC validation enforces the complete central-directory header limit" {
   let oversized = "a/".repeat(32_746) + "aa"
   assert_eq(oversized.length(), 65_494)
-  let archive = try! @mbtzip.read(minimal_docx())
-  archive.add(oversized, b"payload")
+  let archive = try! @mbtzip.read_all(minimal_docx())
+  archive.insert(oversized, b"payload")
   let decoded = @opc.validate_docx_archive_report_limited(
     archive,
     max_findings=8,
@@ -219,7 +219,7 @@ test "relationship validation requires the OPC package namespace" {
   let foreign_child =
     #|<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships" xmlns:foreign="urn:foreign"><foreign:Relationship Id="main" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>
   let report = @opc.validate_docx_archive_report_limited(
-    try! @mbtzip.read(minimal_docx(root_rels=Some(foreign_child))),
+    try! @mbtzip.read_all(minimal_docx(root_rels=Some(foreign_child))),
     max_findings=8,
     max_message_chars=256,
   )
@@ -479,34 +479,34 @@ test "OPC validation is independent of deterministic string-hash clustering" {
 ///|
 test "OPC part lookup preserves spelling while comparing case-insensitively" {
   let archive = @mbtzip.Archive()
-  archive.add(
+  archive.insert(
     "[Content_Types].xml",
     utf8_bytes(
       "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/CUSTOM/MAIN.XML\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/></Types>",
     ),
   )
-  archive.add(
+  archive.insert(
     "_rels/.rels",
     utf8_bytes(
       "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"main\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"custom/main.xml\"/></Relationships>",
     ),
   )
-  archive.add("CUSTOM/MAIN.XML", utf8_bytes(MINIMAL_DOCUMENT_XML))
-  archive.add(
+  archive.insert("CUSTOM/MAIN.XML", utf8_bytes(MINIMAL_DOCUMENT_XML))
+  archive.insert(
     "custom/_RELS/main.xml.RELS",
     utf8_bytes(
       "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"metadata\" Type=\"urn:example:metadata\" Target=\"comments.xml\"/></Relationships>",
     ),
   )
-  archive.add("CUSTOM/comments.xml", utf8_bytes("<comments/>"))
+  archive.insert("CUSTOM/comments.xml", utf8_bytes("<comments/>"))
   debug_inspect(
     @opc.validate_docx_package(try! @mbtzip.write(archive, preserve=true)),
     content="[]",
   )
 
   let aliases = @mbtzip.Archive()
-  aliases.add("word/document.xml", utf8_bytes("<w:document/>"))
-  aliases.add("WORD/DOCUMENT.XML", utf8_bytes("<w:document/>"))
+  aliases.insert("word/document.xml", utf8_bytes("<w:document/>"))
+  aliases.insert("WORD/DOCUMENT.XML", utf8_bytes("<w:document/>"))
   let (findings, _) = @opc.validate_docx_archive_limited(
     aliases,
     max_findings=8,
@@ -574,7 +574,7 @@ test "archive-backed validation matches byte validation" {
   let valid = minimal_docx()
   let invalid = minimal_docx(extra=[("word/media/image1.png", b"not-png")])
   for data in [valid, invalid] {
-    let archive = try! @mbtzip.read(data)
+    let archive = try! @mbtzip.read_all(data)
     assert_eq(
       @opc.validate_docx_archive(archive),
       @opc.validate_docx_package(data),
@@ -586,7 +586,7 @@ test "archive-backed validation matches byte validation" {
 test "limited validation bounds findings and messages during production" {
   let archive = @mbtzip.Archive()
   for index in 0..<12 {
-    archive.add(
+    archive.insert(
       "very-long-malformed-entry-name-\{index}-\\bad.xml",
       utf8_bytes("<x/>"),
     )
@@ -602,7 +602,7 @@ test "limited validation bounds findings and messages during production" {
     assert_true(finding.length() <= 24)
   }
   let (valid_findings, valid_truncated) = @opc.validate_docx_archive_limited(
-    try! @mbtzip.read(minimal_docx()),
+    try! @mbtzip.read_all(minimal_docx()),
     max_findings=3,
     max_message_chars=24,
   )
@@ -612,7 +612,7 @@ test "limited validation bounds findings and messages during production" {
 
 ///|
 test "limited validation bounds aggregate XML work before DOM construction" {
-  let archive = try! @mbtzip.read(minimal_docx())
+  let archive = try! @mbtzip.read_all(minimal_docx())
   let (source_findings, _) = @opc.validate_docx_archive_limited(
     archive,
     max_findings=4,
@@ -671,7 +671,7 @@ test "typed OPC resource status cannot be forged by a part name" {
     ("word/XML source budget exceeded.bin", b"ordinary"),
   ])
   let report = @opc.validate_docx_archive_report_limited(
-    try! @mbtzip.read(data),
+    try! @mbtzip.read_all(data),
     max_findings=8,
     max_message_chars=256,
   )
@@ -697,7 +697,7 @@ test "typed OPC resource status includes the XML nesting guard" {
   }
   document.write_string("</w:body></w:document>")
   let report = @opc.validate_docx_archive_report_limited(
-    try! @mbtzip.read(minimal_docx(document=Some(document.to_string()))),
+    try! @mbtzip.read_all(minimal_docx(document=Some(document.to_string()))),
     max_findings=8,
     max_message_chars=8,
     max_xml_source_units=1024 * 1024,
@@ -712,7 +712,7 @@ test "typed OPC resource status includes the XML nesting guard" {
 test "limited validation bounds parser diagnostics before collector truncation" {
   let entity = "attacker".repeat(512)
   let document = "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body>&\{entity};</w:body></w:document>"
-  let archive = try! @mbtzip.read(minimal_docx(document=Some(document)))
+  let archive = try! @mbtzip.read_all(minimal_docx(document=Some(document)))
   let (findings, _) = @opc.validate_docx_archive_limited(
     archive,
     max_findings=8,
@@ -793,9 +793,9 @@ test "the main part is found by following the officeDocument relationship" {
     #|<?xml version="1.0"?>
     #|<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/custom/main.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>
   let archive = @mbtzip.Archive()
-  archive.add("[Content_Types].xml", utf8_bytes(types))
-  archive.add("_rels/.rels", utf8_bytes(rels))
-  archive.add("custom/main.xml", utf8_bytes(MINIMAL_DOCUMENT_XML))
+  archive.insert("[Content_Types].xml", utf8_bytes(types))
+  archive.insert("_rels/.rels", utf8_bytes(rels))
+  archive.insert("custom/main.xml", utf8_bytes(MINIMAL_DOCUMENT_XML))
   debug_inspect(
     @opc.validate_docx_package(try! @mbtzip.write(archive, preserve=true)),
     content="[]",
@@ -838,7 +838,7 @@ test "OPC Pack-URI aliases cannot select a trusted main part" {
     new="<Override PartName=\"/\{aliased_path}\" ContentType=\"\{DOCX_MAIN_CONTENT_TYPE_FOR_TEST}\"/></Types>",
   )
   let report = @opc.validate_docx_archive_report_limited(
-    try! @mbtzip.read(
+    try! @mbtzip.read_all(
       minimal_docx(
         content_types=Some(alias_types),
         root_rels=Some(alias_rels),
@@ -898,7 +898,7 @@ test "relationship TargetMode is validated before identity selection" {
     new="Target=\"word/document.xml\" TargetMode=\"Internal\"",
   )
   let internal_report = @opc.validate_docx_archive_report_limited(
-    try! @mbtzip.read(minimal_docx(root_rels=Some(explicit_internal))),
+    try! @mbtzip.read_all(minimal_docx(root_rels=Some(explicit_internal))),
     max_findings=8,
     max_message_chars=256,
   )
@@ -909,7 +909,7 @@ test "relationship TargetMode is validated before identity selection" {
     new="Target=\"word/document.xml\" TargetMode=\"Bogus\"",
   )
   let invalid_report = @opc.validate_docx_archive_report_limited(
-    try! @mbtzip.read(minimal_docx(root_rels=Some(invalid_mode))),
+    try! @mbtzip.read_all(minimal_docx(root_rels=Some(invalid_mode))),
     max_findings=8,
     max_message_chars=256,
   )
@@ -996,7 +996,7 @@ test "content-types and main document identity require exact namespaces and MIME
     new="urn:foreign-content-types",
   )
   let foreign_root_report = @opc.validate_docx_archive_report_limited(
-    try! @mbtzip.read(minimal_docx(content_types=Some(foreign_root))),
+    try! @mbtzip.read_all(minimal_docx(content_types=Some(foreign_root))),
     max_findings=8,
     max_message_chars=256,
   )
@@ -1014,7 +1014,7 @@ test "content-types and main document identity require exact namespaces and MIME
     new="<foreign:Override xmlns:foreign=\"urn:foreign\" PartName=",
   )
   let foreign_child_report = @opc.validate_docx_archive_report_limited(
-    try! @mbtzip.read(minimal_docx(content_types=Some(foreign_child))),
+    try! @mbtzip.read_all(minimal_docx(content_types=Some(foreign_child))),
     max_findings=8,
     max_message_chars=256,
   )
@@ -1034,7 +1034,7 @@ test "content-types and main document identity require exact namespaces and MIME
     new="application/xml",
   )
   let wrong_mime_report = @opc.validate_docx_archive_report_limited(
-    try! @mbtzip.read(minimal_docx(content_types=Some(wrong_mime))),
+    try! @mbtzip.read_all(minimal_docx(content_types=Some(wrong_mime))),
     max_findings=8,
     max_message_chars=256,
   )
@@ -1223,10 +1223,10 @@ test "malformed entry names are findings" {
 ///|
 test "duplicate names and CRC corruption are findings" {
   let archive = @mbtzip.Archive()
-  archive.add("[Content_Types].xml", utf8_bytes(MINIMAL_CONTENT_TYPES_XML))
-  archive.add("_rels/.rels", utf8_bytes(MINIMAL_ROOT_RELS_XML))
-  archive.add("word/document.xml", utf8_bytes(MINIMAL_DOCUMENT_XML))
-  archive.add("word/document.xml", utf8_bytes(MINIMAL_DOCUMENT_XML))
+  archive.insert("[Content_Types].xml", utf8_bytes(MINIMAL_CONTENT_TYPES_XML))
+  archive.insert("_rels/.rels", utf8_bytes(MINIMAL_ROOT_RELS_XML))
+  archive.insert("word/document.xml", utf8_bytes(MINIMAL_DOCUMENT_XML))
+  archive.insert("word/document.xml", utf8_bytes(MINIMAL_DOCUMENT_XML))
   debug_inspect(
     @opc.validate_docx_package(try! @mbtzip.write(archive, preserve=true)),
     content=(
@@ -1239,8 +1239,8 @@ test "duplicate names and CRC corruption are findings" {
   // flate 0.9.0 the ZIP reader finds it, and its error does not say in
   // which entry; with 0.8.5 the finding ended ": word/document.xml".)
   let stored = @mbtzip.Archive()
-  for entry in @mbtzip.read(minimal_docx()).entries() {
-    stored.add(entry.name(), entry.data(), compression=Store)
+  for entry in @mbtzip.read_all(minimal_docx()).entries() {
+    stored.insert(entry.name(), entry.data(), compression=Store)
   }
   let bytes = @mbtzip.write(stored, preserve=true).to_array()
   let marker = utf8_bytes("<w:t>hi</w:t>")
@@ -1265,7 +1265,7 @@ test "duplicate names and CRC corruption are findings" {
 ///|
 test "archive validation polls cancellation inside long CRC verification" {
   let archive = @mbtzip.Archive()
-  archive.add("padding.bin", Bytes::make(16 * 1024, b'x'))
+  archive.insert("padding.bin", Bytes::make(16 * 1024, b'x'))
   let checks = [0]
   let report = @opc.validate_docx_archive_report_limited(
     archive,
@@ -1523,7 +1523,7 @@ test "content types reject foreign MCE instead of projecting fallbacks" {
   let with_mce =
     #|<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:v="urn:vendor" mc:Ignorable="v"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><mc:AlternateContent><mc:Fallback><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></mc:Fallback></mc:AlternateContent></Types>
   let report = @opc.validate_docx_archive_report_limited(
-    try! @mbtzip.read(minimal_docx(content_types=Some(with_mce))),
+    try! @mbtzip.read_all(minimal_docx(content_types=Some(with_mce))),
     max_findings=16,
     max_message_chars=512,
   )
@@ -1590,7 +1590,7 @@ test "content types enforce ST_Extension and quoted media characters" {
 /// guard, its configured ceiling, a lower bound on what the part actually
 /// needed, and the part — and must never say "malformed".
 test "XML resource-limit findings name the guard, ceiling, and part" {
-  let archive = try! @mbtzip.read(minimal_docx())
+  let archive = try! @mbtzip.read_all(minimal_docx())
   let (token_findings, _) = @opc.validate_docx_archive_limited(
     archive,
     max_findings=4,
@@ -1645,7 +1645,7 @@ test "XML resource-limit findings name the guard, ceiling, and part" {
 test "genuinely malformed XML is still reported as malformed" {
   let unclosed = "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p></w:body></w:document>"
   let report = @opc.validate_docx_archive_report_limited(
-    try! @mbtzip.read(minimal_docx(document=Some(unclosed))),
+    try! @mbtzip.read_all(minimal_docx(document=Some(unclosed))),
     max_findings=8,
     max_message_chars=512,
     max_xml_source_units=1024 * 1024,

@@ -28,7 +28,7 @@ test "replace plans across run boundaries and the readback agrees" {
   assert_eq(receipt.affected()[0].expected(), "Help world")
   // Apply and re-read with the real reader.
   let spliced = @splice.splice_docx_archive(
-    try! @mbtzip.read(
+    try! @mbtzip.read_all(
       fixture_docx(
         "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><w:body><w:p><w:r><w:t>Hel</w:t></w:r><w:r><w:t>lo world</w:t></w:r></w:p><w:sectPr/></w:body></w:document>",
       ),

@@ -167,7 +167,7 @@ fn load_optional_relationship_part(
 ///|
 test "read package parts: relationship parts require their fixed manifest identity" {
   let archive = @zip.Archive()
-  archive.add("custom/_rels/source.xml.rels", b"<Relationships/>")
+  archive.insert("custom/_rels/source.xml.rels", b"<Relationships/>")
   let missing = try! @ooxml.parse_package_content_types(
     "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"xml\" ContentType=\"application/xml\"/></Types>",
   )
@@ -287,7 +287,7 @@ fn resolve_workbook_xml_part_path_for_test(
 ///|
 test "read package parts: root relationship is required" {
   let archive = @zip.Archive()
-  archive.add(
+  archive.insert(
     content_types_part_path,
     @encoding/utf8.encode(
       "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/></Types>",
@@ -311,12 +311,12 @@ test "read package parts: workbook path follows the root relationship" {
     #|  <Override PartName="/xl/workbook2.xml" ContentType="application/vnd.ms-excel.sheet.macroEnabled.main+xml"/>
     #|</Types>
     #|
-  archive.add(content_types_part_path, @encoding/utf8.encode(content_types))
+  archive.insert(content_types_part_path, @encoding/utf8.encode(content_types))
   let root_relationships =
     #|<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
     #|  <Relationship Id="main" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook2.xml"/>
     #|</Relationships>
-  archive.add(root_rels_part_path, @encoding/utf8.encode(root_relationships))
+  archive.insert(root_rels_part_path, @encoding/utf8.encode(root_relationships))
   inspect(
     resolve_workbook_xml_part_path_for_test(archive),
     content="xl/workbook2.xml",
@@ -332,7 +332,7 @@ fn workbook_part_from_root_target_for_test(
     "<Relationship Id=\"main\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"" +
     target.to_owned() +
     "\"/></Relationships>"
-  archive.add(root_rels_part_path, @encoding/utf8.encode(root_relationships))
+  archive.insert(root_rels_part_path, @encoding/utf8.encode(root_relationships))
   let content_types = @ooxml.parse_package_content_types(
     "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/></Types>",
   ) catch {
@@ -381,8 +381,8 @@ test "read package parts: external workbook relationship is never resolved as a 
     #|<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
     #|  <Relationship Id="main" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml" TargetMode="External"/>
     #|</Relationships>
-  archive.add(content_types_part_path, @encoding/utf8.encode(content_types))
-  archive.add(root_rels_part_path, @encoding/utf8.encode(root_relationships))
+  archive.insert(content_types_part_path, @encoding/utf8.encode(content_types))
+  archive.insert(root_rels_part_path, @encoding/utf8.encode(root_relationships))
   try resolve_workbook_xml_part_path_for_test(archive) catch {
     InvalidXml(msg~) =>
       inspect(msg, content="root workbook relationship missing")
@@ -402,12 +402,12 @@ test "read package parts: root target must have a workbook content type" {
     #|  <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
     #|</Types>
     #|
-  archive.add(content_types_part_path, @encoding/utf8.encode(content_types))
+  archive.insert(content_types_part_path, @encoding/utf8.encode(content_types))
   let root_relationships =
     #|<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
     #|  <Relationship Id="main" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
     #|</Relationships>
-  archive.add(root_rels_part_path, @encoding/utf8.encode(root_relationships))
+  archive.insert(root_rels_part_path, @encoding/utf8.encode(root_relationships))
   try resolve_workbook_xml_part_path_for_test(archive) catch {
     InvalidXml(msg~) =>
       inspect(msg, content="root workbook content type is missing")
@@ -426,12 +426,12 @@ test "read package parts: malformed [Content_Types] raises InvalidXml" {
     #|  <Override PartName="/xl/workbook.xml" 
     #|</Types>
     #|
-  archive.add(content_types_part_path, @encoding/utf8.encode(malformed))
+  archive.insert(content_types_part_path, @encoding/utf8.encode(malformed))
   let root_relationships =
     #|<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
     #|  <Relationship Id="main" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
     #|</Relationships>
-  archive.add(root_rels_part_path, @encoding/utf8.encode(root_relationships))
+  archive.insert(root_rels_part_path, @encoding/utf8.encode(root_relationships))
   let result = Ok(resolve_workbook_xml_part_path_for_test(archive)) catch {
     e => Err(e)
   }
@@ -450,12 +450,15 @@ test "read package parts: invalid root workbook target raises InvalidXml" {
     #|  <Override PartName="/" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
     #|</Types>
     #|
-  archive.add(content_types_part_path, @encoding/utf8.encode(invalid_part_name))
+  archive.insert(
+    content_types_part_path,
+    @encoding/utf8.encode(invalid_part_name),
+  )
   let root_relationships =
     #|<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
     #|  <Relationship Id="main" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="/"/>
     #|</Relationships>
-  archive.add(root_rels_part_path, @encoding/utf8.encode(root_relationships))
+  archive.insert(root_rels_part_path, @encoding/utf8.encode(root_relationships))
   let result = Ok(resolve_workbook_xml_part_path_for_test(archive)) catch {
     e => Err(e)
   }
@@ -479,8 +482,8 @@ test "read package parts: stale workbook override cannot redirect the root relat
     #|<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
     #|  <Relationship Id="main" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="actual/book.xml"/>
     #|</Relationships>
-  archive.add(content_types_part_path, @encoding/utf8.encode(content_types))
-  archive.add(root_rels_part_path, @encoding/utf8.encode(root_relationships))
+  archive.insert(content_types_part_path, @encoding/utf8.encode(content_types))
+  archive.insert(root_rels_part_path, @encoding/utf8.encode(root_relationships))
   inspect(
     resolve_workbook_xml_part_path_for_test(archive),
     content="actual/book.xml",
@@ -499,8 +502,8 @@ test "read package parts: default-declared workbook follows the root relationshi
     #|<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
     #|  <Relationship Id="main" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="custom/book.xml"/>
     #|</Relationships>
-  archive.add(content_types_part_path, @encoding/utf8.encode(content_types))
-  archive.add(root_rels_part_path, @encoding/utf8.encode(root_relationships))
+  archive.insert(content_types_part_path, @encoding/utf8.encode(content_types))
+  archive.insert(root_rels_part_path, @encoding/utf8.encode(root_relationships))
   inspect(
     resolve_workbook_xml_part_path_for_test(archive),
     content="custom/book.xml",

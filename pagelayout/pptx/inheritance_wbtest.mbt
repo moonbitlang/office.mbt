@@ -39,11 +39,11 @@ test "layout placeholder geometry and master title style cascade without prompt 
 
 ///|
 test "background, master artwork and layout artwork retain their paint order" {
-  let archive = @zip.read(source_package([source_slide("")], [0]))
+  let archive = @zip.read_all(source_package([source_slide("")], [0]))
   let p = @oxml.presentation_ns
   let a = @oxml.drawing_ns
   let rel_ns = "http://schemas.openxmlformats.org/package/2006/relationships"
-  archive.add(
+  archive.insert(
     "ppt/slides/_rels/slide0.xml.rels",
     @utf8.encode(
       "<Relationships xmlns=\"\{rel_ns}\"><Relationship Id=\"layout\" Type=\"" +
@@ -51,7 +51,7 @@ test "background, master artwork and layout artwork retain their paint order" {
       "\" Target=\"../slideLayouts/layout.xml\"/></Relationships>",
     ),
   )
-  archive.add(
+  archive.insert(
     "ppt/slideLayouts/layout.xml",
     @utf8.encode(
       "<p:sldLayout xmlns:p=\"\{p}\" xmlns:a=\"\{a}\"><p:cSld><p:spTree>" +
@@ -62,7 +62,7 @@ test "background, master artwork and layout artwork retain their paint order" {
       "</p:spTree></p:cSld></p:sldLayout>",
     ),
   )
-  archive.add(
+  archive.insert(
     "ppt/slideLayouts/_rels/layout.xml.rels",
     @utf8.encode(
       "<Relationships xmlns=\"\{rel_ns}\"><Relationship Id=\"master\" Type=\"" +
@@ -72,7 +72,7 @@ test "background, master artwork and layout artwork retain their paint order" {
   )
   let colors =
     #|<p:clrMap accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" bg1="lt1" bg2="lt2" folHlink="folHlink" hlink="hlink" tx1="dk1" tx2="dk2"/>
-  archive.add(
+  archive.insert(
     "ppt/slideMasters/master.xml",
     @utf8.encode(
       "<p:sldMaster xmlns:p=\"\{p}\" xmlns:a=\"\{a}\"><p:cSld><p:bg><p:bgPr><a:solidFill><a:srgbClr val=\"0000FF\"/></a:solidFill></p:bgPr></p:bg><p:spTree>" +

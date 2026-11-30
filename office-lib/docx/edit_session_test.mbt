@@ -17,25 +17,25 @@ async fn write_docx_session_file(path : String, bytes : Bytes) -> Unit {
 ///|
 fn mixed_case_docx_session_fixture() -> Bytes raise {
   let archive = @zip.Archive()
-  archive.add(
+  archive.insert(
     "[Content_Types].xml",
     @utf8.encode(
       "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Override PartName=\"/CUSTOM/MAIN.XML\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/></Types>",
     ),
   )
-  archive.add(
+  archive.insert(
     "_rels/.rels",
     @utf8.encode(
       "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"main\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"custom/main.xml\"/></Relationships>",
     ),
   )
-  archive.add(
+  archive.insert(
     "CUSTOM/MAIN.XML",
     @utf8.encode(
       "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p/><w:sectPr/></w:body></w:document>",
     ),
   )
-  archive.add(
+  archive.insert(
     "custom/_RELS/main.xml.RELS",
     @utf8.encode(
       "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"/>",
@@ -100,7 +100,7 @@ fn padded_entity_docx_session_fixture(token_units : Int32) -> Bytes raise {
   document.write_string(prefix)
   document.write_string("0".repeat(token_units - 5))
   document.write_string(suffix)
-  let archive = @zip.read(@word_fixture.new_blank_docx())
+  let archive = @zip.read_all(@word_fixture.new_blank_docx())
   assert_true(
     archive.replace("word/document.xml", @utf8.encode(document.to_string())),
   )
@@ -181,7 +181,7 @@ async test "D1 session accepts Unicode logical OPC main parts" {
   with_docx_session_test_dir(directory => {
     let input = "\{directory}/unicode.docx"
     let original = unicode_main_docx_session_fixture()
-    let archive = @zip.read(original)
+    let archive = @zip.read_all(original)
     assert_true(archive.get("word/%C3%A9.xml") is Some(_))
     assert_true(archive.get("word/_rels/%C3%A9.xml.rels") is Some(_))
     write_docx_session_file(input, original)
@@ -229,7 +229,7 @@ async test "D1 source indexing maps scanner attribute bounds to resource limits"
     let input = "\{directory}/bounded-scanner.docx"
     let padding = "0".repeat(4 * 1024)
     let document = "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:commentRangeStart w:id=\"&#\{padding}65;\"/></w:p><w:sectPr/></w:body></w:document>"
-    let archive = @zip.read(@word_fixture.new_blank_docx())
+    let archive = @zip.read_all(@word_fixture.new_blank_docx())
     assert_true(archive.replace("word/document.xml", @utf8.encode(document)))
     let original = @zip.write(archive, preserve=true)
     write_docx_session_file(input, original)
@@ -250,8 +250,8 @@ async test "D1 source indexing maps scanner attribute bounds to resource limits"
 async test "D1 package resource status cannot be forged by a part name" {
   with_docx_session_test_dir(directory => {
     let input = "\{directory}/forged-resource-name.docx"
-    let archive = @zip.read(@word_fixture.new_blank_docx())
-    archive.add("word/XML source budget exceeded.bin", b"ordinary")
+    let archive = @zip.read_all(@word_fixture.new_blank_docx())
+    archive.insert("word/XML source budget exceeded.bin", b"ordinary")
     let original = @zip.write(archive, preserve=true)
     write_docx_session_file(input, original)
     let callback_called = Ref(false)
@@ -273,7 +273,7 @@ async test "D1 source annotation failures cannot forge resource status" {
     let input = "\{directory}/forged-source-annotation.docx"
     let document =
       #|<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body><w:p/><w:sectPr><w:headerReference w:type="default" r:id="XML source budget exceeded"/></w:sectPr></w:body></w:document>
-    let archive = @zip.read(@word_fixture.new_blank_docx())
+    let archive = @zip.read_all(@word_fixture.new_blank_docx())
     assert_true(archive.replace("word/document.xml", @utf8.encode(document)))
     let original = @zip.write(archive, preserve=true)
     write_docx_session_file(input, original)
@@ -296,7 +296,7 @@ async test "D1 candidate annotation failures cannot forge resource status" {
     let input = "\{directory}/forged-candidate-annotation.docx"
     let output = "\{directory}/forged-candidate-output.docx"
     let original = @word_fixture.new_blank_docx()
-    let archive = @zip.read(original)
+    let archive = @zip.read_all(original)
     guard archive.get("word/document.xml") is Some(document) else {
       fail("blank fixture is missing its main document")
     }
@@ -361,7 +361,7 @@ async test "D1 resolves case-equivalent OPC targets to exact part spelling" {
     let input = "\{directory}/mixed.docx"
     let output = "\{directory}/mixed-output.docx"
     let original = mixed_case_docx_session_fixture()
-    let archive = @zip.read(original)
+    let archive = @zip.read_all(original)
     guard archive.get("CUSTOM/MAIN.XML") is Some(document) else {
       fail("mixed-case fixture is missing its main part")
     }
@@ -382,7 +382,7 @@ async test "D1 resolves case-equivalent OPC targets to exact part spelling" {
       },
     )
     assert_true(report.committed)
-    let result = @zip.read(@afs.read_file(output).binary())
+    let result = @zip.read_all(@afs.read_file(output).binary())
     guard result.get("CUSTOM/MAIN.XML") is Some(actual) else {
       fail("candidate lost the exact main-part spelling")
     }
@@ -428,7 +428,7 @@ async test "D1 semantic annotations preserve exact metadata part spelling" {
       session => session.queue_comment_resolution(comment_id="0", done=true),
     )
     assert_true(resolution.committed)
-    let result = @zip.read(@afs.read_file(resolved_path).binary())
+    let result = @zip.read_all(@afs.read_file(resolved_path).binary())
     guard result.get("custom/_RELS/main.xml.RELS") is Some(rels_bytes) else {
       fail("semantic edits lost the exact relationships-part spelling")
     }
@@ -504,7 +504,7 @@ async test "D1 comment addition preserves true Strict OOXML dialect" {
       },
     )
     assert_true(report.committed)
-    let result = @zip.read(@afs.read_file(output).binary())
+    let result = @zip.read_all(@afs.read_file(output).binary())
     guard result.get("word/document.xml") is Some(document_bytes) else {
       fail("Strict candidate lost its main part")
     }
@@ -531,7 +531,7 @@ async test "D1 generic plans cannot publish mixed main OOXML dialects" {
     let input = "\{directory}/mixed-dialect-input.docx"
     let output = "\{directory}/mixed-dialect-output.docx"
     let original = @word_fixture.new_blank_docx()
-    let archive = @zip.read(original)
+    let archive = @zip.read_all(original)
     guard archive.get("_rels/.rels") is Some(root_rels) else {
       fail("fixture is missing root relationships")
     }
@@ -662,7 +662,7 @@ async test "D1 session isolates adopted plans from later caller mutations" {
     let input = "\{directory}/input.docx"
     let output = "\{directory}/output.docx"
     let original = @word_fixture.new_blank_docx()
-    let archive = @zip.read(original)
+    let archive = @zip.read_all(original)
     guard archive.get("word/document.xml") is Some(source) else {
       fail("fixture is missing word/document.xml")
     }
@@ -700,7 +700,7 @@ async test "D1 session isolates adopted plans from later caller mutations" {
       },
     )
     assert_true(report.committed)
-    let result = @zip.read(@afs.read_file(output).binary())
+    let result = @zip.read_all(@afs.read_file(output).binary())
     guard result.get("word/document.xml") is Some(document) else {
       fail("candidate lost word/document.xml")
     }
@@ -717,7 +717,7 @@ async test "D1 span edits cannot introduce a foreign XML declaration" {
     let input = "\{directory}/input.docx"
     let output = "\{directory}/output.docx"
     let original = @word_fixture.new_blank_docx()
-    let archive = @zip.read(original)
+    let archive = @zip.read_all(original)
     guard archive.get("word/document.xml") is Some(document) else {
       fail("fixture is missing word/document.xml")
     }
@@ -748,7 +748,7 @@ async test "D1 span edits cannot introduce a foreign XML declaration" {
 async test "D1 session rejects sibling-dense XML before indexing" {
   with_docx_session_test_dir(directory => {
     let input = "\{directory}/input.docx"
-    let archive = @zip.read(@word_fixture.new_blank_docx())
+    let archive = @zip.read_all(@word_fixture.new_blank_docx())
     let document = StringBuilder()
     document.write_string(
       "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body>",
@@ -834,7 +834,7 @@ async test "D1 semantic planners bound unreferenced relationship stories" {
         ]),
       ],
     )
-    let archive = @zip.read(original)
+    let archive = @zip.read_all(original)
     guard archive.get("word/_rels/document.xml.rels") is Some(rels_bytes) else {
       fail("fixture is missing main relationships")
     }
@@ -869,7 +869,7 @@ async test "D1 semantic planners bound unreferenced relationship stories" {
       header.write_string("<w:p/>")
     }
     header.write_string("</w:hdr>")
-    archive.add(
+    archive.insert(
       "word/unreferenced-header.xml",
       @utf8.encode(header.to_string()),
     )
@@ -911,7 +911,7 @@ async test "D1 session preserves paraId reread resource classification" {
         ]),
       ],
     )
-    let archive = @zip.read(original)
+    let archive = @zip.read_all(original)
     guard archive.get("word/document.xml") is Some(document_bytes) else {
       fail("fixture is missing its main document")
     }
@@ -1131,7 +1131,7 @@ async test "D1 validator rejects equivalent numeric comment identities" {
         ]),
       ],
     )
-    let archive = @zip.read(original)
+    let archive = @zip.read_all(original)
     let annotated = @word.read_docx_annotated_archive(archive)
     guard annotated.comments_part() is Some(comments_part) else {
       fail("fixture is missing its comments part")
@@ -1191,7 +1191,7 @@ async test "D1 generic plans cannot introduce a second comments target" {
         ]),
       ],
     )
-    let archive = @zip.read(original)
+    let archive = @zip.read_all(original)
     guard archive.get("word/_rels/document.xml.rels") is Some(rels) else {
       fail("fixture is missing main relationships")
     }
@@ -1252,7 +1252,7 @@ async test "D1 generic plans cannot publish an unwired comments part" {
     let input = "\{directory}/input.docx"
     let output = "\{directory}/output.docx"
     let original = @word_fixture.new_blank_docx()
-    let archive = @zip.read(original)
+    let archive = @zip.read_all(original)
     guard archive.get("word/document.xml") is Some(document) else {
       fail("fixture is missing its main document")
     }
@@ -1311,7 +1311,7 @@ async test "D1 generic plans cannot publish an unwired comments part" {
 async test "D1 generic plans reject every unwired conventional annotation part" {
   with_docx_session_test_dir(directory => {
     let original = @word_fixture.new_blank_docx()
-    let archive = @zip.read(original)
+    let archive = @zip.read_all(original)
     guard archive.get("[Content_Types].xml") is Some(types) else {
       fail("fixture is missing content types")
     }
@@ -1476,7 +1476,7 @@ async test "D1 generic plans cannot publish a wrong annotation content type" {
         ]),
       ],
     )
-    let archive = @zip.read(original)
+    let archive = @zip.read_all(original)
     guard archive.get("[Content_Types].xml") is Some(types) else {
       fail("fixture is missing content types")
     }
@@ -1525,7 +1525,7 @@ async test "D1 generic plans cannot publish dangling markers in unreferenced sto
         ]),
       ],
     )
-    let archive = @zip.read(original)
+    let archive = @zip.read_all(original)
     guard archive.get("word/_rels/document.xml.rels") is Some(rels_bytes) else {
       fail("fixture is missing main relationships")
     }
@@ -1548,7 +1548,7 @@ async test "D1 generic plans cannot publish dangling markers in unreferenced sto
       ),
     )
     assert_true(archive.replace("[Content_Types].xml", @utf8.encode(types)))
-    archive.add(
+    archive.insert(
       "word/hidden-header.xml",
       @utf8.encode(
         (
@@ -1594,7 +1594,7 @@ async test "D1 generic plans cannot publish duplicate global paraIds" {
         @word_fixture.run([@word_fixture.text("Second")]),
       ]),
     ])
-    let archive = @zip.read(original)
+    let archive = @zip.read_all(original)
     guard archive.get("word/document.xml") is Some(document_bytes) else {
       fail("fixture is missing its main document")
     }
@@ -1750,7 +1750,7 @@ async test "D1 session rejects unsafe plans and keeps failed adoption atomic" {
   with_docx_session_test_dir(directory => {
     let input = "\{directory}/input.docx"
     let original = @word_fixture.new_blank_docx()
-    let fixture_archive = @zip.read(original)
+    let fixture_archive = @zip.read_all(original)
     guard fixture_archive.get("word/document.xml") is Some(main_source) else {
       fail("fixture is missing word/document.xml")
     }
@@ -1894,13 +1894,13 @@ async test "A2 session queues an addressed run replacement and commits it" {
       },
     )
     assert_true(report.committed)
-    let result = @zip.read(@afs.read_file(output).binary())
+    let result = @zip.read_all(@afs.read_file(output).binary())
     guard result.get("word/document.xml") is Some(actual) else {
       fail("the output lost its main part")
     }
     // byte-exact: the output part IS the input part with the one run's
     // content swapped -- every surrounding byte position is compared
-    guard @zip.read(run_text_session_fixture()).get("word/document.xml")
+    guard @zip.read_all(run_text_session_fixture()).get("word/document.xml")
       is Some(original) else {
       fail("the fixture lost its main part")
     }

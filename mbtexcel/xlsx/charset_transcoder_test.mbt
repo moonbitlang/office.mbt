@@ -4,7 +4,7 @@ fn build_non_utf8_workbook_bytes() -> Bytes raise {
   ignore(try! workbook.add_sheet("Sheet1"))
   try! workbook.set_cell("Sheet1", "A1", "alpha")
   let raw = try! @xlsx.write(workbook)
-  let archive = @zip.read(raw) catch {
+  let archive = @zip.read_all(raw) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let updated = @zip.Archive()
@@ -21,7 +21,7 @@ fn build_non_utf8_workbook_bytes() -> Bytes raise {
     } else {
       entry.data().to_owned()
     }
-    updated.add(entry.name(), data, compression=entry.compression())
+    updated.insert(entry.name(), data, compression=entry.compression())
   }
   @zip.write(updated, preserve=true) catch {
     ZipError(_, message) => fail("zip write failed: \{message}")

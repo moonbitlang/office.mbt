@@ -17,5 +17,9 @@ import {
 
 import {
   "moonbitlang/core/encoding/utf8",
-  "moonbit-community/flate/zip",
+  "moonbitlang/core/archive/zip",
 } for "test"
+
+options(
+  "allow-experimental-packages": [ "moonbitlang/core/archive/zip" ],
+)

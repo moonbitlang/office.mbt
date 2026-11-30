@@ -2,7 +2,7 @@ import {
   "moonbitlang/mbtexcel" @excel,
   "moonbitlang/mbtexcel/batch",
   "moonbitlang/mbtexcel/xlsx" @engine,
-  "moonbit-community/flate/zip",
+  "moonbitlang/core/archive/zip",
   "moonbitlang/office-lib" @office,
   "moonbitlang/office-lib/template",
   "moonbitlang/office-lib/transaction",
@@ -11,10 +11,14 @@ import {
 
 import {
   "moonbitlang/mbtexcel/xlsx" @engine,
-  "moonbit-community/flate/zip",
+  "moonbitlang/core/archive/zip",
   "moonbitlang/async",
   "moonbitlang/async/fs" @afs,
   "moonbitlang/core/encoding/utf8",
 } for "test"
 
 supported_targets = "native+wasm"
+
+options(
+  "allow-experimental-packages": [ "moonbitlang/core/archive/zip" ],
+)

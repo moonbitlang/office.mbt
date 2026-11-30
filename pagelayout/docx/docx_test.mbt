@@ -15,7 +15,7 @@ fn docx_bytes(
     ) +
     body +
     "</w:body></w:document>"
-  archive.add("word/document.xml", @utf8.encode(document))
+  archive.insert("word/document.xml", @utf8.encode(document))
   match theme {
     Some(th) => {
       let theme_xml = (
@@ -24,7 +24,7 @@ fn docx_bytes(
         ) +
         th +
         "</a:theme>"
-      archive.add("word/theme/theme1.xml", @utf8.encode(theme_xml))
+      archive.insert("word/theme/theme1.xml", @utf8.encode(theme_xml))
     }
     None => ()
   }
@@ -36,7 +36,7 @@ fn docx_bytes(
         ) +
         n +
         "</w:numbering>"
-      archive.add("word/numbering.xml", @utf8.encode(numbering_xml))
+      archive.insert("word/numbering.xml", @utf8.encode(numbering_xml))
     }
     None => ()
   }
@@ -48,7 +48,7 @@ fn docx_bytes(
         ) +
         s +
         "</w:styles>"
-      archive.add("word/styles.xml", @utf8.encode(styles_xml))
+      archive.insert("word/styles.xml", @utf8.encode(styles_xml))
     }
     None => ()
   }
@@ -60,7 +60,7 @@ fn docx_bytes(
         ) +
         st +
         "</w:settings>"
-      archive.add("word/settings.xml", @utf8.encode(settings_xml))
+      archive.insert("word/settings.xml", @utf8.encode(settings_xml))
     }
     None => ()
   }
@@ -342,7 +342,7 @@ test "tabs, line breaks and hyperlink runs contribute text" {
 ///|
 test "missing document part is reported, not panicked" {
   let archive = @zip.Archive()
-  archive.add("word/styles.xml", b"<x/>")
+  archive.insert("word/styles.xml", b"<x/>")
   let bytes = @zip.write(archive, preserve=true)
   try @docx.read_docx(bytes) catch {
     err => inspect(err is @core.DocxError::MissingPart(..), content="true")
@@ -1103,7 +1103,7 @@ fn docx_with_furniture(body : String) -> Bytes raise {
   let archive = @zip.Archive()
   let ns =
     #|xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"
-  archive.add(
+  archive.insert(
     "word/document.xml",
     @utf8.encode(
       "<?xml version=\"1.0\"?><w:document " +
@@ -1113,7 +1113,7 @@ fn docx_with_furniture(body : String) -> Bytes raise {
       "</w:body></w:document>",
     ),
   )
-  archive.add(
+  archive.insert(
     "word/_rels/document.xml.rels",
     @utf8.encode(
       (
@@ -1124,7 +1124,7 @@ fn docx_with_furniture(body : String) -> Bytes raise {
       ),
     ),
   )
-  archive.add(
+  archive.insert(
     "word/header1.xml",
     @utf8.encode(
       "<?xml version=\"1.0\"?><w:hdr " +
@@ -1132,7 +1132,7 @@ fn docx_with_furniture(body : String) -> Bytes raise {
       "><w:p><w:r><w:t>Running header</w:t></w:r></w:p></w:hdr>",
     ),
   )
-  archive.add(
+  archive.insert(
     "word/footer1.xml",
     @utf8.encode(
       "<?xml version=\"1.0\"?><w:ftr " +
@@ -1244,7 +1244,7 @@ fn docx_with_image(drawing : String) -> Bytes raise {
   let archive = @zip.Archive()
   let ns =
     #|xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"
-  archive.add(
+  archive.insert(
     "word/document.xml",
     @utf8.encode(
       "<?xml version=\"1.0\"?><w:document " +
@@ -1254,7 +1254,7 @@ fn docx_with_image(drawing : String) -> Bytes raise {
       "</w:r></w:p></w:body></w:document>",
     ),
   )
-  archive.add(
+  archive.insert(
     "word/_rels/document.xml.rels",
     @utf8.encode(
       (
@@ -1264,7 +1264,7 @@ fn docx_with_image(drawing : String) -> Bytes raise {
       ),
     ),
   )
-  archive.add("word/media/pic.png", tiny_png())
+  archive.insert("word/media/pic.png", tiny_png())
   @zip.write(archive, preserve=true)
 }
 
@@ -1352,7 +1352,7 @@ fn docx_with_page_field(footer_body : String) -> Bytes raise {
   let ns =
     #|xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"
   let archive = @zip.Archive()
-  archive.add(
+  archive.insert(
     "word/document.xml",
     @utf8.encode(
       "<?xml version=\"1.0\"?><w:document " +
@@ -1362,7 +1362,7 @@ fn docx_with_page_field(footer_body : String) -> Bytes raise {
       "</w:body></w:document>",
     ),
   )
-  archive.add(
+  archive.insert(
     "word/_rels/document.xml.rels",
     @utf8.encode(
       (
@@ -1372,7 +1372,7 @@ fn docx_with_page_field(footer_body : String) -> Bytes raise {
       ),
     ),
   )
-  archive.add(
+  archive.insert(
     "word/footer1.xml",
     @utf8.encode(
       "<?xml version=\"1.0\"?><w:ftr " + ns + ">" + footer_body + "</w:ftr>",

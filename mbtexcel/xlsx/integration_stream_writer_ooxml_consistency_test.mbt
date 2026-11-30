@@ -24,7 +24,7 @@ test "integration stream writer ooxml consistency under row volume" {
   summary.set_cell("B1", "300")
 
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let data_xml = match archive.get("xl/worksheets/sheet1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing data worksheet xml")

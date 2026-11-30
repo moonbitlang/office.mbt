@@ -2,7 +2,7 @@
 package "moonbitlang/docx2html/opc"
 
 import {
-  "moonbit-community/flate/zip",
+  "moonbitlang/core/archive/zip",
   "moonbitlang/docx2html/core",
   "moonbitlang/docx2html/xml",
   "moonbitlang/ooxml/uri",

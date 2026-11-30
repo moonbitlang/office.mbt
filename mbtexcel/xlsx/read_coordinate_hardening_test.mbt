@@ -5,7 +5,7 @@ fn coordinate_hardening_replace_part(
   old : StringView,
   replacement : StringView,
 ) -> Bytes raise {
-  let source = @zip.read(bytes)
+  let source = @zip.read_all(bytes)
   let updated = @zip.Archive()
   let mut replaced = false
   for entry in source.entries() {
@@ -16,14 +16,18 @@ fn coordinate_hardening_replace_part(
       if !xml.contains(old) {
         fail("\{part_name} does not contain \{old.to_owned()}")
       }
-      updated.add(
+      updated.insert(
         entry.name(),
         @encoding/utf8.encode(xml.replace_all(old~, new=replacement)),
         compression=entry.compression(),
       )
       replaced = true
     } else {
-      updated.add(entry.name(), entry.data(), compression=entry.compression())
+      updated.insert(
+        entry.name(),
+        entry.data(),
+        compression=entry.compression(),
+      )
     }
   }
   if !replaced {
@@ -89,7 +93,7 @@ fn coordinate_hardening_assert_invalid_xml(
 fn coordinate_hardening_bounded_archive(
   bytes : BytesView,
 ) -> @zip.Archive raise {
-  @zip.read(
+  @zip.read_all(
     bytes,
     limits=ReadLimits(
       max_package_bytes=128 * 1024 * 1024,

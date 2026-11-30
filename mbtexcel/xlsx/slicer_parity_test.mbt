@@ -18,7 +18,7 @@ test "slicer duplicate names and cache reuse" {
   inspect(slicers[0].name, content="Column1")
   inspect(slicers[1].name, content="Column1 1")
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let slicer_xml = match archive.get("xl/slicers/slicer1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing slicer1.xml")

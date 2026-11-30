@@ -9,7 +9,7 @@ async fn edit_fixture(
   let source_bytes = @afs.read_file(
     "../docx2html/tests/cram/fixtures/single-paragraph.docx",
   ).binary()
-  let archive = @zip.read(source_bytes)
+  let archive = @zip.read_all(source_bytes)
   let rebuilt = @zip.Archive()
   for entry in archive.entries() {
     let entry_name = entry.name()
@@ -25,7 +25,7 @@ async fn edit_fixture(
     } else {
       payload.to_owned()
     }
-    rebuilt.add(entry_name, replaced)
+    rebuilt.insert(entry_name, replaced)
   }
   let path = directory + "/" + name
   @afs.write_file(
@@ -65,7 +65,7 @@ fn replace_op(find : String, replace : String, occurrence? : Int32) -> Json {
 
 ///|
 async fn published_document(path : String) -> String {
-  let archive = @zip.read(@afs.read_file(path).binary())
+  let archive = @zip.read_all(@afs.read_file(path).binary())
   guard archive.get("word/document.xml") is Some(document) else {
     fail("published package has no main document part")
   }

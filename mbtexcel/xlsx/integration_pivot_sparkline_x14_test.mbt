@@ -101,7 +101,7 @@ test "integration pivot-backed slicer with sparkline and x14 data bar" {
   workbook.set_conditional_format("Dash", "C2:C4", [cf_opt])
 
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let sheet_xml = match archive.get("xl/worksheets/sheet2.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing dash xml")

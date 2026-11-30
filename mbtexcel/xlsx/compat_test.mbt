@@ -84,7 +84,7 @@ test "update linked value clears formula cache" {
     fail("expected formula metadata after cache invalidation")
   }
   assert_false(after.cached_value_present)
-  let archive = @zip.read(@xlsx.write(workbook))
+  let archive = @zip.read_all(@xlsx.write(workbook))
   guard archive.get("xl/worksheets/sheet1.xml") is Some(sheet_bytes) else {
     fail("expected formula worksheet")
   }
@@ -99,7 +99,7 @@ test "update linked value removes an explicit empty formula cache" {
   let source = @xlsx.Workbook::new()
   ignore(source.add_sheet("Sheet1"))
   source.set_cell_formula("Sheet1", "A1", "SUM(1,2)")
-  let archive = @zip.read(@xlsx.write(source))
+  let archive = @zip.read_all(@xlsx.write(source))
   guard archive.get("xl/worksheets/sheet1.xml") is Some(sheet_bytes) else {
     fail("expected source formula worksheet")
   }
@@ -126,7 +126,7 @@ test "update linked value removes an explicit empty formula cache" {
     fail("expected formula metadata after cache invalidation")
   }
   assert_false(after.cached_value_present)
-  let output = @zip.read(@xlsx.write(workbook))
+  let output = @zip.read_all(@xlsx.write(workbook))
   guard output.get("xl/worksheets/sheet1.xml") is Some(output_bytes) else {
     fail("expected output formula worksheet")
   }

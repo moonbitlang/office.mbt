@@ -9,7 +9,7 @@ import {
   "moonbitlang/core/bench",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/encoding/utf16",
-  "moonbit-community/flate/zip",
+  "moonbitlang/core/archive/zip",
   "moonbitlang/pptx/chart",
   "moonbitlang/pptx/chart_ex",
   "moonbitlang/pptx/comments",
@@ -24,3 +24,7 @@ import {
   "moonbitlang/pptx/units",
   "moonbitlang/ooxml/xml",
 } for "test"
+
+options(
+  "allow-experimental-packages": [ "moonbitlang/core/archive/zip" ],
+)

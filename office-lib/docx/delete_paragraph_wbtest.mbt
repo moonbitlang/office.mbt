@@ -19,7 +19,7 @@ async fn delete_readback_case() -> (
     let source_bytes = @afs.read_file(
       "../docx2html/tests/cram/fixtures/single-paragraph.docx",
     ).binary()
-    let archive = @zip.read(source_bytes)
+    let archive = @zip.read_all(source_bytes)
     let rebuilt = @zip.Archive()
     for entry in archive.entries() {
       let entry_name = entry.name()
@@ -50,7 +50,7 @@ async fn delete_readback_case() -> (
       } else {
         payload.to_owned()
       }
-      rebuilt.add(entry_name, replaced)
+      rebuilt.insert(entry_name, replaced)
     }
     let input = directory + "/rb-in.docx"
     @afs.write_file(
@@ -66,7 +66,7 @@ async fn delete_readback_case() -> (
     )
     // The published candidate, and an expectation rebuilt from the same
     // plan the transaction used.
-    let published = @zip.read(@afs.read_file(output).binary())
+    let published = @zip.read_all(@afs.read_file(output).binary())
     let source = @word.read_docx_annotated(@afs.read_file(input).binary())
     let (_, receipt) = @word.plan_docx_paragraph_deletion(source, at="p[1]")
     let cut = receipt.cut()
@@ -240,7 +240,7 @@ async test "the delete readback catches a cut that did not land as planned" {
     } else {
       payload.to_owned()
     }
-    emptied.add(name, bytes)
+    emptied.insert(name, bytes)
   }
   assert_true(
     delete_readback_findings(Some(honest), Docx, emptied)
@@ -273,7 +273,7 @@ async test "the delete readback catches a cut that did not land as planned" {
     } else {
       (name, payload)
     }
-    moved.add(renamed, bytes)
+    moved.insert(renamed, bytes)
   }
   let moved_findings = delete_readback_findings(Some(honest), Docx, moved)
   // In emission order: which story was judged, then what could not be

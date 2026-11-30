@@ -4,7 +4,7 @@ test "formula write and calc chain" {
   let sheet = workbook.add_sheet("Sheet1")
   sheet.set_cell_formula("A1", "SUM(B1,B2)", value="5")
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let sheet_xml = match archive.get("xl/worksheets/sheet1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing sheet1.xml")

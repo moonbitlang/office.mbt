@@ -106,12 +106,12 @@ fn pdf_flate_encode_stream(data : BytesView, level : Int32) -> Bytes {
   let mut output = pdf_flate_scratch
   let mut length = 0
   for pos = 0 {
-    let status = encoder.step(
+    let { status, consumed, produced, } = encoder.step(
       data[pos:],
       output.mut_view(start=length),
       action=Finish,
     )
-    length = length + encoder.last_produced()
+    length = length + produced
     if status is Done {
       break Bytes::from_array(output[:length])
     }
@@ -124,7 +124,7 @@ fn pdf_flate_encode_stream(data : BytesView, level : Int32) -> Bytes {
       }
       output = pdf_flate_grow(output, length, length + PDF_FLATE_WINDOW)
     }
-    continue pos + encoder.last_consumed()
+    continue pos + consumed
   }
 }
 
@@ -164,17 +164,17 @@ pub fn pdf_flate_decode_view_prefix(
 /// which are more than most streams of a PDF decode to. Uses cannot overlap
 /// (see `pdf_flate_encoders`), and a decode that an error or the limit
 /// ended is undone by the next `reset`.
-let pdf_flate_inflater : Ref[@deflate.Inflater?] = Ref(None)
+let pdf_flate_inflater : Ref[@deflate.IncrementalDecoder?] = Ref(None)
 
 ///|
-fn pdf_flate_fresh_inflater() -> @deflate.Inflater {
+fn pdf_flate_fresh_inflater() -> @deflate.IncrementalDecoder {
   match pdf_flate_inflater.val {
     Some(inflater) => {
       inflater.reset()
       inflater
     }
     None => {
-      let inflater = @deflate.Inflater()
+      let inflater = @deflate.IncrementalDecoder()
       pdf_flate_inflater.val = Some(inflater)
       inflater
     }
@@ -213,24 +213,25 @@ fn pdf_flate_decode_valid(
   for pos = 2 {
     // There is room for a window: the shared array is one, and an array
     // with less room is replaced below before the next step.
-    let status = inflater.step(
+    let { status, consumed, produced, } = inflater.step(
       data[pos:],
       output.mut_view(start=total, end=total + PDF_FLATE_WINDOW),
-      end=true,
     ) catch {
       InflateError(_, _) => return None
     }
-    total = total + inflater.last_produced()
+    total = total + produced
     guard total <= max_output else { return None }
-    let pos = pos + inflater.last_consumed()
-    guard status is Done else {
-      // With `end=true` a step that lacks input raises: the window is full
-      // and the stream goes on.
-      if output.length() - total < PDF_FLATE_WINDOW {
-        guard total <= 0x7FFF_FFFF - PDF_FLATE_WINDOW else { return None }
-        output = pdf_flate_grow(output, total, total + PDF_FLATE_WINDOW)
+    let pos = pos + consumed
+    match status {
+      NeedMoreInput => return None
+      NeedMoreOutput => {
+        if output.length() - total < PDF_FLATE_WINDOW {
+          guard total <= 0x7FFF_FFFF - PDF_FLATE_WINDOW else { return None }
+          output = pdf_flate_grow(output, total, total + PDF_FLATE_WINDOW)
+        }
+        continue pos
       }
-      continue pos
+      Done => ()
     }
     // The four bytes behind the DEFLATE stream are the checksum of what it
     // decodes to, most significant byte first.
@@ -240,9 +241,28 @@ fn pdf_flate_decode_valid(
       (data[pos + 2].to_uint() << 8) |
       data[pos + 3].to_uint()
     let decoded = Bytes::from_array(output[:total])
-    guard @checksum.adler32(decoded) == expected else { return None }
+    guard pdf_flate_adler32(decoded) == expected else { return None }
     break Some((decoded, pos + 4))
   }
+}
+
+///|
+fn pdf_flate_adler32(data : BytesView) -> UInt32 {
+  let mut a : UInt32 = 1
+  let mut b : UInt32 = 0
+  let mut pos = 0
+  while pos < data.length() {
+    // Up to 5552 bytes can be accumulated without overflowing UInt32.
+    let end = pos + (data.length() - pos).min(5552)
+    for byte in data[pos:end] {
+      a += byte.to_uint()
+      b += a
+    }
+    a %= 65521
+    b %= 65521
+    pos = end
+  }
+  (b << 16) | a
 }
 
 ///|
@@ -263,12 +283,9 @@ fn pdf_flate_decode_prefix_limited(
 }
 
 ///|
-/// The loop over `@zlib.Decoder` that was all of the decoder before, kept
-/// as it was: it says what a stream is that `pdf_flate_decode_valid` does
-/// not answer for, which error and when. Its steps end where the zlib
-/// decoder's do (a window of output is full, or the 64 KiB of input that a
-/// step took are used up), the output is counted against `max_output` after
-/// each, and so the order of the limit and of damage is its order.
+/// Classify streams that the raw path could not verify. Count output after
+/// each zlib step so the order in which damage and the output limit are
+/// detected remains part of the verdict.
 fn pdf_flate_decode_checked(
   data : BytesView,
   max_output : Int32,
@@ -278,17 +295,24 @@ fn pdf_flate_decode_checked(
   let scratch = FixedArray::make(32768, b'\x00')
   let output = @buffer.Buffer()
   for pos = 0 {
-    let status = decoder.step(data[pos:], scratch.mut_view(), end=true) catch {
+    let { status, consumed, produced, } = decoder.step(
+      data[pos:],
+      scratch.mut_view(),
+    ) catch {
       ZlibError(_, _) => raise InvalidFlateData
     }
-    let produced = decoder.last_produced()
+    let accepted = pos + consumed
+    // Match the old end-of-input step: a truncated stream fails before the
+    // output from that step is counted against the limit.
+    guard !(status is NeedMoreInput && accepted == data.length()) else {
+      raise InvalidFlateData
+    }
     guard produced <= max_output - output.length() else {
       raise FlateOutputLimitExceeded(max_output)
     }
     for i in 0..<produced {
       output.write_byte(scratch[i])
     }
-    let accepted = pos + decoder.last_consumed()
     match status {
       Done =>
         break (output.to_bytes(), accepted - decoder.unused_input().length())

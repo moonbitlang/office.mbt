@@ -1762,7 +1762,7 @@ test "read encrypted standard workbook" {
 test "decrypt agile zip read" {
   let bytes = decode_base64_multiline(encrypt_sha1_b64)
   let decrypted = decrypt_encrypted_package(bytes, "password")
-  let result : Result[@zip.Archive, Error] = Ok(@zip.read(decrypted)) catch {
+  let result : Result[@zip.Archive, Error] = Ok(@zip.read_all(decrypted)) catch {
     e => Err(e)
   }
   inspect(result is Ok(_), content="true")
@@ -1772,7 +1772,7 @@ test "decrypt agile zip read" {
 test "decrypt standard zip read" {
   let bytes = decode_base64_multiline(encrypt_aes_b64)
   let decrypted = decrypt_encrypted_package(bytes, "password")
-  let result : Result[@zip.Archive, Error] = Ok(@zip.read(decrypted)) catch {
+  let result : Result[@zip.Archive, Error] = Ok(@zip.read_all(decrypted)) catch {
     e => Err(e)
   }
   match result {

@@ -126,9 +126,9 @@ fn office_zip_read_failure(
   expected : @lib.DocumentFormat,
 ) -> CliFailure {
   match error {
-    ZipError(LimitExceeded(OutputBytes, limit, _actual), _) =>
+    ZipError(LimitExceeded(kind=OutputBytes, limit~, ..), _) =>
       format_resource_failure(expected.name(), "ZIP output", limit.to_int())
-    ZipError(LimitExceeded(kind, limit, actual), _) =>
+    ZipError(LimitExceeded(kind~, limit~, observed=actual), _) =>
       CliFailure(
         @lib.protocol_error(
           "office.\{expected.name()}.resource_limit",
@@ -194,7 +194,7 @@ async fn read_office_package(
     "input package",
     limit_code="office.\{expected.name()}.resource_limit",
   )
-  let archive = @zip.read(
+  let archive = @zip.read_all(
     data,
     limits=ReadLimits(
       max_package_bytes=office_read_max_package_bytes,

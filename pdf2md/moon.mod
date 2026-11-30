@@ -1,9 +1,9 @@
 name = "moonbitlang/pdf2md"
 
-version = "0.1.5"
+version = "0.1.6"
 
 import {
-  "moonbitlang/pdflite@0.4.3",
+  "moonbitlang/pdflite@0.4.4",
   "moonbitlang/async@0.22.9",
 }
 

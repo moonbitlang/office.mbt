@@ -118,7 +118,7 @@ test "sheet dimension override write" {
   workbook.set_sheet_dimension("Sheet1", "B2:D4")
   inspect(workbook.get_sheet_dimension("Sheet1"), content="B2:D4")
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let sheet_xml = match archive.get("xl/worksheets/sheet1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing sheet1.xml")
@@ -134,7 +134,7 @@ test "sheet dimension clear" {
   workbook.set_sheet_dimension("Sheet1", "")
   inspect(workbook.get_sheet_dimension("Sheet1"), content="")
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let sheet_xml = match archive.get("xl/worksheets/sheet1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing sheet1.xml")

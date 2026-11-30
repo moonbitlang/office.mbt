@@ -1,6 +1,6 @@
 ///|
 fn assert_demo_invoice_archive(bytes : Bytes) -> Unit raise {
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   inspect(archive.get("xl/worksheets/sheet1.xml") is Some(_), content="true")
   inspect(archive.get("xl/sharedStrings.xml") is Some(_), content="true")
   inspect(archive.get("xl/calcChain.xml") is Some(_), content="true")

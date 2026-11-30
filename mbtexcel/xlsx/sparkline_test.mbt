@@ -4,7 +4,7 @@ test "sparkline write" {
   let sheet = workbook.add_sheet("Sheet1")
   sheet.add_sparkline("B2", "A1:A3")
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let sheet_xml = match archive.get("xl/worksheets/sheet1.xml") {

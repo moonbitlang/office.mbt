@@ -2,8 +2,8 @@
 package "moonbitlang/mbtexcel"
 
 import {
-  "moonbit-community/flate/zip",
   "moonbitlang/async/io",
+  "moonbitlang/core/archive/zip",
   "moonbitlang/mbtexcel/xlsx",
   "moonbitlang/x/time",
 }

@@ -11,7 +11,7 @@ test "conditional format data bar x14 extLst roundtrip" {
   opt.set_bar_solid(true)
   sheet.set_conditional_format("A1:A3", [opt])
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let sheet_xml = match archive.get("xl/worksheets/sheet1.xml") {

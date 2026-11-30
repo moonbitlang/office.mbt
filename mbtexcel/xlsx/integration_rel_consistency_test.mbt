@@ -29,7 +29,7 @@ test "integration ooxml relationship consistency for mixed drawing parts" {
     @xlsx.Shape::new("F2", "rect", text="integration-shape"),
   )
 
-  let archive = @zip.read(@xlsx.write(workbook))
+  let archive = @zip.read_all(@xlsx.write(workbook))
   let sheet_rels = match archive.get("xl/worksheets/_rels/sheet1.xml.rels") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing sheet rels")

@@ -225,7 +225,7 @@ test "rich text font extended fields roundtrip" {
   let runs : Array[@xlsx.RichTextRun] = [{ text: "X", font: Some(font), }]
   workbook.set_cell_rich_text("Sheet1", "C3", runs)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let shared_xml = match archive.get("xl/sharedStrings.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing sharedStrings.xml")
@@ -328,7 +328,7 @@ test "rich text color theme/indexed/tint roundtrip" {
     { text: "I", font: Some(font_indexed), },
   ])
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let shared_xml = match archive.get("xl/sharedStrings.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing sharedStrings.xml")

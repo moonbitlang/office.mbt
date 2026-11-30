@@ -88,7 +88,7 @@ test "rows/cols/get_rows/get_cols validate sheet name" {
 #cfg(target="native")
 async test "excelize Book1 iterators match get_rows/get_cols" {
   let path = "fixtures/excelize/test/Book1.xlsx"
-  let archive = @zip.read(@async/fs.read_file(path).binary())
+  let archive = @zip.read_all(@async/fs.read_file(path).binary())
   let sheet_path = "xl/worksheets/sheet2.xml"
   let sheet_xml = match archive.get(sheet_path) {
     Some(bytes) => @encoding/utf8.decode(bytes)

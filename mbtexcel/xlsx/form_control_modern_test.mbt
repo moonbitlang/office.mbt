@@ -5,7 +5,7 @@ test "form controls have worksheet references and control property parts" {
   let control = @xlsx.FormControl::new("A3", "checkBox", text="Rush order")
   control.set_cell_link("G2")
   sheet.add_form_control(control)
-  let zip = @zip.read(@xlsx.write(wb))
+  let zip = @zip.read_all(@xlsx.write(wb))
   debug_inspect(
     zip.get("xl/ctrlProps/ctrlProp1.xml") is Some(_),
     content="true",
@@ -37,7 +37,7 @@ test "all control kinds use distinct package parts across worksheets" {
       sheet.add_form_control(control)
     }
   }
-  let archive = @zip.read(@xlsx.write(wb))
+  let archive = @zip.read_all(@xlsx.write(wb))
   let mut matched = 0
   for sheet in 0..<2 {
     let rels = @encoding/utf8.decode(
@@ -103,7 +103,7 @@ test "modern control references share collision-free VML IDs with retained notes
   control.set_width(20)
   control.set_height(10)
   sheet.add_form_control(control)
-  let zip = @zip.read(@xlsx.write(wb))
+  let zip = @zip.read_all(@xlsx.write(wb))
   let xml = @encoding/utf8.decode(zip.get("xl/worksheets/sheet1.xml").unwrap())
   let vml = @encoding/utf8.decode(
     zip.get("xl/drawings/vmlDrawing1.vml").unwrap(),
@@ -128,7 +128,7 @@ test "form controls use the standard host-control VML shape definition" {
   let wb = @xlsx.Workbook::new()
   let sheet = wb.add_sheet("Widgets")
   sheet.add_form_control(@xlsx.FormControl::new("A1", "Button", text="Run"))
-  let zip = @zip.read(@xlsx.write(wb))
+  let zip = @zip.read_all(@xlsx.write(wb))
   let vml = @encoding/utf8.decode(
     zip.get("xl/drawings/vmlDrawing1.vml").unwrap(),
   )

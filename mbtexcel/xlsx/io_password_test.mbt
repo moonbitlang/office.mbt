@@ -91,7 +91,7 @@ test "standard encryption distinguishes wrong passwords from malformed XLSX" {
   inspect(wrong is Err(@xlsx.InvalidPassword), content="true")
 
   let archive = @zip.Archive()
-  archive.add("unrelated.txt", b"not a workbook")
+  archive.insert("unrelated.txt", b"not a workbook")
   let options = @xlsx.Options::with_values(password="correct")
   let malformed_encrypted = @xlsx.encrypt(
     @zip.write(archive, preserve=true),

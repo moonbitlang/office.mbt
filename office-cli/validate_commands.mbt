@@ -88,7 +88,7 @@ fn office_package_gate_findings(
   let raw = (validator.validate)(
     source.format,
     source.bytes,
-    source.archive.clone(),
+    source.archive.copy(),
   ) catch {
     error if office_async_cancelled() => raise error
     error =>

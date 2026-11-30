@@ -69,7 +69,7 @@ test "integration pivot mixed ext stable across three roundtrip cycles" {
   workbook.add_chart_with_options("Dash", "J2", chart_opts)
 
   let bytes1 = @xlsx.write(workbook)
-  let archive1 = @zip.read(bytes1)
+  let archive1 = @zip.read_all(bytes1)
   let sheet_xml1 = match archive1.get("xl/worksheets/sheet2.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing dash xml after cycle 1")
@@ -85,7 +85,7 @@ test "integration pivot mixed ext stable across three roundtrip cycles" {
   let bytes2 = @xlsx.write(workbook2)
   let workbook3 = @xlsx.read(bytes2)
   let bytes3 = @xlsx.write(workbook3)
-  let archive3 = @zip.read(bytes3)
+  let archive3 = @zip.read_all(bytes3)
   let sheet_xml3 = match archive3.get("xl/worksheets/sheet2.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing dash xml after cycle 3")

@@ -1,8 +1,8 @@
 import {
   "moonbitlang/core/debug",
   "moonbitlang/x/crypto",
-  "moonbit-community/flate/zip",
-  "moonbit-community/flate/checksum" @flate_checksum,
+  "moonbitlang/core/archive/zip",
+  "moonbitlang/ooxml/checksum",
   "moonbitlang/docx2html/opc",
   "moonbitlang/ooxml/opc" @opc_zip,
   "moonbitlang/docx2html/paths" @docxpaths,
@@ -22,3 +22,7 @@ import {
 } for "test"
 
 supported_targets = "native+wasm"
+
+options(
+  "allow-experimental-packages": [ "moonbitlang/core/archive/zip" ],
+)

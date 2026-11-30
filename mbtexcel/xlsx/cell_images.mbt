@@ -233,7 +233,7 @@ test "parse_cell_images handles unprefixed blip without matching blipFill" {
     #|  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/u.png"/>
     #|</Relationships>
   let archive = @zip.Archive()
-  archive.add("xl/media/u.png", b"\x89PNGunprefixed")
+  archive.insert("xl/media/u.png", b"\x89PNGunprefixed")
   let images = parse_cell_images(
     cellimages_xml,
     rels_xml,
@@ -254,8 +254,8 @@ test "parse_cell_images resolves targets relative to its source part" {
   let rels_xml =
     #|<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../decoy.png"/></Relationships>
   let archive = @zip.Archive()
-  archive.add("decoy.png", b"root image")
-  archive.add("xl/decoy.png", b"wrong image")
+  archive.insert("decoy.png", b"root image")
+  archive.insert("xl/decoy.png", b"wrong image")
   let images = parse_cell_images(
     cellimages_xml,
     rels_xml,

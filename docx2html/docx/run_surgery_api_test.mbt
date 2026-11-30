@@ -14,7 +14,7 @@ fn run_text_fixture() -> Bytes raise {
 ///|
 test "an addressed run replacement plans, applies, and preserves" {
   let bytes = run_text_fixture()
-  let archive = try! @mbtzip.read(bytes)
+  let archive = try! @mbtzip.read_all(bytes)
   let annotated = @docx.read_docx_annotated_archive(archive)
   let (plan, receipt) = @docx.plan_run_text_replacement(
     annotated,
@@ -68,7 +68,7 @@ test "an addressed run replacement plans, applies, and preserves" {
 ///|
 test "an addressed run replacement refuses every wrong premise typed" {
   let bytes = run_text_fixture()
-  let archive = try! @mbtzip.read(bytes)
+  let archive = try! @mbtzip.read_all(bytes)
   let annotated = @docx.read_docx_annotated_archive(archive)
   fn refusal(at : String, expect : String) -> String {
     try {
@@ -103,7 +103,7 @@ test "an addressed run replacement refuses every wrong premise typed" {
     max_token_chars=1 << 16,
   )
   let tolerant = @docx.read_docx_annotated_archive_tolerant_limited(
-    try! @mbtzip.read(bytes),
+    try! @mbtzip.read_all(bytes),
     budget,
   )
   let mut tolerant_refused = false
@@ -132,7 +132,7 @@ test "an addressed run inside a field instruction refuses through the boundary" 
       #|<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> PAGE </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>7</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p><w:sectPr/></w:body></w:document>
     ),
   )
-  let archive = try! @mbtzip.read(bytes)
+  let archive = try! @mbtzip.read_all(bytes)
   let annotated = @docx.read_docx_annotated_archive(archive)
   let mut refused = false
   try {
@@ -197,7 +197,7 @@ test "a plan from one snapshot refuses to apply to another" {
   let mut stale = false
   try {
     let _ = @splice.splice_docx_archive(
-      try! @mbtzip.read(other),
+      try! @mbtzip.read_all(other),
       plan,
       max_output_bytes=1 << 22,
     )
@@ -235,7 +235,7 @@ test "a self-replacement plan still refuses a foreign snapshot" {
   let mut stale = false
   try {
     let _ = @splice.splice_docx_archive(
-      try! @mbtzip.read(other),
+      try! @mbtzip.read_all(other),
       plan,
       max_output_bytes=1 << 22,
     )

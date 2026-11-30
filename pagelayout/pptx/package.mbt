@@ -51,7 +51,7 @@ fn xml_bytes(root : @xml.XmlElement) -> FixedArray[Byte] raise {
 /// unqualified relationships also occurs on its fntdata content-type entry.
 /// Normalization is confined to that entry, in memory, before strict parsing.
 fn open_package(bytes : Bytes) -> @opc.Package raise {
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   guard archive.get("[Content_Types].xml") is Some(source) else {
     raise InvalidPresentation("missing [Content_Types].xml")
   }

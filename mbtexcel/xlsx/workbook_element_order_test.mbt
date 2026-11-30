@@ -63,7 +63,7 @@ fn ct_workbook_child_order(xml : String) -> String raise {
 ///|
 /// Serialize `workbook` and return its `xl/workbook.xml`.
 fn written_workbook_xml(workbook : @xlsx.Workbook) -> String raise {
-  let archive = @zip.read(@xlsx.write(workbook))
+  let archive = @zip.read_all(@xlsx.write(workbook))
   match archive.get("xl/workbook.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing xl/workbook.xml")

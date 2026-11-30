@@ -4,7 +4,7 @@ test "xlsx package fixtures" {
   let sheet = workbook.add_sheet("Sheet1")
   sheet.set_cell("A1", "hi")
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let workbook_xml = match archive.get("xl/workbook.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing workbook.xml")

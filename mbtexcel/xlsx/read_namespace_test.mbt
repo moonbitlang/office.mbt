@@ -83,12 +83,15 @@ fn namespace_qualified_xlsx_fixture(
   let worksheet = "<s:worksheet xmlns:s=\"\{spreadsheet_namespace}\"><s:sheetPr codeName=\"QualifiedSheet\"/><s:dimension ref=\"A1:B1\"/><s:sheetViews><s:sheetView workbookViewId=\"0\"/></s:sheetViews><s:sheetData><s:row r=\"1\"><s:c r=\"A1\" t=\"s\"><s:v>0</s:v></s:c></s:row></s:sheetData><s:mergeCells count=\"1\"><s:mergeCell ref=\"A1:B1\"/></s:mergeCells><s:sheetProtection sheet=\"1\"/></s:worksheet>"
   let shared_strings = "<s:sst xmlns:s=\"\{spreadsheet_namespace}\" count=\"1\" uniqueCount=\"1\"><s:si><s:t>qualified-value</s:t></s:si></s:sst>"
   let archive = @zip.Archive()
-  archive.add("[Content_Types].xml", @encoding/utf8.encode(content_types))
-  archive.add("_rels/.rels", @encoding/utf8.encode(root_relationships))
-  archive.add(workbook_path, @encoding/utf8.encode(workbook))
-  archive.add(workbook_rels_path, @encoding/utf8.encode(workbook_relationships))
-  archive.add(worksheet_path, @encoding/utf8.encode(worksheet))
-  archive.add("xl/sharedStrings.xml", @encoding/utf8.encode(shared_strings))
+  archive.insert("[Content_Types].xml", @encoding/utf8.encode(content_types))
+  archive.insert("_rels/.rels", @encoding/utf8.encode(root_relationships))
+  archive.insert(workbook_path, @encoding/utf8.encode(workbook))
+  archive.insert(
+    workbook_rels_path,
+    @encoding/utf8.encode(workbook_relationships),
+  )
+  archive.insert(worksheet_path, @encoding/utf8.encode(worksheet))
+  archive.insert("xl/sharedStrings.xml", @encoding/utf8.encode(shared_strings))
   @zip.write(archive, preserve=true)
 }
 
@@ -113,15 +116,15 @@ fn unicode_part_name_xlsx_fixture() -> Bytes raise {
   let worksheet = "<worksheet xmlns=\"\{spreadsheet_namespace}\"><sheetData><row r=\"1\"><c r=\"A1\" t=\"s\"><v>0</v></c></row></sheetData></worksheet>"
   let shared_strings = "<sst xmlns=\"\{spreadsheet_namespace}\" count=\"1\" uniqueCount=\"1\"><si><t>unicode-part</t></si></sst>"
   let archive = @zip.Archive()
-  archive.add("[Content_Types].xml", @encoding/utf8.encode(content_types))
-  archive.add("_rels/.rels", @encoding/utf8.encode(root_relationships))
-  archive.add("custom/%E6%96%87.xml", @encoding/utf8.encode(workbook))
-  archive.add(
+  archive.insert("[Content_Types].xml", @encoding/utf8.encode(content_types))
+  archive.insert("_rels/.rels", @encoding/utf8.encode(root_relationships))
+  archive.insert("custom/%E6%96%87.xml", @encoding/utf8.encode(workbook))
+  archive.insert(
     "custom/_rels/%E6%96%87.xml.rels",
     @encoding/utf8.encode(workbook_relationships),
   )
-  archive.add("xl/worksheets/sheet.xml", @encoding/utf8.encode(worksheet))
-  archive.add("xl/sharedStrings.xml", @encoding/utf8.encode(shared_strings))
+  archive.insert("xl/worksheets/sheet.xml", @encoding/utf8.encode(worksheet))
+  archive.insert("xl/sharedStrings.xml", @encoding/utf8.encode(shared_strings))
   @zip.write(archive, preserve=true)
 }
 
@@ -138,14 +141,14 @@ fn mce_fallback_xlsx_fixture() -> Bytes raise {
   let worksheet =
     #|<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:x="urn:vendor" mc:Ignorable="x"><mc:AlternateContent><mc:Choice Requires="x"><x:futureData/></mc:Choice><mc:Fallback><sheetData><row r="1"><c r="A1" t="str"><v>fallback-value</v></c></row></sheetData></mc:Fallback></mc:AlternateContent></worksheet>
   let archive = @zip.Archive()
-  archive.add("[Content_Types].xml", @encoding/utf8.encode(content_types))
-  archive.add("_rels/.rels", @encoding/utf8.encode(root_relationships))
-  archive.add("xl/workbook.xml", @encoding/utf8.encode(workbook))
-  archive.add(
+  archive.insert("[Content_Types].xml", @encoding/utf8.encode(content_types))
+  archive.insert("_rels/.rels", @encoding/utf8.encode(root_relationships))
+  archive.insert("xl/workbook.xml", @encoding/utf8.encode(workbook))
+  archive.insert(
     "xl/_rels/workbook.xml.rels",
     @encoding/utf8.encode(workbook_relationships),
   )
-  archive.add("xl/worksheets/sheet1.xml", @encoding/utf8.encode(worksheet))
+  archive.insert("xl/worksheets/sheet1.xml", @encoding/utf8.encode(worksheet))
   @zip.write(archive, preserve=true)
 }
 
@@ -161,7 +164,7 @@ test "workbook and worksheet MCE fallbacks read end to end" {
 
 ///|
 test "x14 Choice uses core auto-filter fallback" {
-  let archive = @zip.read(mce_fallback_xlsx_fixture())
+  let archive = @zip.read_all(mce_fallback_xlsx_fixture())
   guard archive.get("xl/worksheets/sheet1.xml") is Some(sheet_bytes) else {
     fail("missing MCE worksheet fixture")
   }
@@ -218,7 +221,7 @@ test "namespace-qualified Transitional and Strict workbook parts read end to end
     assert_eq(workbook.get_calc_props().calc_id, Some(123U))
     assert_eq(workbook.get_calc_props().ref_mode, Some("R1C1"))
     assert_eq(workbook.get_merge_cells("Qualified"), ["A1:B1"])
-    let rewritten = @zip.read(@xlsx.write(workbook))
+    let rewritten = @zip.read_all(@xlsx.write(workbook))
     guard rewritten.get("xl/workbook.xml") is Some(workbook_xml) else {
       fail("missing rewritten workbook")
     }
@@ -242,7 +245,7 @@ test "main-part names, relationship targets, and ids decode XML entities" {
 
 ///|
 test "mixed-case workbook media type reads end to end" {
-  let archive = @zip.read(namespace_qualified_xlsx_fixture(false, false))
+  let archive = @zip.read_all(namespace_qualified_xlsx_fixture(false, false))
   guard archive.get("[Content_Types].xml") is Some(content_type_bytes) else {
     fail("missing content types fixture part")
   }
@@ -268,7 +271,7 @@ test "mixed-case workbook media type reads end to end" {
 
 ///|
 test "mixed-case content-type PartName matches the workbook part" {
-  let archive = @zip.read(namespace_qualified_xlsx_fixture(false, false))
+  let archive = @zip.read_all(namespace_qualified_xlsx_fixture(false, false))
   guard archive.get("[Content_Types].xml") is Some(content_type_bytes) else {
     fail("missing content types fixture part")
   }
@@ -297,7 +300,7 @@ test "mixed-case content-type PartName matches the workbook part" {
 test "SpreadsheetML-looking extension payload cannot create sheets or cells" {
   for strict in [false, true] {
     let bytes = namespace_qualified_xlsx_fixture(strict, false)
-    let archive = @zip.read(bytes)
+    let archive = @zip.read_all(bytes)
     guard archive.get("xl/workbook.xml") is Some(workbook_bytes) else {
       fail("missing workbook fixture part")
     }
@@ -348,7 +351,7 @@ test "SpreadsheetML-looking extension payload cannot create sheets or cells" {
 
 ///|
 test "cell payload cannot escape its element or cross a namespace boundary" {
-  let archive = @zip.read(namespace_qualified_xlsx_fixture(false, false))
+  let archive = @zip.read_all(namespace_qualified_xlsx_fixture(false, false))
   guard archive.get("xl/worksheets/sheet.xml") is Some(worksheet_bytes) else {
     fail("missing worksheet fixture part")
   }
@@ -400,7 +403,7 @@ test "cell payload cannot escape its element or cross a namespace boundary" {
 
 ///|
 test "foreign core-looking elements cannot supply XLSX data" {
-  let archive = @zip.read(namespace_qualified_xlsx_fixture(false, false))
+  let archive = @zip.read_all(namespace_qualified_xlsx_fixture(false, false))
   guard archive.get("xl/worksheets/sheet.xml") is Some(worksheet_bytes) else {
     fail("missing worksheet fixture part")
   }
@@ -420,7 +423,7 @@ test "foreign core-looking elements cannot supply XLSX data" {
   let parsed = @xlsx.read(@zip.write(archive, preserve=true))
   assert_eq(parsed.get_merge_cells("Qualified"), ["A1:B1"])
 
-  let foreign_conditional = @zip.read(
+  let foreign_conditional = @zip.read_all(
     namespace_qualified_xlsx_fixture(false, false),
   )
   guard foreign_conditional.get("xl/worksheets/sheet.xml")
@@ -449,7 +452,7 @@ test "foreign core-looking elements cannot supply XLSX data" {
   }
   assert_true(conditional_sheet.get_conditional_formats().is_empty())
 
-  let foreign_strings = @zip.read(
+  let foreign_strings = @zip.read_all(
     namespace_qualified_xlsx_fixture(false, false),
   )
   assert_true(
@@ -471,7 +474,7 @@ test "foreign core-looking elements cannot supply XLSX data" {
 
 ///|
 test "XML whitespace spellings preserve cells values and formulas" {
-  let archive = @zip.read(namespace_qualified_xlsx_fixture(false, false))
+  let archive = @zip.read_all(namespace_qualified_xlsx_fixture(false, false))
   guard archive.get("xl/worksheets/sheet.xml") is Some(worksheet_bytes) else {
     fail("missing worksheet fixture part")
   }
@@ -498,7 +501,7 @@ test "XML whitespace spellings preserve cells values and formulas" {
 
 ///|
 test "malformed entities fail and phonetic annotations stay out of cell text" {
-  let malformed = @zip.read(namespace_qualified_xlsx_fixture(false, false))
+  let malformed = @zip.read_all(namespace_qualified_xlsx_fixture(false, false))
   guard malformed.get("xl/worksheets/sheet.xml") is Some(worksheet_bytes) else {
     fail("missing worksheet fixture part")
   }
@@ -520,7 +523,7 @@ test "malformed entities fail and phonetic annotations stay out of cell text" {
     _ => fail("expected malformed entity rejection")
   }
 
-  let phonetic = @zip.read(namespace_qualified_xlsx_fixture(false, false))
+  let phonetic = @zip.read_all(namespace_qualified_xlsx_fixture(false, false))
   guard phonetic.get("xl/sharedStrings.xml") is Some(shared_bytes) else {
     fail("missing shared-string fixture part")
   }

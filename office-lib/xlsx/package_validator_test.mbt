@@ -1,6 +1,6 @@
 ///|
 fn read_validator_archive(bytes : Bytes) -> @zip.Archive raise {
-  @zip.read(
+  @zip.read_all(
     bytes,
     limits=ReadLimits(
       max_package_bytes=64 * 1024 * 1024,
@@ -28,8 +28,8 @@ test "package validator matches the mutation gate verdicts" {
   // reports as a bounded finding rather than a parse failure; the tampered
   // package is rebuilt at the byte level so the archive keeps read_limited
   // provenance (mutated archives are rejected outright by the gate)
-  let rebuilt = @zip.read(bytes)
-  rebuilt.add("xl/extra.bin", b"\x00\x01")
+  let rebuilt = @zip.read_all(bytes)
+  rebuilt.insert("xl/extra.bin", b"\x00\x01")
   let tampered_bytes = @zip.write(rebuilt, preserve=true)
   let tampered = read_validator_archive(tampered_bytes)
   let findings = (validator.validate)(Xlsx, tampered_bytes, tampered)

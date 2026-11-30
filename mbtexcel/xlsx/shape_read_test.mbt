@@ -57,7 +57,7 @@ test "native absolute shape geometry survives normalized roundtrip" {
   let workbook = @xlsx.Workbook::new()
   ignore(workbook.add_sheet("Sheet1"))
   workbook.add_shape("Sheet1", @xlsx.Shape::new("A1", "rect"))
-  let archive = @zip.read(@xlsx.write(workbook)) catch {
+  let archive = @zip.read_all(@xlsx.write(workbook)) catch {
     err => fail("zip read failed: \{repr(err)}")
   }
   let drawing_path = "xl/drawings/drawing1.xml"
@@ -89,7 +89,7 @@ test "native absolute shape geometry survives normalized roundtrip" {
   debug_inspect(shape.positioning, content="Absolute")
 
   let normalized = @xlsx.write(parsed)
-  let normalized_archive = @zip.read(normalized) catch {
+  let normalized_archive = @zip.read_all(normalized) catch {
     ZipError(_, message) => fail("normalized zip read failed: \{message}")
   }
   let normalized_drawing = match normalized_archive.get(drawing_path) {
@@ -111,7 +111,7 @@ test "native absolute shape geometry survives normalized roundtrip" {
   debug_inspect(reparsed_shape.format.offset_x, content="Some(2)")
   debug_inspect(reparsed_shape.format.offset_y, content="Some(3)")
   debug_inspect(reparsed_shape.positioning, content="Absolute")
-  let rewritten_archive = @zip.read(@xlsx.write(reparsed)) catch {
+  let rewritten_archive = @zip.read_all(@xlsx.write(reparsed)) catch {
     err => fail("rewritten zip read failed: \{repr(err)}")
   }
   let rewritten_drawing = match rewritten_archive.get(drawing_path) {
@@ -129,7 +129,7 @@ test "shape geometry follows anchor form and editAs oneCell normalizes" {
   let workbook = @xlsx.Workbook::new()
   ignore(workbook.add_sheet("Sheet1"))
   workbook.add_shape("Sheet1", @xlsx.Shape::new("A1", "rect"))
-  let archive = @zip.read(@xlsx.write(workbook)) catch {
+  let archive = @zip.read_all(@xlsx.write(workbook)) catch {
     err => fail("zip read failed: \{repr(err)}")
   }
   let drawing_path = "xl/drawings/drawing1.xml"
@@ -161,7 +161,7 @@ test "shape geometry follows anchor form and editAs oneCell normalizes" {
   debug_inspect(shapes[1].positioning, content="OneCell")
 
   let normalized = @xlsx.write(parsed)
-  let normalized_archive = @zip.read(normalized) catch {
+  let normalized_archive = @zip.read_all(normalized) catch {
     ZipError(_, message) => fail("normalized zip read failed: \{message}")
   }
   let normalized_drawing = match normalized_archive.get(drawing_path) {
@@ -179,7 +179,7 @@ test "shape geometry follows anchor form and editAs oneCell normalizes" {
     normalized_drawing.contains("<xdr:ext cx=\"95251\" cy=\"190501\"/>"),
   )
   let reparsed = @xlsx.read(normalized)
-  let rewritten_archive = @zip.read(@xlsx.write(reparsed)) catch {
+  let rewritten_archive = @zip.read_all(@xlsx.write(reparsed)) catch {
     err => fail("rewritten zip read failed: \{repr(err)}")
   }
   let rewritten_drawing = match rewritten_archive.get(drawing_path) {

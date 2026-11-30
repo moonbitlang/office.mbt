@@ -5,7 +5,7 @@ test "shape write" {
   let shape = @xlsx.Shape::new("A1", "rect", macro_name="MyMacro", text="Hello")
   sheet.add_shape(shape)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let drawing_xml = match archive.get("xl/drawings/drawing1.xml") {
@@ -84,7 +84,7 @@ test "shape size and rich text paragraphs" {
   )
   sheet.add_shape(shape)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let drawing_xml = match archive.get("xl/drawings/drawing1.xml") {
@@ -132,7 +132,7 @@ test "shape size and rich text paragraphs" {
   debug_inspect(second_font.family, content="Some(\"Times New Roman\")")
   debug_inspect(second_font.color, content="Some(\"2980B9\")")
 
-  let rewritten_archive = @zip.read(@xlsx.write(parsed)) catch {
+  let rewritten_archive = @zip.read_all(@xlsx.write(parsed)) catch {
     err => fail("rewritten zip read failed: \{repr(err)}")
   }
   let rewritten_drawing = match
@@ -175,7 +175,7 @@ test "shape fill and line" {
   )
   sheet.add_shape(shape)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let drawing_xml = match archive.get("xl/drawings/drawing1.xml") {
@@ -206,7 +206,7 @@ test "shape name, alt text, and clientData flags" {
   )
   sheet.add_shape(shape)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let drawing_xml = match archive.get("xl/drawings/drawing1.xml") {
@@ -229,7 +229,7 @@ test "shape positioning twoCell" {
   let shape = @xlsx.Shape::new("E5", "rect", positioning=TwoCell)
   sheet.add_shape(shape)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let drawing_xml = match archive.get("xl/drawings/drawing1.xml") {
@@ -250,7 +250,7 @@ test "shape positioning absolute" {
   let shape = @xlsx.Shape::new("F6", "rect", positioning=Absolute)
   sheet.add_shape(shape)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let drawing_xml = match archive.get("xl/drawings/drawing1.xml") {
@@ -324,7 +324,7 @@ test "form control add/get/delete and vml" {
   workbook.add_form_control("Sheet1", scrollbar)
   inspect(workbook.get_form_controls("Sheet1").length(), content="4")
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let vml_xml = match archive.get("xl/drawings/vmlDrawing1.vml") {
@@ -462,7 +462,7 @@ test "slicer add/get/delete and xml" {
   workbook.add_slicer("Sheet1", opts)
   inspect(workbook.get_slicers("Sheet1").length(), content="1")
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let slicer_xml = match archive.get("xl/slicers/slicer1.xml") {
@@ -535,7 +535,7 @@ test "slicer options builder write" {
   opts.set_display_header(Some(false))
   workbook.add_slicer("Sheet1", opts)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let slicer_xml = match archive.get("xl/slicers/slicer1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing slicer1.xml")

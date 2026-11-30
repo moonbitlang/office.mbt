@@ -1,6 +1,6 @@
 ///|
 fn sdk_rewrite_content_types(data : BytesView, marker : String) -> Bytes raise {
-  let source = @zip.read(data)
+  let source = @zip.read_all(data)
   let result = @zip.Archive()
   let mut replaced = false
   for entry in source.entries() {
@@ -15,7 +15,7 @@ fn sdk_rewrite_content_types(data : BytesView, marker : String) -> Bytes raise {
     } else {
       entry.data().to_owned()
     }
-    result.add(entry.name(), payload, compression=entry.compression())
+    result.insert(entry.name(), payload, compression=entry.compression())
   }
   if !replaced {
     fail("fixture did not contain [Content_Types].xml")

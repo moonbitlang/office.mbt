@@ -75,7 +75,7 @@ fn rebuild_package_part(
   part : String,
   transform : (String) -> String,
 ) -> Bytes raise {
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let text = match archive.get(part) {
     Some(value) => @utf8.decode_lossy(value.data())
     None => fail("missing part: \{part}")
@@ -83,10 +83,10 @@ fn rebuild_package_part(
   let rebuilt = @zip.Archive()
   for entry in archive.entries() {
     if entry.name() != part {
-      rebuilt.add(entry.name(), entry.data())
+      rebuilt.insert(entry.name(), entry.data())
     }
   }
-  rebuilt.add(part, @utf8.encode(transform(text)))
+  rebuilt.insert(part, @utf8.encode(transform(text)))
   @zip.write(rebuilt, preserve=true)
 }
 

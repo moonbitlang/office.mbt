@@ -4,7 +4,7 @@ fn replace_archive_part(
   name : String,
   replacement : Bytes,
 ) -> Bytes raise {
-  let source = @zip.read(data)
+  let source = @zip.read_all(data)
   let result = @zip.Archive()
   let mut replaced = false
   for entry in source.entries() {
@@ -14,7 +14,7 @@ fn replace_archive_part(
     } else {
       entry.data().to_owned()
     }
-    result.add(entry.name(), entry_data, compression=entry.compression())
+    result.insert(entry.name(), entry_data, compression=entry.compression())
   }
   if !replaced {
     fail("test archive did not contain \{name}")
@@ -28,15 +28,15 @@ fn append_archive_part(
   name : String,
   content : Bytes,
 ) -> Bytes raise {
-  let source = @zip.read(data)
+  let source = @zip.read_all(data)
   let result = @zip.Archive()
   for entry in source.entries() {
     if entry.name() == name {
       fail("test archive already contained \{name}")
     }
-    result.add(entry.name(), entry.data(), compression=entry.compression())
+    result.insert(entry.name(), entry.data(), compression=entry.compression())
   }
-  result.add(name, content)
+  result.insert(name, content)
   @zip.write(result, preserve=true)
 }
 
@@ -46,7 +46,7 @@ fn append_content_type_override(
   part_name : String,
   content_type : String,
 ) -> Bytes raise {
-  let archive = @zip.read(data)
+  let archive = @zip.read_all(data)
   guard archive.get("[Content_Types].xml") is Some(bytes) else {
     fail("test archive did not contain [Content_Types].xml")
   }
@@ -67,7 +67,7 @@ fn append_content_type_default(
   extension : String,
   content_type : String,
 ) -> Bytes raise {
-  let archive = @zip.read(data)
+  let archive = @zip.read_all(data)
   guard archive.get("[Content_Types].xml") is Some(bytes) else {
     fail("test archive did not contain [Content_Types].xml")
   }
@@ -88,7 +88,7 @@ fn replace_content_types_fragment(
   old : String,
   replacement : String,
 ) -> Bytes raise {
-  let archive = @zip.read(data)
+  let archive = @zip.read_all(data)
   guard archive.get("[Content_Types].xml") is Some(bytes) else {
     fail("test archive did not contain [Content_Types].xml")
   }
@@ -122,7 +122,7 @@ fn add_relationship_stress_parts(
   data : BytesView,
   count : Int32,
 ) -> Bytes raise {
-  let source = @zip.read(data)
+  let source = @zip.read_all(data)
   let result = @zip.Archive()
   let mut content_types_updated = false
   for entry in source.entries() {
@@ -140,7 +140,7 @@ fn add_relationship_stress_parts(
     } else {
       entry.data().to_owned()
     }
-    result.add(entry.name(), content, compression=entry.compression())
+    result.insert(entry.name(), content, compression=entry.compression())
   }
   if !content_types_updated {
     fail("test archive did not contain [Content_Types].xml")
@@ -153,8 +153,8 @@ fn add_relationship_stress_parts(
     assert_eq(relationships_name.hash() & 0x3FF, 0)
     let file_name = relationships_name[18:relationships_name.length() - 5]
     let source_name = "word/stress/\{file_name}"
-    result.add(source_name, b"")
-    result.add(relationships_name, relationships)
+    result.insert(source_name, b"")
+    result.insert(relationships_name, relationships)
   }
   @zip.write(result, preserve=true)
 }
@@ -165,7 +165,7 @@ fn rename_archive_part(
   old_name : String,
   new_name : String,
 ) -> Bytes raise {
-  let source = @zip.read(data)
+  let source = @zip.read_all(data)
   let result = @zip.Archive()
   let mut renamed = false
   for entry in source.entries() {
@@ -175,7 +175,7 @@ fn rename_archive_part(
     } else {
       entry.name()
     }
-    result.add(name, entry.data(), compression=entry.compression())
+    result.insert(name, entry.data(), compression=entry.compression())
   }
   if !renamed {
     fail("test archive did not contain \{old_name}")
@@ -186,25 +186,25 @@ fn rename_archive_part(
 ///|
 fn first_segment_colon_xlsx(target : String) -> Bytes raise {
   let archive = @zip.Archive()
-  archive.add(
+  archive.insert(
     "[Content_Types].xml",
     @utf8.encode(
       "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Override PartName=\"/1:workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/></Types>",
     ),
   )
-  archive.add(
+  archive.insert(
     "_rels/.rels",
     @utf8.encode(
       "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rMain\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"\{target}\"/></Relationships>",
     ),
   )
-  archive.add(
+  archive.insert(
     "1:workbook.xml",
     @utf8.encode(
       "<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheets/></workbook>",
     ),
   )
-  archive.add(
+  archive.insert(
     "_rels/1:workbook.xml.rels",
     @utf8.encode(
       "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"/>",
@@ -248,7 +248,7 @@ fn corrupt_stored_payload(data : Bytes, payload : BytesView) -> Bytes raise {
 
 ///|
 fn relocate_xlsx_main_part(data : BytesView) -> Bytes raise {
-  let source = @zip.read(data)
+  let source = @zip.read_all(data)
   let result = @zip.Archive()
   for entry in source.entries() {
     let (name, entry_data) = match entry.name() {
@@ -278,20 +278,20 @@ fn relocate_xlsx_main_part(data : BytesView) -> Bytes raise {
       }
       _ => (entry.name(), entry.data())
     }
-    result.add(name, entry_data, compression=entry.compression())
+    result.insert(name, entry_data, compression=entry.compression())
   }
   @zip.write(result, preserve=true)
 }
 
 ///|
 fn add_root_level_relationships(data : BytesView) -> Bytes raise {
-  let source = @zip.read(data)
+  let source = @zip.read_all(data)
   let result = @zip.Archive()
   for entry in source.entries() {
-    result.add(entry.name(), entry.data(), compression=entry.compression())
+    result.insert(entry.name(), entry.data(), compression=entry.compression())
   }
-  result.add("custom.xml", @utf8.encode("<custom/>"))
-  result.add(
+  result.insert("custom.xml", @utf8.encode("<custom/>"))
+  result.insert(
     "_rels/custom.xml.rels",
     @utf8.encode(
       "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"https://example.com/relationships/workbook\" Target=\"xl/workbook.xml\"/></Relationships>",
@@ -302,7 +302,7 @@ fn add_root_level_relationships(data : BytesView) -> Bytes raise {
 
 ///|
 fn reencode_identification_parts_as_utf16(data : BytesView) -> Bytes raise {
-  let source = @zip.read(data)
+  let source = @zip.read_all(data)
   let result = @zip.Archive()
   for entry in source.entries() {
     let entry_data = if entry.name() == "[Content_Types].xml" ||
@@ -322,7 +322,7 @@ fn reencode_identification_parts_as_utf16(data : BytesView) -> Bytes raise {
     } else {
       entry.data().to_owned()
     }
-    result.add(entry.name(), entry_data, compression=entry.compression())
+    result.insert(entry.name(), entry_data, compression=entry.compression())
   }
   @zip.write(result, preserve=true)
 }
@@ -335,7 +335,7 @@ fn reencode_archive_part_as_utf16(
   bom : Bool,
   endianness : @utf16.Endian,
 ) -> Bytes raise {
-  let source = @zip.read(data)
+  let source = @zip.read_all(data)
   guard source.get(name) is Some(part) else {
     fail("test archive did not contain \{name}")
   }
@@ -361,7 +361,7 @@ fn prefix_xlsx_package_xml(
   data : BytesView,
   dangling_sheet_target : Bool,
 ) -> Bytes raise {
-  let source = @zip.read(data)
+  let source = @zip.read_all(data)
   let result = @zip.Archive()
   for entry in source.entries() {
     let entry_data = if entry.name() == "[Content_Types].xml" {
@@ -403,14 +403,14 @@ fn prefix_xlsx_package_xml(
     } else {
       entry.data().to_owned()
     }
-    result.add(entry.name(), entry_data, compression=entry.compression())
+    result.insert(entry.name(), entry_data, compression=entry.compression())
   }
   @zip.write(result, preserve=true)
 }
 
 ///|
 fn misalign_docx_main_part(data : BytesView) -> Bytes raise {
-  let source = @zip.read(data)
+  let source = @zip.read_all(data)
   let result = @zip.Archive()
   for entry in source.entries() {
     let entry_data = if entry.name() == "_rels/.rels" {
@@ -423,9 +423,9 @@ fn misalign_docx_main_part(data : BytesView) -> Bytes raise {
     } else {
       entry.data().to_owned()
     }
-    result.add(entry.name(), entry_data, compression=entry.compression())
+    result.insert(entry.name(), entry_data, compression=entry.compression())
     if entry.name() == "word/document.xml" {
-      result.add(
+      result.insert(
         "custom/main.xml",
         entry.data(),
         compression=entry.compression(),
@@ -440,7 +440,7 @@ fn add_root_relationship(
   data : BytesView,
   relationship : String,
 ) -> Bytes raise {
-  let archive = @zip.read(data)
+  let archive = @zip.read_all(data)
   let root_relationships = archive.get("_rels/.rels").unwrap()
   let text = @utf8.decode(root_relationships, ignore_bom=true)
   let updated = text.replace(
@@ -460,7 +460,7 @@ fn add_malformed_docx_relationship(data : BytesView) -> Bytes raise {
 
 ///|
 fn replace_xlsx_main_target(data : BytesView, target : String) -> Bytes raise {
-  let archive = @zip.read(data)
+  let archive = @zip.read_all(data)
   let root_relationships = archive.get("_rels/.rels").unwrap()
   let text = @utf8.decode(root_relationships, ignore_bom=true)
   let updated = text.replace(
@@ -480,7 +480,7 @@ fn add_empty_segment_to_xlsx_main_target(data : BytesView) -> Bytes raise {
 
 ///|
 fn misdeclare_relationship_content_type(data : BytesView) -> Bytes raise {
-  let archive = @zip.read(data)
+  let archive = @zip.read_all(data)
   let content_types = archive.get("[Content_Types].xml").unwrap()
   let text = @utf8.decode(content_types, ignore_bom=true)
   let updated = text.replace(
@@ -499,7 +499,7 @@ fn replace_relationship_override_content_type(
   part_name : String,
   replacement : String,
 ) -> Bytes raise {
-  let archive = @zip.read(data)
+  let archive = @zip.read_all(data)
   let content_types = archive.get("[Content_Types].xml").unwrap()
   let text = @utf8.decode(content_types, ignore_bom=true)
   let relationships_content_type = "application/vnd.openxmlformats-package.relationships+xml"
@@ -559,7 +559,7 @@ fn replace_xml_default_content_type(
   data : BytesView,
   replacement : String,
 ) -> Bytes raise {
-  let archive = @zip.read(data)
+  let archive = @zip.read_all(data)
   let content_types = archive.get("[Content_Types].xml").unwrap()
   let text = @utf8.decode(content_types, ignore_bom=true)
   let updated = text.replace(
@@ -577,7 +577,7 @@ fn replace_styles_override_content_type(
   data : BytesView,
   replacement : String,
 ) -> Bytes raise {
-  let archive = @zip.read(data)
+  let archive = @zip.read_all(data)
   let content_types = archive.get("[Content_Types].xml").unwrap()
   let text = @utf8.decode(content_types, ignore_bom=true)
   let updated = text.replace(
@@ -592,7 +592,7 @@ fn replace_styles_override_content_type(
 
 ///|
 fn declare_xlsx_main_as_default(data : BytesView) -> Bytes raise {
-  let archive = @zip.read(data)
+  let archive = @zip.read_all(data)
   let content_types = archive.get("[Content_Types].xml").unwrap()
   let text = @utf8.decode(content_types, ignore_bom=true)
   let without_override = text.replace(
@@ -611,7 +611,7 @@ fn declare_xlsx_main_as_default(data : BytesView) -> Bytes raise {
 
 ///|
 fn vary_xlsx_content_type_case(data : BytesView) -> Bytes raise {
-  let archive = @zip.read(data)
+  let archive = @zip.read_all(data)
   let content_types = archive.get("[Content_Types].xml").unwrap()
   let text = @utf8.decode(content_types, ignore_bom=true)
   let main_varied = text.replace(
@@ -630,7 +630,7 @@ fn vary_xlsx_content_type_case(data : BytesView) -> Bytes raise {
 
 ///|
 fn add_content_type_default_child(data : BytesView) -> Bytes raise {
-  let archive = @zip.read(data)
+  let archive = @zip.read_all(data)
   let content_types = archive.get("[Content_Types].xml").unwrap()
   let text = @utf8.decode(content_types, ignore_bom=true)
   let updated = text.replace(
@@ -645,7 +645,7 @@ fn add_content_type_default_child(data : BytesView) -> Bytes raise {
 
 ///|
 fn add_content_type_override_text(data : BytesView) -> Bytes raise {
-  let archive = @zip.read(data)
+  let archive = @zip.read_all(data)
   let content_types = archive.get("[Content_Types].xml").unwrap()
   let text = @utf8.decode(content_types, ignore_bom=true)
   let updated = text.replace(
@@ -660,7 +660,7 @@ fn add_content_type_override_text(data : BytesView) -> Bytes raise {
 
 ///|
 fn add_manifest_content_type_override(data : BytesView) -> Bytes raise {
-  let archive = @zip.read(data)
+  let archive = @zip.read_all(data)
   let content_types = archive.get("[Content_Types].xml").unwrap()
   let text = @utf8.decode(content_types, ignore_bom=true)
   let updated = text.replace(
@@ -693,7 +693,7 @@ test "detect_format enforces the complete OPC central-header boundary" {
   )
   // Decoded-archive validation has no serialized-header contract.
   assert_eq(
-    @office.detect_archive_format("book.xlsx", @zip.read(oversized)),
+    @office.detect_archive_format("book.xlsx", @zip.read_all(oversized)),
     Xlsx,
   )
   try @office.detect_format("book.xlsx", oversized) catch {
@@ -710,13 +710,13 @@ test "detect_format enforces the complete OPC central-header boundary" {
 
 ///|
 test "detect_format treats ZIP directory names as exact physical records" {
-  let source = @zip.read(@excel.write(@excel.new_file()))
+  let source = @zip.read_all(@excel.write(@excel.new_file()))
   let distinct = @zip.Archive()
   for entry in source.entries() {
-    distinct.add(entry.name(), entry.data(), compression=entry.compression())
+    distinct.insert(entry.name(), entry.data(), compression=entry.compression())
   }
-  distinct.add("word/", b"")
-  distinct.add("WORD/", b"")
+  distinct.insert("word/", b"")
+  distinct.insert("WORD/", b"")
   inspect(
     @office.detect_format("book.xlsx", @zip.write(distinct, preserve=true)).name(),
     content="xlsx",
@@ -724,10 +724,14 @@ test "detect_format treats ZIP directory names as exact physical records" {
 
   let duplicate = @zip.Archive()
   for entry in source.entries() {
-    duplicate.add(entry.name(), entry.data(), compression=entry.compression())
+    duplicate.insert(
+      entry.name(),
+      entry.data(),
+      compression=entry.compression(),
+    )
   }
-  duplicate.add("word/", b"")
-  duplicate.add("word/", b"")
+  duplicate.insert("word/", b"")
+  duplicate.insert("word/", b"")
   try
     @office.detect_format("book.xlsx", @zip.write(duplicate, preserve=true))
   catch {
@@ -769,7 +773,7 @@ test "detect_format compares OPC part names case-insensitively" {
 ///|
 test "detect_format rejects case-equivalent duplicate OPC parts" {
   let data = @excel.write(@excel.new_file())
-  let archive = @zip.read(data)
+  let archive = @zip.read_all(data)
   let duplicate = append_archive_part(
     data,
     "xl/Workbook.xml",
@@ -986,7 +990,7 @@ test "detect_format rejects mismatched UTF-16 BOM and declarations" {
 ///|
 test "detect_format requires labels on BOMless UTF-16 package XML" {
   let source = @excel.write(@excel.new_file())
-  guard @zip.read(source).get("[Content_Types].xml") is Some(part) else {
+  guard @zip.read_all(source).get("[Content_Types].xml") is Some(part) else {
     fail("test workbook is missing its content-types manifest")
   }
   let text = @utf8.decode(part, ignore_bom=true)
@@ -1005,7 +1009,7 @@ test "detect_format requires labels on BOMless UTF-16 package XML" {
 ///|
 test "detect_format rejects declarations that contradict UTF-8 package XML" {
   let source = @excel.write(@excel.new_file())
-  let archive = @zip.read(source)
+  let archive = @zip.read_all(source)
   guard archive.get("[Content_Types].xml") is Some(types_bytes) else {
     fail("test workbook is missing its content-types manifest")
   }
@@ -1451,7 +1455,7 @@ test "detect_format validates content types on auxiliary overrides" {
 ///|
 test "detect_format accepts a UTF-8 BOM in content types" {
   let data = @excel.write(@excel.new_file())
-  let archive = @zip.read(data)
+  let archive = @zip.read_all(data)
   let content_types = archive.get("[Content_Types].xml").unwrap()
   let with_bom = replace_archive_part(
     data,
@@ -1471,7 +1475,7 @@ test "detect_format rejects duplicate attributes in every required XML layer" {
       ("xl/workbook.xml", "<workbook "),
     ] {
     let (part_name, root_start) = case
-    let archive = @zip.read(source)
+    let archive = @zip.read_all(source)
     let text = @utf8.decode(archive.get(part_name).unwrap(), ignore_bom=true)
     let malformed = text.replace(
       old=root_start,
@@ -1543,10 +1547,10 @@ test "detect_format requires an XLSX workbook main-part root" {
 test "detect_format rejects CRC-corrupted XLSX entries" {
   let workbook = @excel.new_file()
   workbook.set_cell("Sheet1", "A1", "hello")
-  let source = @zip.read(@excel.write(workbook))
+  let source = @zip.read_all(@excel.write(workbook))
   let stored = @zip.Archive()
   for entry in source.entries() {
-    stored.add(entry.name(), entry.data(), compression=Store)
+    stored.insert(entry.name(), entry.data(), compression=Store)
   }
   let corrupted = corrupt_stored_payload(
     @zip.write(stored, preserve=true),
@@ -1596,7 +1600,7 @@ test "detect_format follows Unicode logical OPC part names" {
   // OPC part-name identity folds ASCII only: these are two distinct parts.
   builder.add_part("word/É.xml", @utf8.encode("<extra/>"))
   let data = builder.build()
-  let archive = @zip.read(data)
+  let archive = @zip.read_all(data)
   assert_true(archive.get("word/%C3%A9.xml") is Some(_))
   assert_true(archive.get("word/%C3%89.xml") is Some(_))
   inspect(@office.detect_format("unicode.docx", data).name(), content="docx")
@@ -1605,7 +1609,7 @@ test "detect_format follows Unicode logical OPC part names" {
 ///|
 test "detect_format rejects mixed main relationship and OOXML dialects" {
   let source = @word.new_blank_docx()
-  let archive = @zip.read(source)
+  let archive = @zip.read_all(source)
   guard archive.get("_rels/.rels") is Some(root_rels) else {
     fail("test DOCX has no root relationships")
   }
@@ -1857,7 +1861,7 @@ test "detect_format rejects an invalid zip" {
 
 ///|
 test "detect_archive_format enforces the XML part ceiling before DOM parsing" {
-  let archive = @zip.read(@excel.write(@excel.new_file()))
+  let archive = @zip.read_all(@excel.write(@excel.new_file()))
   try
     @office.detect_archive_format("book.xlsx", archive, max_xml_part_bytes=1)
   catch {
@@ -1874,7 +1878,7 @@ test "detect_archive_format enforces the XML part ceiling before DOM parsing" {
 
 ///|
 test "detect_archive_format shares one cumulative XML allocation budget" {
-  let archive = @zip.read(@excel.write(@excel.new_file()))
+  let archive = @zip.read_all(@excel.write(@excel.new_file()))
   try
     @office.detect_archive_format("book.xlsx", archive, max_xml_total_units=1)
   catch {
@@ -1891,11 +1895,11 @@ test "detect_archive_format shares one cumulative XML allocation budget" {
 
 ///|
 test "detect_archive_format cancels within CRC verification" {
-  let source = @zip.read(@excel.write(@excel.new_file()))
+  let source = @zip.read_all(@excel.write(@excel.new_file()))
   let archive = @zip.Archive()
-  archive.add("bulk.bin", Bytes::make(1024 * 1024, b'x'))
+  archive.insert("bulk.bin", Bytes::make(1024 * 1024, b'x'))
   for entry in source.entries() {
-    archive.add(entry.name(), entry.data(), compression=entry.compression())
+    archive.insert(entry.name(), entry.data(), compression=entry.compression())
   }
   let checks = [0]
   let cancel_at = archive.entries().length() + 4
@@ -1931,7 +1935,7 @@ test "detect_format requires exact reserved manifest spelling" {
 ///|
 test "detect_format does not accept a content-type marker in an XML comment" {
   let archive = @zip.Archive()
-  archive.add(
+  archive.insert(
     "[Content_Types].xml",
     @utf8.encode(
       "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><!-- application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml --></Types>",

@@ -4,7 +4,7 @@ test "merge cells write and dimension" {
   let sheet = workbook.add_sheet("Sheet1")
   sheet.merge_cells("B2:A1")
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let sheet_xml = match archive.get("xl/worksheets/sheet1.xml") {

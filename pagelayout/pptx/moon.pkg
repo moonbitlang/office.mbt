@@ -3,7 +3,7 @@ import {
   "moonbitlang/pagelayout/fonts",
   "moonbitlang/pagelayout/linebreak",
   "moonbitlang/pagelayout/pptx/mtx",
-  "moonbit-community/flate/zip",
+  "moonbitlang/core/archive/zip",
   "moonbitlang/pptx/slide",
   "moonbitlang/pptx/oxml",
   "moonbitlang/pptx/units",
@@ -20,3 +20,7 @@ import {
 import {
   "moonbitlang/pagelayout/svg",
 } for "wbtest"
+
+options(
+  "allow-experimental-packages": [ "moonbitlang/core/archive/zip" ],
+)

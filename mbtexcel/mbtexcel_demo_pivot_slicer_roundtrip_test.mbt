@@ -1,6 +1,6 @@
 ///|
 fn assert_demo_pivot_slicer_archive(bytes : Bytes) -> Unit raise {
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   inspect(
     archive.get("xl/slicerCaches/slicerCache1.xml") is Some(_),
     content="true",

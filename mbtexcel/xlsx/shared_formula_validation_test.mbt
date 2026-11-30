@@ -10,7 +10,7 @@ fn malformed_shared_formula_package(
     "D1+1",
     opts=@xlsx.FormulaOpts::shared("A1:C1"),
   )
-  let archive = @zip.read(@xlsx.write(workbook))
+  let archive = @zip.read_all(@xlsx.write(workbook))
   let path = "xl/worksheets/sheet1.xml"
   let xml = match archive.get(path) {
     Some(value) =>
@@ -144,7 +144,7 @@ test "XLSX read accepts a singleton shared-formula ST_Ref" {
     "1+1",
     opts=@xlsx.FormulaOpts::shared("A1:A1"),
   )
-  let archive = @zip.read(@xlsx.write(source))
+  let archive = @zip.read_all(@xlsx.write(source))
   let path = "xl/worksheets/sheet1.xml"
   let xml = match archive.get(path) {
     Some(value) =>
@@ -456,7 +456,7 @@ test "XLSX read tolerates overlapping ranges for distinct shared indices" {
     "D1+1",
     opts=@xlsx.FormulaOpts::shared("C1:C2"),
   )
-  let archive = @zip.read(@xlsx.write(workbook))
+  let archive = @zip.read_all(@xlsx.write(workbook))
   let path = "xl/worksheets/sheet1.xml"
   let xml = match archive.get(path) {
     Some(value) =>
@@ -495,7 +495,7 @@ test "XLSX shared-formula indices cover the OOXML unsigned range" {
     "D1+1",
     opts=@xlsx.FormulaOpts::shared("A1:C1"),
   )
-  let archive = @zip.read(@xlsx.write(workbook))
+  let archive = @zip.read_all(@xlsx.write(workbook))
   let path = "xl/worksheets/sheet1.xml"
   let xml = match archive.get(path) {
     Some(value) =>

@@ -1,7 +1,7 @@
 import {
   "moonbitlang/docx2html/core",
   "moonbitlang/docx2html/xml",
-  "moonbit-community/flate/zip",
+  "moonbitlang/core/archive/zip",
   "moonbitlang/pagelayout",
   "moonbitlang/pagelayout/paginate",
   "moonbitlang/pagelayout/paragraph",
@@ -12,8 +12,12 @@ import {
 
 import {
   "moonbitlang/docx2html/core",
-  "moonbit-community/flate/zip",
+  "moonbitlang/core/archive/zip",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/pagelayout/paginate",
   "moonbitlang/pagelayout/paragraph",
 } for "test"
+
+options(
+  "allow-experimental-packages": [ "moonbitlang/core/archive/zip" ],
+)

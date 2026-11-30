@@ -14,7 +14,7 @@ fn bounded_fixture_archive(
   max_entry_uncompressed_bytes~ : Int32 = 64 * 1024 * 1024,
   max_total_uncompressed_bytes~ : Int32 = 256 * 1024 * 1024,
 ) -> @zip.Archive raise @zip.ZipError {
-  @zip.read(
+  @zip.read_all(
     bytes,
     limits=ReadLimits(
       max_package_bytes=128 * 1024 * 1024,
@@ -31,7 +31,7 @@ fn replace_xlsx_part(
   path : String,
   content : String,
 ) -> Bytes raise {
-  let archive = @zip.read(source)
+  let archive = @zip.read_all(source)
   if !archive.replace(path, @encoding/utf8.encode(content)) {
     fail("missing XLSX fixture part: \{path}")
   }
@@ -43,8 +43,8 @@ fn add_unused_relationship_part(
   source : BytesView,
   content : String,
 ) -> Bytes raise {
-  let archive = @zip.read(source)
-  archive.add("custom/_rels/unused.rels", @encoding/utf8.encode(content))
+  let archive = @zip.read_all(source)
+  archive.insert("custom/_rels/unused.rels", @encoding/utf8.encode(content))
   @zip.write(archive, preserve=true)
 }
 
@@ -52,7 +52,7 @@ fn add_unused_relationship_part(
 fn lying_deflate_package() -> Bytes raise {
   let archive = @zip.Archive()
   let data = Array::make(4096, b'A')
-  archive.add("bomb.xml", Bytes::from_array(data), compression=Deflate)
+  archive.insert("bomb.xml", Bytes::from_array(data), compression=Deflate)
   let raw = @zip.write(archive, preserve=true).to_array()
   let mut central = -1
   for index in 0..<(raw.length() - 3) {
@@ -102,9 +102,9 @@ test "direct XLSX reads reject OPC-derivable part names" {
       ["custom/a.xml", "custom/a.xml/child.xml"],
       ["custom/a.xml/child.xml", "custom/a.xml"],
     ] {
-    let archive = @zip.read(bounded_workbook_fixture())
+    let archive = @zip.read_all(bounded_workbook_fixture())
     for name in entries {
-      archive.add(name, b"part")
+      archive.insert(name, b"part")
     }
     let result : Result[@xlsx.Workbook, Error] = Ok(
       @xlsx.read(@zip.write(archive, preserve=true)),
@@ -176,7 +176,7 @@ test "bounded reads cap retained row and column dimensions across worksheets" {
 test "bounded reads cap overlapping row and column dimension expansion work" {
   let workbook = @xlsx.Workbook::new()
   ignore(workbook.add_sheet("Data"))
-  let archive = @zip.read(@xlsx.write(workbook))
+  let archive = @zip.read_all(@xlsx.write(workbook))
   let path = "xl/worksheets/sheet1.xml"
   let sheet_xml = match archive.get(path) {
     Some(value) => @encoding/utf8.decode(value)
@@ -216,7 +216,7 @@ test "archive read accepts compatibility and constructed archives" {
   // A compatibility-read (unbounded) archive of a small workbook now reads
   // fine: ZIP provenance is not tracked, only content limits are re-checked.
   let compat_result : Result[@xlsx.Workbook, Error] = Ok(
-    @xlsx.read_bounded_archive(@zip.read(bytes)),
+    @xlsx.read_bounded_archive(@zip.read_all(bytes)),
   ) catch {
     error => Err(error)
   }
@@ -260,7 +260,7 @@ test "archive read rechecks content limits regardless of read provenance" {
 test "archive mutation reads back as an invalid package without corrupting its source" {
   let bytes = bounded_workbook_fixture()
   let source = bounded_fixture_archive(bytes)
-  let changed = source.clone()
+  let changed = source.copy()
   assert_true(changed.replace("xl/workbook.xml", b"<workbook/>"))
   let changed_result : Result[@xlsx.Workbook, Error] = Ok(
     @xlsx.read_bounded_archive(changed),
@@ -319,7 +319,7 @@ test "byte read classifies package and inflation resource limits" {
 ///|
 test "byte read classifies entry-count, aggregate, and source-copy limits" {
   let bytes = bounded_workbook_fixture()
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let entries = archive.entries()
   let mut largest_entry = 0
   let mut aggregate = 0
@@ -635,7 +635,7 @@ test "duplicate logical sheets cannot reparse one worksheet part" {
   ignore(workbook.add_sheet("One"))
   ignore(workbook.add_sheet("Two"))
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let rels_path = "xl/_rels/workbook.xml.rels"
   let rels = match archive.get(rels_path) {
     Some(value) => @encoding/utf8.decode(value)
@@ -668,13 +668,13 @@ test "read cancellation callback stops semantic preflight" {
 
 ///|
 test "bounded archive CRC verification polls cancellation inside an entry" {
-  let source = @zip.read(bounded_workbook_fixture())
+  let source = @zip.read_all(bounded_workbook_fixture())
   let padded = @zip.Archive()
   // Keep this first so the sixth callback is the 4 KiB checkpoint inside its
   // CRC loop, after the archive and entry boundary checks.
-  padded.add("padding.bin", Bytes::make(16 * 1024, b'x'))
+  padded.insert("padding.bin", Bytes::make(16 * 1024, b'x'))
   for entry in source.entries() {
-    padded.add(entry.name(), entry.data())
+    padded.insert(entry.name(), entry.data())
   }
   let bounded = bounded_fixture_archive(@zip.write(padded, preserve=true))
   let checks = [0]
@@ -719,7 +719,7 @@ test "logical XML limit follows a worksheet relationship with a non-XML suffix" 
   let workbook = @xlsx.Workbook::new()
   ignore(workbook.add_sheet("Data"))
   workbook.set_cell("Data", "A1", "logical XML")
-  let source = @zip.read(@xlsx.write(workbook))
+  let source = @zip.read_all(@xlsx.write(workbook))
   let sheet_path = "xl/worksheets/sheet1.xml"
   let moved_sheet_path = "xl/worksheets/sheet1.dat"
   let sheet_bytes = match source.get(sheet_path) {
@@ -749,7 +749,7 @@ test "logical XML limit follows a worksheet relationship with a non-XML suffix" 
       entry.name() == "[Content_Types].xml" {
       continue
     }
-    updated.add(entry.name(), entry.data())
+    updated.insert(entry.name(), entry.data())
   }
   let workbook_rels = match source.get("xl/_rels/workbook.xml.rels") {
     Some(value) =>
@@ -765,8 +765,8 @@ test "logical XML limit follows a worksheet relationship with a non-XML suffix" 
       }
     None => fail("missing content types")
   }
-  updated.add(moved_sheet_path, padded_sheet)
-  updated.add(
+  updated.insert(moved_sheet_path, padded_sheet)
+  updated.insert(
     "xl/_rels/workbook.xml.rels",
     @encoding/utf8.encode(
       workbook_rels.replace_all(
@@ -775,7 +775,7 @@ test "logical XML limit follows a worksheet relationship with a non-XML suffix" 
       ),
     ),
   )
-  updated.add(
+  updated.insert(
     "[Content_Types].xml",
     @encoding/utf8.encode(
       content_types.replace_all(
@@ -812,7 +812,7 @@ test "logical XML limit follows a drawing chart relationship" {
     #|  <c:chart/>
     #|</c:chartSpace>
   sheet.add_chart("C3", chart_xml)
-  let source = @zip.read(@xlsx.write(workbook))
+  let source = @zip.read_all(@xlsx.write(workbook))
   let chart_path = "xl/charts/chart1.xml"
   let moved_chart_path = "xl/charts/chart1.dat"
   let chart_bytes = match source.get(chart_path) {
@@ -854,10 +854,10 @@ test "logical XML limit follows a drawing chart relationship" {
       entry.name() == "[Content_Types].xml" {
       continue
     }
-    updated.add(entry.name(), entry.data())
+    updated.insert(entry.name(), entry.data())
   }
-  updated.add(moved_chart_path, padded_chart)
-  updated.add(
+  updated.insert(moved_chart_path, padded_chart)
+  updated.insert(
     drawing_rels_path,
     @encoding/utf8.encode(
       drawing_rels.replace_all(
@@ -866,7 +866,7 @@ test "logical XML limit follows a drawing chart relationship" {
       ),
     ),
   )
-  updated.add(
+  updated.insert(
     "[Content_Types].xml",
     @encoding/utf8.encode(
       content_types.replace_all(
@@ -898,10 +898,10 @@ test "bounded XLSX reads reject a stored entry with a mismatched CRC" {
   let workbook = @xlsx.Workbook::new()
   ignore(workbook.add_sheet("Data"))
   workbook.set_cell("Data", "A1", "alpha")
-  let source = @zip.read(@xlsx.write(workbook))
+  let source = @zip.read_all(@xlsx.write(workbook))
   let stored = @zip.Archive()
   for entry in source.entries() {
-    stored.add(entry.name(), entry.data(), compression=Store)
+    stored.insert(entry.name(), entry.data(), compression=Store)
   }
   let stored_bytes = @zip.write(stored, preserve=true)
   let bytes = stored_bytes.to_array()

@@ -9,7 +9,7 @@ test "chart sheet write and read" {
     #|</c:chartSpace>
   ignore(workbook.add_chart_sheet("Chart1", chart_xml))
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let workbook_xml = match archive.get("xl/workbook.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing workbook.xml")
@@ -63,7 +63,7 @@ test "chart sheet MCE selects the supported drawing fallback" {
       "Bad", "<c:chartSpace xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"><c:chart><c:title><c:tx><c:rich><a:p xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\"><a:r><a:t>BAD</a:t></a:r></a:p></c:rich></c:tx></c:title></c:chart></c:chartSpace>",
     ),
   )
-  let archive = @zip.read(@xlsx.write(workbook))
+  let archive = @zip.read_all(@xlsx.write(workbook))
   guard archive.get("xl/chartsheets/sheet1.xml") is Some(sheet_bytes) else {
     fail("missing first chart sheet")
   }
@@ -183,7 +183,7 @@ test "chart sheet with options (excelize-like)" {
     content="true",
   )
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let chart_part = match archive.get("xl/charts/chart1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing chart")

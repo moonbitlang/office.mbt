@@ -8,7 +8,7 @@ test "vba project write" {
   let vba_bytes : Bytes = Bytes::from_array(vba_header)
   workbook.add_vbaproject(vba_bytes)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let vba_part = match archive.get("xl/vbaProject.bin") {
     Some(value) => value
     None => fail("missing vba project")
@@ -51,7 +51,7 @@ test "vba project roundtrip" {
   let bytes = @xlsx.write(workbook)
   let workbook2 = @xlsx.read(bytes)
   let bytes2 = @xlsx.write(workbook2)
-  let archive2 = @zip.read(bytes2)
+  let archive2 = @zip.read_all(bytes2)
   let vba_part2 = match archive2.get("xl/vbaProject.bin") {
     Some(value) => value
     None => fail("missing vba project after roundtrip")

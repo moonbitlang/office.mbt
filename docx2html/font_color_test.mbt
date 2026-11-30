@@ -51,9 +51,9 @@ fn color_document(
         "<a:theme xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\"><a:themeElements><a:clrScheme name=\"Trial\">\{theme}</a:clrScheme></a:themeElements></a:theme>",
       ),
     ] {
-    archive.add(path, @utf8.encode(text))
+    archive.insert(path, @utf8.encode(text))
   }
-  archive.add(
+  archive.insert(
     "word/settings.xml",
     @utf8.encode("<w:settings xmlns:w=\"\{ns}\">\{settings}</w:settings>"),
   )

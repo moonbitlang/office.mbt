@@ -25,7 +25,7 @@ test "worksheet xml order: conditional formatting is written before table parts 
   opt.set_value("0")
   sheet.set_conditional_format("B2:B2", [opt])
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let sheet_xml = match archive.get("xl/worksheets/sheet1.xml") {
@@ -57,7 +57,7 @@ test "worksheet xml order: hyperlinks are written before ignoredErrors" {
   sheet.set_cell_hyperlink("A1", "https://example.com", External)
   sheet.add_ignored_errors("A1", NumberStoredAsText)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let sheet_xml = match archive.get("xl/worksheets/sheet1.xml") {

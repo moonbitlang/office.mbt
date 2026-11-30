@@ -10,7 +10,7 @@ test "pivot table write and relationships" {
     ),
   )
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let sheet_xml = match archive.get("xl/worksheets/sheet1.xml") {
@@ -197,7 +197,7 @@ test "pivot table options builder write" {
   let pivot = workbook.add_pivot_table(opts)
   inspect(pivot.name, content="PivotTable1")
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let pivot_xml = match archive.get("xl/pivotTables/pivotTable1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing pivotTable1.xml")
@@ -348,7 +348,7 @@ test "pivot data field options: numFmtId, subtotal normalization, name truncatio
   )
   ignore(workbook.add_pivot_table(opts))
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let pivot_xml = match archive.get("xl/pivotTables/pivotTable1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing pivotTable1.xml")
@@ -388,7 +388,7 @@ test "pivot data field options: numFmtId, subtotal normalization, name truncatio
   opts2.data.push(@xlsx.PivotTableField::new("Sales", num_fmt=164))
   ignore(workbook2.add_pivot_table(opts2))
   let bytes2 = @xlsx.write(workbook2)
-  let archive2 = @zip.read(bytes2)
+  let archive2 = @zip.read_all(bytes2)
   let pivot_xml2 = match archive2.get("xl/pivotTables/pivotTable1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing pivotTable1.xml")

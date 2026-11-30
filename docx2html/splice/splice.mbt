@@ -428,7 +428,7 @@ pub fn splice_docx(
   original : BytesView,
   plan : SplicePlan,
 ) -> Bytes raise @core.DocxError {
-  let archive = @mbtzip.read(original) catch {
+  let archive = @mbtzip.read_all(original) catch {
     ZipError(_, msg) =>
       raise InvalidZip(message="could not read the original package: \{msg}")
   }
@@ -461,7 +461,7 @@ pub fn splice_docx_archive(
   }
   let output = build_spliced_archive(original, plan, require_pins, limits)
   @mbtzip.write(output, preserve=true, max_output_bytes~) catch {
-    ZipError(LimitExceeded(OutputBytes, limit, _), _) =>
+    ZipError(LimitExceeded(kind=OutputBytes, limit~, ..), _) =>
       raise Unsupported(
         message="the spliced package exceeds the output limit of \{limit} bytes",
       )
@@ -819,7 +819,7 @@ fn build_spliced_archive(
   for part in prepared {
     edited[part.name] = apply_prepared_span_edits(part, xml_budget)
   }
-  let output = archive.clone()
+  let output = archive.copy()
   for name, bytes in edited {
     if !output.replace(name, bytes) {
       raise Unsupported(
@@ -829,7 +829,7 @@ fn build_spliced_archive(
   }
   for entry in plan.new_parts {
     let (name, bytes) = entry
-    output.add(name, bytes)
+    output.insert(name, bytes)
   }
   output
 }

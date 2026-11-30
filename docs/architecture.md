@@ -42,9 +42,9 @@ Within `mbtexcel/`:
 - `docs/`
   - Porting / parity documents and analysis notes.
 
-The ZIP container formerly implemented in an in-repo `zip/` package now comes
-from `moonbit-community/flate`; the cryptographic primitives formerly in
-`crypto/` now come from `moonbitlang/x/crypto`.
+ZIP containers use `moonbitlang/core/archive/zip`; `moonbitlang/ooxml/checksum`
+provides cancellable CRC-32 for validation outside ZIP reads. Cryptographic
+primitives come from `moonbitlang/x/crypto`.
 
 ## Package dependency graph
 
@@ -54,7 +54,8 @@ At build time, the MoonBit packages relate like this:
 moonbitlang/mbtexcel        (facade)
   -> moonbitlang/mbtexcel/xlsx
        -> moonbitlang/mbtexcel/ooxml
-       -> moonbit-community/flate/zip
+       -> moonbitlang/core/archive/zip
+       -> moonbitlang/ooxml/checksum
        -> moonbitlang/x/crypto
 ```
 

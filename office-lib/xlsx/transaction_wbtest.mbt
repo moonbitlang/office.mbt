@@ -1,9 +1,9 @@
 ///|
 fn bounded_invalid_xlsx_archive() -> @zip.Archive raise {
   let source = @zip.Archive()
-  source.add("payload.bin", b"not an XLSX workbook")
+  source.insert("payload.bin", b"not an XLSX workbook")
   let limits = xlsx_read_limits()
-  @zip.read(
+  @zip.read_all(
     @zip.write(source, preserve=true),
     limits=ReadLimits(
       max_package_bytes=limits.max_package_bytes(),

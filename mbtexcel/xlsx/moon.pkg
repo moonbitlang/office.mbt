@@ -1,8 +1,8 @@
 import {
   "moonbitlang/core/debug",
-  "moonbit-community/flate/zip",
-  "moonbit-community/flate/checksum" @flate_checksum,
-  "moonbit-community/flate/gzip" @flate_gzip,
+  "moonbitlang/core/archive/zip",
+  "moonbitlang/ooxml/checksum",
+  "moonbitlang/core/compress/gzip",
   "moonbitlang/mbtexcel/ooxml",
   "moonbitlang/x/crypto",
   "moonbitlang/core/encoding/base64",
@@ -50,3 +50,10 @@ import {
 // is ever extracted into its own package.
 
 warnings = "-unused_package"
+
+options(
+  "allow-experimental-packages": [
+    "moonbitlang/core/archive/zip",
+    "moonbitlang/core/compress/gzip",
+  ],
+)

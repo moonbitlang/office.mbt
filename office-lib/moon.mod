@@ -1,6 +1,6 @@
 name = "moonbitlang/office-lib"
 
-version = "0.7.3"
+version = "0.8.0"
 
 readme = "README.mbt.md"
 
@@ -13,13 +13,12 @@ keywords = [ "office", "xlsx", "docx", "ooxml", "cli" ]
 description = "Agent-oriented XLSX and DOCX tooling for MoonBit"
 
 import {
-  "moonbitlang/pptx@0.1.3",
-  "moonbitlang/ooxml@0.1.3",
-  "moonbitlang/mbtexcel@0.3.3",
-  "moonbitlang/docx2html@0.7.3",
+  "moonbitlang/pptx@0.1.4",
+  "moonbitlang/ooxml@0.1.4",
+  "moonbitlang/mbtexcel@0.4.0",
+  "moonbitlang/docx2html@0.8.0",
   "moonbitlang/async@0.22.9",
   "moonbitlang/x@0.5.6",
-  "moonbit-community/flate@0.10.0",
 }
 
 preferred_target = "native"

@@ -1,7 +1,7 @@
 import {
   "moonbitlang/office-lib/transaction",
   "moonbitlang/mbtexcel" @excel,
-  "moonbit-community/flate/zip",
+  "moonbitlang/core/archive/zip",
   "moonbitlang/docx2html" @word,
   "moonbitlang/async",
   "moonbitlang/async/fs" @afs,
@@ -10,3 +10,7 @@ import {
 } for "test"
 
 supported_targets = "native"
+
+options(
+  "allow-experimental-packages": [ "moonbitlang/core/archive/zip" ],
+)

@@ -130,9 +130,9 @@ fn parse_rich_value_images(
 ///|
 test "rich value image relationships use source-relative OPC resolution" {
   let archive = @zip.Archive()
-  archive.add("xl/metadata.xml", b"<metadata/>")
-  archive.add("xl/richData/rdrichvalue.xml", b"<rvData/>")
-  archive.add(
+  archive.insert("xl/metadata.xml", b"<metadata/>")
+  archive.insert("xl/richData/rdrichvalue.xml", b"<rvData/>")
+  archive.insert(
     "xl/richData/_rels/richValueRel.xml.rels",
     @encoding/utf8.encode(
       (
@@ -140,8 +140,8 @@ test "rich value image relationships use source-relative OPC resolution" {
       ),
     ),
   )
-  archive.add("decoy.png", b"root image")
-  archive.add("xl/decoy.png", b"wrong image")
+  archive.insert("decoy.png", b"root image")
+  archive.insert("xl/decoy.png", b"wrong image")
   let parsed = parse_rich_value_images(
     archive,
     archive_part_name_index(archive),

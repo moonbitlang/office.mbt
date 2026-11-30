@@ -57,7 +57,7 @@ test "integration three-cycle mixed ext relationship ids remain unique" {
   let bytes1 = @xlsx.write(workbook)
   let bytes2 = @xlsx.write(@xlsx.read(bytes1))
   let bytes3 = @xlsx.write(@xlsx.read(bytes2))
-  let archive = @zip.read(bytes3)
+  let archive = @zip.read_all(bytes3)
 
   let sheet_rels_xml = match
     archive.get("xl/worksheets/_rels/sheet2.xml.rels") {

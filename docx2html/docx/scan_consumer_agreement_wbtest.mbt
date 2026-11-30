@@ -186,7 +186,7 @@ test "span surfaces read the SHARED scan instance, not a rescan" {
 ///|
 test "the resolver's splice touches exactly the span the surface reports" {
   let bytes = adoption_fixture()
-  let archive = @mbtzip.read(bytes)
+  let archive = @mbtzip.read_all(bytes)
   let annotated = read_docx_annotated_archive(archive)
   guard annotated.story_run_span("/body", "p[1]/r[1]") is Some(span) else {
     fail("the addressed run must have a span")

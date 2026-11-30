@@ -4,7 +4,7 @@ test "table write and relationships" {
   let sheet = workbook.add_sheet("Sheet1")
   ignore(sheet.add_table("A1:B2", "Table1", ["Name", "Value"]))
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let sheet_xml = match archive.get("xl/worksheets/sheet1.xml") {
@@ -92,7 +92,7 @@ test "table style flags and header row" {
     ),
   )
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let table_xml = match archive.get("xl/tables/table1.xml") {
@@ -133,7 +133,7 @@ test "table column attribute whitespace survives XML serialization" {
   let heading = "Line1\nLine2\rLine3\tEnd"
   sheet.add_table("A1:A2", "Whitespace", [heading]) |> ignore
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let xml = @encoding/utf8.decode(archive.get("xl/tables/table1.xml").unwrap())
   debug_inspect(
     xml.contains("name=\"Line1&#10;Line2&#13;Line3&#9;End\""),
@@ -149,7 +149,7 @@ test "table column attribute whitespace survives XML serialization" {
       max_total_uncompressed_bytes=total,
     ),
   )
-  let bounded_archive = @zip.read(bounded)
+  let bounded_archive = @zip.read_all(bounded)
   debug_inspect(
     @encoding/utf8.decode(bounded_archive.get("xl/tables/table1.xml").unwrap()) ==
     xml,

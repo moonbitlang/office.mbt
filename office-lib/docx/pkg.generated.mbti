@@ -2,7 +2,7 @@
 package "moonbitlang/office-lib/docx"
 
 import {
-  "moonbit-community/flate/zip",
+  "moonbitlang/core/archive/zip",
   "moonbitlang/core/debug",
   "moonbitlang/core/ref",
   "moonbitlang/docx2html/batch",

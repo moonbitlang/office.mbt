@@ -169,7 +169,7 @@ test "preset shape tokens keep their case through write and read" {
     workbook.add_shape("Sheet1", @xlsx.Shape::new("A\{index + 1}", token))
   }
   let written = @xlsx.write(workbook)
-  let archive = @zip.read(written) catch {
+  let archive = @zip.read_all(written) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let drawing = match archive.get("xl/drawings/drawing1.xml") {
