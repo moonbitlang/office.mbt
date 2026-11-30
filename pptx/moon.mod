@@ -1,12 +1,12 @@
 // Modified for office.mbt: official module namespace and workspace integration.
 name = "moonbitlang/pptx"
 
-version = "0.1.2"
+version = "0.1.3"
 
 import {
   "moonbitlang/async@0.22.9",
   "moonbit-community/flate@0.10.0",
-  "moonbitlang/ooxml@0.1.2",
+  "moonbitlang/ooxml@0.1.3",
 }
 
 readme = "README.mbt.md"
