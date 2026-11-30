@@ -178,11 +178,11 @@ pub fn SplicePlan::pin_part(
 pub fn SplicePlan::declared_parts(self : SplicePlan) -> Array[String] {
   let names : StableStringSet = SortedSet([])
   for name, _ in self.part_edits {
-    names.add(name)
+    names.insert(name)
   }
   for entry in self.new_parts {
     let (name, _) = entry
-    names.add(name)
+    names.insert(name)
   }
   let result = names.to_array()
   result.sort()
@@ -554,7 +554,7 @@ fn build_spliced_archive(
           message="the package holds duplicate zip entries named '\{name}'; refusing to splice",
         )
       }
-      directory_names.add(name)
+      directory_names.insert(name)
     } else {
       let key = package_part_identity(name)
       match seen.get(key) {

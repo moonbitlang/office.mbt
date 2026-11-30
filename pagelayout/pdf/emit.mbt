@@ -370,7 +370,7 @@ fn notdef_cids(face : PdfFace, codepoints : Array[Int32]) -> Map[Int32, Int32] {
   let taken : Set[Int32] = Set([])
   for codepoint in codepoints {
     match face.metrics.glyph_id(codepoint) {
-      Some(glyph) if glyph != 0 => taken.add(glyph)
+      Some(glyph) if glyph != 0 => taken.insert(glyph)
       _ => ()
     }
   }
@@ -413,7 +413,7 @@ fn add_cid_to_gid_map(
   let notdef : Set[Int32] = Set([])
   let mut last = 0
   for _, cid in notdef_cids {
-    notdef.add(cid)
+    notdef.insert(cid)
     if cid > last {
       last = cid
     }

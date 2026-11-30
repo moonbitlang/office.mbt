@@ -805,7 +805,7 @@ fn validate_docx_archive_into(
     if seen.contains(name) {
       findings.add("duplicate entry name: \{findings.text(name)}")
     } else {
-      seen.add(name)
+      seen.insert(name)
     }
     let logical_name = check_entry_name(name, findings)
     let actual_crc = match
@@ -1240,7 +1240,7 @@ fn check_content_types(
                     )
                     valid = false
                   } else {
-                    seen_defaults.add(key)
+                    seen_defaults.insert(key)
                     if element_valid && content_type_valid {
                       defaults[key] = content_type
                     }
@@ -1299,7 +1299,7 @@ fn check_content_types(
                         )
                         valid = false
                       } else {
-                        seen_overrides.add(collision_key)
+                        seen_overrides.insert(collision_key)
                       }
                       if key != part_name {
                         findings.add(
@@ -1860,7 +1860,7 @@ fn for_each_relationship(
       )
       valid = false
     } else {
-      ids.add(id)
+      ids.insert(id)
     }
     if !findings.checkpoint() {
       return false

@@ -340,7 +340,7 @@ fn DocxMergeState::scan_paragraph(
     )
     match self.values.get(matched.key) {
       Some(value) => {
-        self.used_keys.add(matched.key)
+        self.used_keys.insert(matched.key)
         if self.report.locations.length() < docx_template_finding_limit {
           self.report.locations.push({ location, detail: matched.key, })
         } else {

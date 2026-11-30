@@ -858,7 +858,7 @@ fn outline_style_value_is_new(
   if values.contains(value) {
     false
   } else {
-    values.add(value)
+    values.insert(value)
     true
   }
 }

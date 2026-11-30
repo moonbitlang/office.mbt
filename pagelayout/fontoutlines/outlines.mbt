@@ -29,7 +29,7 @@ fn outline_key(family : String, bold : Bool, italic : Bool) -> String {
 fn decode_outline(chunks : Array[Bytes]) -> Bytes raise {
   let joined = Buffer()
   for chunk in chunks {
-    joined.write_bytes(@codec.pdf_ascii85_decode_view(chunk))
+    joined.write_bytesview(@codec.pdf_ascii85_decode_view(chunk))
   }
   @flate.pdf_flate_decode_view(joined.contents())
 }

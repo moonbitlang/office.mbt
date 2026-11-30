@@ -1085,9 +1085,9 @@ async test "L0 spike: a comment splices into an existing document byte-preservin
   }
   let expected = Buffer()
   expected.write_bytesview(original_doc[0:content_start])
-  expected.write_bytes(@utf8.encode(start_fragment))
+  expected.write_bytesview(@utf8.encode(start_fragment))
   expected.write_bytesview(original_doc[content_start:close_start])
-  expected.write_bytes(@utf8.encode(end_fragment))
+  expected.write_bytesview(@utf8.encode(end_fragment))
   expected.write_bytesview(original_doc[close_start:])
   inspect(spliced_doc == expected.contents(), content="true")
   // ...and BOTH other edited parts reconstruct the same way — a
@@ -1098,7 +1098,7 @@ async test "L0 spike: a comment splices into an existing document byte-preservin
   }
   let expected_rels = Buffer()
   expected_rels.write_bytesview(rels_bytes[0:rels_at])
-  expected_rels.write_bytes(
+  expected_rels.write_bytesview(
     @utf8.encode(
       "<Relationship Id=\"rIdSplice1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments\" Target=\"comments.xml\"/>",
     ),
@@ -1110,7 +1110,7 @@ async test "L0 spike: a comment splices into an existing document byte-preservin
   }
   let expected_types = Buffer()
   expected_types.write_bytesview(types_bytes[0:types_at])
-  expected_types.write_bytes(
+  expected_types.write_bytesview(
     @utf8.encode(
       "<Override PartName=\"/word/comments.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml\"/>",
     ),
@@ -1469,9 +1469,9 @@ async test "L1: plan_comment_addition splices a comment into an existing documen
   }
   let expected = Buffer()
   expected.write_bytesview(original_doc[0:content_start])
-  expected.write_bytes(@utf8.encode(start_fragment))
+  expected.write_bytesview(@utf8.encode(start_fragment))
   expected.write_bytesview(original_doc[content_start:close_start])
-  expected.write_bytes(@utf8.encode(end_fragment))
+  expected.write_bytesview(@utf8.encode(end_fragment))
   expected.write_bytesview(original_doc[close_start:])
   inspect(spliced_doc == expected.contents(), content="true")
 }

@@ -235,7 +235,7 @@ fn office_docx_reader_findings(
   // the remaining reader diagnostics under the generic code
   let annotation_texts : Set[String] = Set([])
   for warning in annotated.annotations().warnings() {
-    annotation_texts.add(warning)
+    annotation_texts.insert(warning)
   }
   for message in annotated.result().messages {
     if findings.length() >= office_finding_report_limit {

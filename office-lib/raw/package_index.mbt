@@ -371,7 +371,7 @@ fn raw_archive_index(
           "package contains duplicate directory entry '/\{bounded_raw_text(name, 160)}'",
         )
       }
-      directory_names.add(name)
+      directory_names.insert(name)
       continue
     }
     let physical_key = @opc.part_name_key(name)
@@ -998,7 +998,7 @@ fn parse_relationships(
                 "relationship part '/\{canonical}' contains duplicate Id '\{bounded_raw_text(id, 120)}'",
               )
             }
-            ids.add(id)
+            ids.insert(id)
             let external = match element.attributes.get("TargetMode") {
               None | Some("Internal") => false
               Some("External") => true
@@ -1109,7 +1109,7 @@ fn add_alias(
         }),
       )
     }
-    reverse.add(alias_name)
+    reverse.insert(alias_name)
     match pkg.part_aliases.get(part_key) {
       Some(aliases) => aliases.push(alias_name)
       None => pkg.part_aliases[part_key] = [alias_name]
@@ -1117,7 +1117,7 @@ fn add_alias(
     pkg.alias_count = pkg.alias_count + 1
     pkg.alias_text_bytes = pkg.alias_text_bytes + alias_name.length()
   }
-  targets.add(actual_part)
+  targets.insert(actual_part)
   match pkg.aliases.get(key) {
     Some(parts) => parts.push(actual_part)
     None => pkg.aliases[key] = [actual_part]

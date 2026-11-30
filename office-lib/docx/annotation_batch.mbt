@@ -343,7 +343,7 @@ pub fn parse_annotation_batch(
         if labels_seen.contains(name) {
           raise annotation_parse_error("duplicate label \"" + name + "\"")
         }
-        labels_seen.add(name)
+        labels_seen.insert(name)
       }
       None => ()
     }
@@ -650,7 +650,7 @@ pub async fn transact_docx_annotations(
           remaining_materialized_bytes=remaining_int,
         )
         for part in declared {
-          union.add(part)
+          union.insert(part)
         }
         current = staged
         result.results.push(op_result)

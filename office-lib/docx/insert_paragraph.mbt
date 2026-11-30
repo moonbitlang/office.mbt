@@ -269,7 +269,7 @@ fn ParaIdOccupants::admit(self : ParaIdOccupants, value : String) -> Unit {
     self.overflowed = true
     return
   }
-  self.members.add(value)
+  self.members.insert(value)
 }
 
 ///|

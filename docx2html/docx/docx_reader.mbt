@@ -1279,7 +1279,7 @@ fn resolve_unique_internal_part(
       )
     }
     if !seen.contains(actual) {
-      seen.add(actual)
+      seen.insert(actual)
       targets.push(actual)
     }
   }
@@ -1366,7 +1366,7 @@ fn resolve_unique_wordprocessing_part(
       )
     }
     if !seen.contains(actual) {
-      seen.add(actual)
+      seen.insert(actual)
       parts.push({ path: actual, relationship_dialect, })
     }
   }
@@ -1827,7 +1827,7 @@ fn resolve_numbering_style_links(
                 }
                 remaining = remaining - 1
                 path.push(current)
-                path_ids.add(current)
+                path_ids.insert(current)
                 match abstract_nums.get(abstract_num_id) {
                   None => {
                     resolution = UnresolvableNumbering

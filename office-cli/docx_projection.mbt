@@ -269,7 +269,7 @@ fn DocxProjectionBuilder::warn(
     return
   }
   if self.warnings.length() < docx_cli_max_warnings - 1 {
-    self.warning_keys.add(key)
+    self.warning_keys.insert(key)
     self.warnings.push(@lib.protocol_warning(code, bounded))
   } else if !self.warnings_truncated {
     self.warnings_truncated = true

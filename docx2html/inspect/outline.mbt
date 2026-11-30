@@ -212,7 +212,7 @@ fn Walk::record_style(
   if self.seen_styles.contains(key) {
     return
   }
-  self.seen_styles.add(key)
+  self.seen_styles.insert(key)
   let entry : Map[String, Json] = { "kind": Json::string(kind) }
   match style_id {
     Some(id) => entry["id"] = Json::string(id)

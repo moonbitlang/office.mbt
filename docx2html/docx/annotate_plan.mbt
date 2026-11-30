@@ -99,7 +99,7 @@ fn plan_comment_addition_zip(
   for comment in annotated.annotations().comments() {
     match canonical_comment_id(comment.id()) {
       CanonicalNumeric(value) => {
-        used_numeric.add(value)
+        used_numeric.insert(value)
         if value > max_numeric {
           max_numeric = value
         }
@@ -436,7 +436,7 @@ fn check_annotation_identity_state(
             message="the document holds multiple comments with last-paragraph paraId \{para_id}; refusing to annotate",
           )
         }
-        last_para_ids.add(para_id)
+        last_para_ids.insert(para_id)
       }
       None => ()
     }
@@ -495,7 +495,7 @@ fn check_annotation_identity_state(
         message="the document holds multiple commentsExtended records for paraId \{para_id}; refusing to annotate",
       )
     }
-    comment_ex_para_ids.add(para_id)
+    comment_ex_para_ids.insert(para_id)
     if !last_para_ids.contains(para_id) {
       raise Unsupported(
         message="the document holds a commentsExtended record for unknown paraId \{para_id}; refusing to annotate",
@@ -625,7 +625,7 @@ fn collect_relationship_ids(
   ids : StableStringSet,
 ) -> Unit {
   match element.attributes.get("Id") {
-    Some(id) => ids.add(@xml.collapse_xml_schema_whitespace(id))
+    Some(id) => ids.insert(@xml.collapse_xml_schema_whitespace(id))
     None => ()
   }
   for child in element.children {
@@ -827,11 +827,11 @@ fn self_closing_rewrite(
   }
   let replacement = Buffer()
   replacement.write_bytesview(slice[0:slice.length() - 2])
-  replacement.write_bytes(b">")
-  replacement.write_bytes(@utf8.encode(inner))
-  replacement.write_bytes(b"</")
+  replacement.write_bytesview(b">")
+  replacement.write_bytesview(@utf8.encode(inner))
+  replacement.write_bytesview(b"</")
   replacement.write_bytesview(slice[1:name_end])
-  replacement.write_bytes(b">")
+  replacement.write_bytesview(b">")
   @splice.span_edit(
     start=span.byte_start(),
     end=span.byte_end(),

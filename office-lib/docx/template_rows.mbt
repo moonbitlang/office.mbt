@@ -851,7 +851,7 @@ pub async fn transact_docx_template_document(
         )
         continue
       }
-      claimed_paths.add(tr_path)
+      claimed_paths.insert(tr_path)
       guard session.archive.get(body_part) is Some(part_bytes) else {
         refuse(location, "the body part bytes are unavailable")
         continue
@@ -1029,7 +1029,7 @@ pub async fn transact_docx_template_document(
         // union this record's used keys into the global set (drives
         // distinct_keys_used and the values-key unused pass)
         for key in record_used {
-          state.used_keys.add(key)
+          state.used_keys.insert(key)
         }
         per_record.push(record_state.edits)
         per_record_used.push(record_used)
@@ -1177,7 +1177,7 @@ pub async fn transact_docx_template_document(
           let (plan, clones) = entry
           let builder = Buffer()
           for clone in clones {
-            builder.write_bytes(clone)
+            builder.write_bytesview(clone)
           }
           replacements.push(
             (plan.span_start, plan.span_end, builder.contents()),
@@ -1301,7 +1301,7 @@ fn docx_build_row_clone(
   let mut cursor = 0
   for edit in edits {
     builder.write_bytesview(row[cursor:edit.start])
-    builder.write_bytes(edit.replacement)
+    builder.write_bytesview(edit.replacement)
     cursor = edit.end
   }
   builder.write_bytesview(row[cursor:])

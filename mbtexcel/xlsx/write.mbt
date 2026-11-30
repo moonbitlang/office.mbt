@@ -856,7 +856,7 @@ fn write_drawing_xml(
   write_drawing_open(sb)
   let reserved_object_id_set : Set[String] = Set([])
   for id in reserved_object_ids {
-    reserved_object_id_set.add(id)
+    reserved_object_id_set.insert(id)
   }
   let mut obj_id = 1
   for item in images {
@@ -3886,7 +3886,7 @@ fn write_with_io(
     let drawing_slicers : Array[DrawingSlicer] = []
     let reserved_relationship_ids : Set[String] = Set([])
     for id in preserved_drawing.relationship_ids {
-      reserved_relationship_ids.add(id)
+      reserved_relationship_ids.insert(id)
     }
     let mut rel_id = 1
     for image in sheet.images() {

@@ -130,12 +130,12 @@ pub fn dedupe_messages(messages : Array[Message]) -> Array[Message] {
     match message {
       Warning(value) =>
         if !warning_texts.contains(value) {
-          warning_texts.add(value)
+          warning_texts.insert(value)
           result.push(message)
         }
       Error(value) =>
         if !error_texts.contains(value) {
-          error_texts.add(value)
+          error_texts.insert(value)
           result.push(message)
         }
     }

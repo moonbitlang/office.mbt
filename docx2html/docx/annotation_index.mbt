@@ -115,7 +115,7 @@ fn AnnotationWarningCollector::add(
     self.truncated = true
     return
   }
-  self.seen.add(bounded)
+  self.seen.insert(bounded)
   self.messages.push(bounded)
 }
 
@@ -534,7 +534,7 @@ pub fn AnnotationIndex::covering_comment_ids(
       span.low <= node_high &&
       node_low <= span.high &&
       !seen.contains(span.comment_id) {
-      seen.add(span.comment_id)
+      seen.insert(span.comment_id)
       ids.push(span.comment_id)
     }
   }
@@ -1183,10 +1183,10 @@ fn read_docx_annotated_zip(
   if zip.exists("[Content_Types].xml") {
     let declared_types : StableStringSet = SortedSet([])
     for _, content_type in parts.content_types.defaults {
-      declared_types.add(content_type)
+      declared_types.insert(content_type)
     }
     for _, content_type in parts.content_types.overrides {
-      declared_types.add(content_type)
+      declared_types.insert(content_type)
     }
     for
       sidecar_content_type in (
@@ -1357,7 +1357,7 @@ fn build_verify_context(
           ordinals[kind] = ordinal
           path_budget.charge_descendant(Some(prefix), kind, ordinal)
           let path = "\{prefix}/\{kind}[\{ordinal}]"
-          positions.add(path)
+          positions.insert(path)
           index_children(child, path)
         }
         None => ()
@@ -1369,10 +1369,10 @@ fn build_verify_context(
     body : Array[DocumentElement],
   ) -> Unit raise DocxError {
     path_budget.charge(root.length())
-    positions.add(root)
+    positions.insert(root)
     index_children(@document.document(body), root)
   }
-  positions.add("/body")
+  positions.insert("/body")
   index_children(document, "/body")
   for index, header in headers {
     index_story("/header[\{index + 1}]", header.body)
@@ -1439,7 +1439,7 @@ fn verify_position(
     }
   }
   if verified != path && !degraded.contains(path) && !warnings.full() {
-    degraded.add(path)
+    degraded.insert(path)
     warnings.add(
       "annotation index: position '\{warnings.text(path)}' could not be verified against the parsed document; using '\{warnings.text(verified)}'",
     )
@@ -1722,7 +1722,7 @@ fn build_annotation_index(
     for marker in scan.markers {
       match marker.kind {
         CommentStart | CommentEnd | CommentRef =>
-          identity_only_comment_ids.add(marker.id)
+          identity_only_comment_ids.insert(marker.id)
         FootnoteRef | EndnoteRef => ()
       }
     }
@@ -1750,7 +1750,7 @@ fn build_annotation_index(
       ) &&
       !warned_ids.contains("\{kind}:\{id}") &&
       !warnings.full() {
-      warned_ids.add("\{kind}:\{id}")
+      warned_ids.insert("\{kind}:\{id}")
       warnings.add(
         "annotation index: \{kind} id '\{warnings.text(id)}' cannot be addressed as [@id=...]; ordinal paths are emitted for it",
       )
@@ -2034,7 +2034,7 @@ fn build_comments(
         "annotation index: duplicate comment definition id '\{warnings.text(definition.id)}' (each is exposed; id addressing will be ambiguous)",
       )
     }
-    known.add(definition.id)
+    known.insert(definition.id)
     entries.push((definition.id, Some(definition)))
   }
   let marker_stories_by_id : StableStringMap[Array[CommentStoryMarkers]] = SortedMap([],
@@ -2058,7 +2058,7 @@ fn build_comments(
             }
           }
           if !known.contains(marker.id()) {
-            known.add(marker.id())
+            known.insert(marker.id())
             entries.push((marker.id(), None))
             if !warnings.full() {
               warnings.add(
@@ -2094,7 +2094,7 @@ fn build_comments(
           // Two comments claiming one last paraId: parent resolution
           // through it would be a guess — refuse, with a diagnostic.
           if !ambiguous_para_ids.contains(para_id) {
-            ambiguous_para_ids.add(para_id)
+            ambiguous_para_ids.insert(para_id)
             if !warnings.full() {
               warnings.add(
                 "annotation index: paraId \{warnings.text(para_id)} is the last paragraph of multiple comments; replies through it cannot be resolved",
@@ -2323,7 +2323,7 @@ fn build_comments(
       info.parent_id is None &&
       !orphan_warned.contains(info.id) &&
       !warnings.full() {
-      orphan_warned.add(info.id)
+      orphan_warned.insert(info.id)
       if identity_only_comment_ids.contains(info.id) {
         warnings.add(
           "annotation index: comment '\{warnings.text(info.id)}' has no public anchors (referenced only in relationship-reachable hidden stories; content still exposed)",
@@ -2627,7 +2627,7 @@ fn build_notes(
           "annotation index: duplicate footnote id '\{warnings.text(note_id)}' (each is exposed; id addressing will be ambiguous)",
         )
       }
-      seen_footnotes.add(note_id)
+      seen_footnotes.insert(note_id)
       footnotes.push(info)
     } else {
       if seen_endnotes.contains(note_id) && !warnings.full() {
@@ -2635,7 +2635,7 @@ fn build_notes(
           "annotation index: duplicate endnote id '\{warnings.text(note_id)}' (each is exposed; id addressing will be ambiguous)",
         )
       }
-      seen_endnotes.add(note_id)
+      seen_endnotes.insert(note_id)
       endnotes.push(info)
     }
   }

@@ -48,12 +48,12 @@ fn XmlMceContext::new(
 ) -> XmlMceContext {
   let understood : Set[String] = Set([])
   for namespace_uri in understood_namespaces {
-    understood.add(namespace_uri)
+    understood.insert(namespace_uri)
   }
   let extensions : Set[XmlMceExtensionName] = Set([])
   for extension in extension_elements {
     let (namespace_uri, local_name) = extension
-    extensions.add({ namespace_uri, local_name, })
+    extensions.insert({ namespace_uri, local_name, })
   }
   {
     understood_namespaces: understood,
@@ -266,7 +266,7 @@ fn xml_mce_enter_scope(
             })
         }
         if !reset_namespaces.contains(namespace_id) {
-          reset_namespaces.add(namespace_id)
+          reset_namespaces.insert(namespace_id)
           let reset = context.process_content.reset(namespace_id)
           match delta {
             Some(value) => value.process_generation_resets.push(reset)
@@ -401,7 +401,7 @@ fn xml_mce_namespace_attributes(
   let seen : Set[String] = Set([])
   for declaration in scanner.current_namespace_declarations() {
     let (prefix, _) = declaration
-    seen.add(prefix)
+    seen.insert(prefix)
   }
   let output = StringBuilder()
   let mut current = pending
@@ -411,7 +411,7 @@ fn xml_mce_namespace_attributes(
       if prefix == "xml" || seen.contains(prefix) {
         continue
       }
-      seen.add(prefix)
+      seen.insert(prefix)
       output.write_string(" xmlns")
       if prefix != "" {
         output.write_char(':')

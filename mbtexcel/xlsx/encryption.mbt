@@ -931,10 +931,10 @@ fn standard_key_encryption(password : String) -> (Bytes, Bytes) raise XlsxError 
   )
   writer.write_uint16_le((0x00 : UInt16))
   writer.write_uint_le((0x10 : UInt32))
-  writer.write_bytes(salt_value)
-  writer.write_bytes(encrypted_verifier_hash_input)
+  writer.write_bytesview(salt_value)
+  writer.write_bytesview(encrypted_verifier_hash_input)
   writer.write_uint_le((0x14 : UInt32))
-  writer.write_bytes(encrypted_verifier_hash_value)
+  writer.write_bytesview(encrypted_verifier_hash_value)
   (writer.to_bytes(), encrypted_key_value)
 }
 
@@ -1913,7 +1913,7 @@ test "standard decryption accepts RC4-style verifier layout" {
   info.write_uint_le((0 : UInt32)) // reserved2
   // RC4-style verifier: salt size + salt + verifier(16) + hash size + hash(20)
   info.write_uint_le((16 : UInt32))
-  info.write_bytes(salt_bytes)
+  info.write_bytesview(salt_bytes)
   for _i in 0..<16 {
     info.write_byte((0xaa).to_byte())
   }
@@ -1928,7 +1928,7 @@ test "standard decryption accepts RC4-style verifier layout" {
   let encrypted = aes_ecb_encrypt(key, plaintext)
   let package_writer = @buffer.Buffer(capacity=64)
   package_writer.write_uint64_le((24 : UInt64)) // real payload length before padding
-  package_writer.write_bytes(encrypted)
+  package_writer.write_bytesview(encrypted)
   let package_buf = package_writer.to_bytes()
   let decrypted = standard_decrypt(info_buf, package_buf, password)
   inspect(decrypted.bytes.length(), content="24")

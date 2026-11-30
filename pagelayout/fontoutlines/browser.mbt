@@ -54,7 +54,7 @@ fn browser_name(family : String, bold : Bool, italic : Bool) -> Bytes {
     out.write_uint16_be(strings.length().to_uint16())
     strings.write_string_utf16be(value)
   }
-  out.write_bytes(strings.contents())
+  out.write_bytesview(strings.contents())
   out.contents()
 }
 
@@ -136,7 +136,7 @@ pub fn browser_sfnt(
     out.write_uint_be(table.data.length().reinterpret_as_uint())
   }
   for table in placed {
-    out.write_bytes(table.data)
+    out.write_bytesview(table.data)
     while out.length() % 4 != 0 {
       out.write_byte(0)
     }

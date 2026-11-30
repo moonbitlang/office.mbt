@@ -1863,7 +1863,9 @@ test "L0: a self-closing paragraph rewrites to open form by its own span" {
   }
   let expected = Buffer()
   expected.write_bytesview(before_doc[0:span.byte_start()])
-  expected.write_bytes(@utf8.encode("<w:p><w:r><w:t>filled</w:t></w:r></w:p>"))
+  expected.write_bytesview(
+    @utf8.encode("<w:p><w:r><w:t>filled</w:t></w:r></w:p>"),
+  )
   expected.write_bytesview(before_doc[span.byte_end():])
   inspect(after_doc == expected.contents(), content="true")
   guard archive.get("word/styles.xml") is Some(styles_before) else {

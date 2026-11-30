@@ -4198,7 +4198,7 @@ fn read_zip_archive_core_unchecked(
     if seen_sheet_parts.contains(part_key) {
       raise InvalidXml(msg="sheet part referenced more than once")
     }
-    seen_sheet_parts.add(part_key)
+    seen_sheet_parts.insert(part_key)
     resolved_sheet_parts[rel_id] = path
   }
   for entry in sheets {

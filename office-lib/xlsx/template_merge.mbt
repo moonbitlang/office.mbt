@@ -245,7 +245,7 @@ fn merge_template_workbook(
   // always used) — without this a values key used only inside a region
   // would be reported unused
   for key in pre_used_keys {
-    used_keys.add(key)
+    used_keys.insert(key)
   }
   let missing_keys : Set[String] = Set([])
   // collect edits first, apply after the scan: applying mid-iteration
@@ -310,7 +310,7 @@ fn merge_template_workbook(
         continue
       }
       for key in outcome.present_keys {
-        used_keys.add(key)
+        used_keys.insert(key)
         if report.locations.length() < template_finding_limit {
           report.locations.push({ location, detail: key, })
         } else {
@@ -318,7 +318,7 @@ fn merge_template_workbook(
         }
       }
       for key in outcome.missing_keys {
-        missing_keys.add(key)
+        missing_keys.insert(key)
         report.missing_total += 1
         push_bounded(report.missing, location, key)
       }

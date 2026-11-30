@@ -68,11 +68,11 @@ fn splice_content(
     guard byte_start >= cursor && byte_end >= byte_start else {
       fail("test edits must be sorted and non-overlapping")
     }
-    output.write_bytes(bytes[cursor:byte_start])
+    output.write_bytesview(bytes[cursor:byte_start])
     output.write_string_utf8(replacement)
     cursor = byte_end
   }
-  output.write_bytes(bytes[cursor:mapped.byte_end])
+  output.write_bytesview(bytes[cursor:mapped.byte_end])
   @utf8.decode(output.to_bytes())
 }
 
@@ -82,9 +82,9 @@ test "token map: raw UTF-8 scalars map UTF-16 offsets to absolute bytes" {
   let prefix = @utf8.encode("xx")
   let suffix = @utf8.encode("yy")
   let part = Buffer()
-  part.write_bytes(prefix)
-  part.write_bytes(content)
-  part.write_bytes(suffix)
+  part.write_bytesview(prefix)
+  part.write_bytesview(content)
+  part.write_bytesview(suffix)
   let bytes = part.to_bytes()
   let budget = token_map_budget(content.length(), content.length() + 1)
   let mapped = map_wt_content(bytes, 2, 2 + content.length(), budget)

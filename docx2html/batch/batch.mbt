@@ -1103,7 +1103,7 @@ fn parse_inline(
       _ => ()
     }
     if !seen_paths.contains(path) {
-      seen_paths.add(path)
+      seen_paths.insert(path)
       image_paths.push(path)
     }
     return ImageSpec(path~, content_type~, alt~, at=at + ".image")
@@ -1643,7 +1643,7 @@ pub fn check_script_text(text : String) -> Unit raise BatchError {
                     "\{render_scan_path(frames, None)} repeats the key \"\{display}\" (strict scripts must not rely on last-wins parsing)",
                   )
                 }
-                frame.keys.add(canonical)
+                frame.keys.insert(canonical)
                 frame.pending_key = display
               }
               _ => ()

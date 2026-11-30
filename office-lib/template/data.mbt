@@ -154,7 +154,7 @@ fn check_duplicate_keys(
           if frame.seen.contains(key) {
             raise TemplateDataError("duplicate key in the data document")
           }
-          frame.seen.add(key)
+          frame.seen.insert(key)
           frame.expecting_key = false
           // escaped keys raised above, so the raw span IS the key text —
           // labels and the callback want characters, not the identity

@@ -1,3 +1,11 @@
+----
+import {
+  "moonbitlang/async@0.22.11",
+  "moonbitlang/async@0.22.11/fs",
+  "moonbitlang/core/env",
+}
+----
+
 ///|
 // Generates pdflite/font/standard14/pdf_standard14_kern_pairs.mbt: the
 // kerning pairs of the 14 standard fonts by glyph name, from Adobe's Core 14
@@ -9,11 +17,6 @@
 // Each font's pairs are written compactly, one line per left glyph:
 // `left right value right value ...`; fonts with the same pairs share a
 // table.
-import {
-  "moonbitlang/async@0.22.4",
-  "moonbitlang/async/fs",
-  "moonbitlang/core/env",
-}
 
 ///|
 /// The standard fonts and their AFM files.
