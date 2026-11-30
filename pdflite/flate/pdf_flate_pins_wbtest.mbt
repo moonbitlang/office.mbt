@@ -41,14 +41,14 @@ fn content_stream_like(count : Int32, seed : Int32) -> Bytes {
   while out.length() < count {
     match random.next(8) {
       0 => {
-        out.write_bytes(b"q\n")
+        out.write_bytesview(b"q\n")
         for _ in 0..<(1 + random.next(4)) {
           write_ascii(
             out,
             "\{random.next(600)}.\{random.next(1000)} \{random.next(800)}.\{random.next(100)} l\n",
           )
         }
-        out.write_bytes(b"0.2 0.4 0.6 RG 0.75 w S\nQ\n")
+        out.write_bytesview(b"0.2 0.4 0.6 RG 0.75 w S\nQ\n")
       }
       _ => {
         write_ascii(
@@ -70,7 +70,7 @@ fn content_stream_like(count : Int32, seed : Int32) -> Bytes {
             write_ascii(out, "\{random.next(40) - 20}.\{random.next(10)}")
           }
         }
-        out.write_bytes(b"] TJ\nET\n")
+        out.write_bytesview(b"] TJ\nET\n")
       }
     }
   }

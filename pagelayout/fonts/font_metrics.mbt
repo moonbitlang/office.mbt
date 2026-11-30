@@ -273,7 +273,7 @@ fn parse_face(
 ) -> FaceMetrics raise {
   let joined = Buffer()
   for chunk in chunks {
-    joined.write_bytes(chunk)
+    joined.write_bytesview(chunk)
   }
   let data : Bytes = @flate.pdf_flate_decode_view(joined.contents())
   parse_sfnt(family, bold, italic, data)

@@ -586,7 +586,7 @@ fn write_file(
         write_ascii(buf, "/Length ")
         write_int(buf, data.length())
         write_ascii(buf, "\n>>\nstream\n")
-        buf.write_bytes(data)
+        buf.write_bytesview(data)
         write_ascii(buf, "\nendstream")
       }
     }

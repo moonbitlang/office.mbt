@@ -250,7 +250,7 @@ fn validate_table_ops(
     })
     try @batch.parse_script(script) |> ignore catch {
       error => {
-        parse_dropped.add(candidate.op_index)
+        parse_dropped.insert(candidate.op_index)
         residual.push(table_residual(candidate, "\{error}"))
       }
     }
@@ -275,7 +275,7 @@ fn validate_table_ops(
         for candidate in current {
           if candidate.op_index == index {
             matched = true
-            dropped.add(index)
+            dropped.insert(index)
             residual.push(table_residual(candidate, message))
             break
           }
@@ -299,7 +299,7 @@ fn validate_table_ops(
         }
         match last {
           Some(candidate) => {
-            dropped.add(candidate.op_index)
+            dropped.insert(candidate.op_index)
             residual.push(table_residual(candidate, message))
           }
           None =>
@@ -311,7 +311,7 @@ fn validate_table_ops(
       Replayed(replayed) => {
         for candidate in current {
           if !object_replayed_faithfully(source, replayed, candidate, current) {
-            dropped.add(candidate.op_index)
+            dropped.insert(candidate.op_index)
             residual.push(
               table_residual(candidate, "readback diverges from the source"),
             )

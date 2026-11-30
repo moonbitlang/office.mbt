@@ -119,7 +119,7 @@ fn plan_comment_reply_zip(
       candidate = format_para_id(next_para_seed)
     }
     next_para_seed += 1
-    used_para_ids.add(canonical_para_id(candidate))
+    used_para_ids.insert(canonical_para_id(candidate))
     candidate
   }
   // The comments root: which prefix carries the w14 URI (or a root
@@ -412,7 +412,7 @@ fn allocate_comment_id(
   for comment in annotated.annotations().comments() {
     match canonical_comment_id(comment.id()) {
       CanonicalNumeric(value) => {
-        used_numeric.add(value)
+        used_numeric.insert(value)
         if value > max_numeric {
           max_numeric = value
         }
@@ -452,7 +452,7 @@ fn collect_para_ids(
   let seen_parts : StableStringSet = SortedSet(parts)
   match comments_part {
     Some(part) if !seen_parts.contains(part) => {
-      seen_parts.add(part)
+      seen_parts.insert(part)
       parts.push(part)
     }
     _ => ()
@@ -473,7 +473,7 @@ fn collect_para_ids(
       zip, relationships, main_dir,
     ) {
     if !seen_parts.contains(reachable.path) {
-      seen_parts.add(reachable.path)
+      seen_parts.insert(reachable.path)
       parts.push(reachable.path)
     }
   }
@@ -522,7 +522,7 @@ pub fn para_id_inventory_archive_limited(
   let seen_parts : StableStringSet = SortedSet(parts)
   match comments_part {
     Some(part) if !seen_parts.contains(part) => {
-      seen_parts.add(part)
+      seen_parts.insert(part)
       parts.push(part)
     }
     _ => ()
@@ -542,7 +542,7 @@ pub fn para_id_inventory_archive_limited(
       zip, relationships, main_dir,
     ) {
     if !seen_parts.contains(reachable.path) {
-      seen_parts.add(reachable.path)
+      seen_parts.insert(reachable.path)
       parts.push(reachable.path)
     }
   }
@@ -726,7 +726,7 @@ fn collect_para_id_attributes(
           message="duplicate w14:paraId '\{para_id}'; the document's paraId state is not repairable",
         )
       }
-      para_ids.add(canonical)
+      para_ids.insert(canonical)
     }
     None => ()
   }
@@ -902,7 +902,7 @@ fn collect_namespace_bindings(
             fresh
           }
         }
-        uris.add(decode_entities(value))
+        uris.insert(decode_entities(value))
       }
     }
     cursor = tag.tag_gt + 1
@@ -1283,7 +1283,7 @@ fn scan_comment_ex_part(
                 message="duplicate commentsExtended records for paraId '\{key}'; the thread state is not repairable",
               )
             }
-            seen.add(key)
+            seen.insert(key)
             locations.push({
               para_id: key,
               done_value_span: done_span,
@@ -1581,11 +1581,11 @@ fn self_closing_rewrite_range(
   }
   let replacement = Buffer()
   replacement.write_bytesview(slice[0:slice.length() - 2])
-  replacement.write_bytes(b">")
-  replacement.write_bytes(@utf8.encode(inner))
-  replacement.write_bytes(b"</")
+  replacement.write_bytesview(b">")
+  replacement.write_bytesview(@utf8.encode(inner))
+  replacement.write_bytesview(b"</")
   replacement.write_bytesview(slice[1:name_end])
-  replacement.write_bytes(b">")
+  replacement.write_bytesview(b">")
   @splice.span_edit(start~, end~, replacement.contents())
 }
 

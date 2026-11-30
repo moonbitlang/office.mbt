@@ -1276,7 +1276,7 @@ fn select_raw_nodes(
         candidates.contains(node.parent)
       }
       if parent_matches && raw_node_matches_segment(node, segment) {
-        next.add(node_index)
+        next.insert(node_index)
         if next.length() > raw_max_path_candidates {
           raise raw_error(
             "office.raw.too_many_matches",

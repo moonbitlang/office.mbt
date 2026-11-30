@@ -190,7 +190,7 @@ fn dump_sheet_cells(
     if seen.contains(cell.reference) {
       continue
     }
-    seen.add(cell.reference)
+    seen.insert(cell.reference)
     cells.push(cell)
   }
   cells.sort_by((a, b) => {
@@ -878,7 +878,7 @@ fn dump_workbook_residuals(
   let filter_sheets : Set[String] = Set([])
   for sheet in workbook.get_sheet_list() {
     if (workbook.get_auto_filter(sheet) catch { _ => None }) is Some(_) {
-      filter_sheets.add(sheet.to_lower())
+      filter_sheets.insert(sheet.to_lower())
     }
   }
   let mut dropped_names = 0

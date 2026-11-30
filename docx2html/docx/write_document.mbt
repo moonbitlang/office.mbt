@@ -176,7 +176,7 @@ fn build_docx_package(
   for entry in ctx.media {
     let (part_name, extension, content_type, data) = entry
     if !media_extensions.contains(extension) {
-      media_extensions.add(extension)
+      media_extensions.insert(extension)
       builder.add_default(extension, content_type)
     }
     builder.add_part("word/\{part_name}", data)
@@ -232,7 +232,7 @@ fn write_paragraph(
           message="unsupported paragraph style id for the writer: '\{style_id}' (Heading1..Heading6 and Normal are supported)",
         )
       }
-      ctx.used_styles.add(style_id)
+      ctx.used_styles.insert(style_id)
       ppr_children.push(
         XmlElement(
           @xml.xml_element("w:pStyle", attributes={ "w:val": style_id }),

@@ -1387,7 +1387,7 @@ fn scan_story(
               (Some(row), Some(table)) => {
                 if !frame.suppressed &&
                   !table.origin_columns.contains(frame.grid_column) {
-                  table.origin_columns.add(frame.grid_column)
+                  table.origin_columns.insert(frame.grid_column)
                   row.registered_columns.push(frame.grid_column)
                 }
                 row.column_cursor = frame.grid_column + frame.grid_span
@@ -1925,7 +1925,7 @@ fn scan_story(
           ) {
           (Some(row), Some(table)) => {
             if !table.origin_columns.contains(row.column_cursor) {
-              table.origin_columns.add(row.column_cursor)
+              table.origin_columns.insert(row.column_cursor)
               row.registered_columns.push(row.column_cursor)
             }
             row.column_cursor = row.column_cursor + 1

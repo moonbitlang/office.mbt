@@ -50,7 +50,7 @@ fn dump_sheet_styles(
     if seen.contains(cell.reference) {
       continue
     }
-    seen.add(cell.reference)
+    seen.insert(cell.reference)
     if cell.style_explicit {
       styled.push(cell)
     }
@@ -97,7 +97,7 @@ fn dump_sheet_styles(
     }
     if extract.unexpressible.length() > 0 &&
       !ctx.reported.contains(first.style_id) {
-      ctx.reported.add(first.style_id)
+      ctx.reported.insert(first.style_id)
       residual.push({
         code: "xlsx.style_attributes_unexpressible",
         severity: "approximated",
@@ -312,7 +312,7 @@ fn extract_borders(
     if emitted {
       emitted_sides += 1
       match border.color {
-        Some(color) if is_hex6(color) => colors.add(color)
+        Some(color) if is_hex6(color) => colors.insert(color)
         Some(_) => {
           unexpressible.push("border_color_nonrgb")
           uncolored_sides += 1

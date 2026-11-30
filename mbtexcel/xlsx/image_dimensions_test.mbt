@@ -17,9 +17,9 @@ test "image dimensions: png/gif/jpeg/bmp/ico/tiff/svg/emf/wmf/emz/wmz" {
 
   // PNG: signature + IHDR + width/height (big endian).
   let png = @buffer.Buffer()
-  png.write_bytes(b"\x89\x50\x4E\x47\x0D\x0A\x1A\x0A")
+  png.write_bytesview(b"\x89\x50\x4E\x47\x0D\x0A\x1A\x0A")
   png.write_uint_be(13)
-  png.write_bytes(b"\x49\x48\x44\x52")
+  png.write_bytesview(b"\x49\x48\x44\x52")
   png.write_uint_be(2)
   png.write_uint_be(3)
   sheet.add_image("A1", png.to_bytes(), "png", "image/png")
@@ -30,7 +30,7 @@ test "image dimensions: png/gif/jpeg/bmp/ico/tiff/svg/emf/wmf/emz/wmz" {
 
   // GIF: GIF89a + width/height (little endian).
   let gif = @buffer.Buffer()
-  gif.write_bytes(b"\x47\x49\x46\x38\x39\x61")
+  gif.write_bytesview(b"\x47\x49\x46\x38\x39\x61")
   gif.write_uint16_le(5)
   gif.write_uint16_le(6)
   sheet.add_image("A2", gif.to_bytes(), "gif", "image/gif")
@@ -41,7 +41,7 @@ test "image dimensions: png/gif/jpeg/bmp/ico/tiff/svg/emf/wmf/emz/wmz" {
 
   // JPEG: SOI + SOF0 with height/width.
   let jpg = @buffer.Buffer()
-  jpg.write_bytes(b"\xFF\xD8\xFF\xC0")
+  jpg.write_bytesview(b"\xFF\xD8\xFF\xC0")
   jpg.write_uint16_be(17)
   jpg.write_byte((8).to_byte()) // precision
   jpg.write_uint16_be(16) // height
@@ -103,7 +103,7 @@ test "image dimensions: png/gif/jpeg/bmp/ico/tiff/svg/emf/wmf/emz/wmz" {
 
   // TIFF little-endian with LONG values.
   let tiff_le = @buffer.Buffer()
-  tiff_le.write_bytes(b"\x49\x49")
+  tiff_le.write_bytesview(b"\x49\x49")
   tiff_le.write_uint16_le(42)
   tiff_le.write_uint_le(8)
   tiff_le.write_uint16_le(2) // entry count
@@ -126,7 +126,7 @@ test "image dimensions: png/gif/jpeg/bmp/ico/tiff/svg/emf/wmf/emz/wmz" {
 
   // TIFF big-endian with SHORT values stored in high 16 bits.
   let tiff_be = @buffer.Buffer()
-  tiff_be.write_bytes(b"\x4D\x4D")
+  tiff_be.write_bytesview(b"\x4D\x4D")
   tiff_be.write_uint16_be(42)
   tiff_be.write_uint_be(8)
   tiff_be.write_uint16_be(2)

@@ -62,8 +62,8 @@ pub fn mint_para_id(used : Array[String]) -> String raise DocxError {
     // raw spellings too so even invalid occupants block their exact
     // spelling.
     match validated_para_id(value) {
-      Some(canonical) => taken.add(canonical)
-      None => taken.add(value)
+      Some(canonical) => taken.insert(canonical)
+      None => taken.insert(value)
     }
   }
   // Int is 32-bit: the valid ceiling is 0x7FFFFFFF itself, and the

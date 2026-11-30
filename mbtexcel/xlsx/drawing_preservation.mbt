@@ -145,7 +145,7 @@ fn opaque_drawing_relationship_ids(
       }
       for value in values {
         if !seen.contains(value) {
-          seen.add(value)
+          seen.insert(value)
           ids.push(value)
         }
       }
@@ -209,7 +209,7 @@ fn opaque_drawing_object_ids(
         Some(value) => {
           let key = normalized_drawing_object_id(value)
           if key != "" && !seen.contains(key) {
-            seen.add(key)
+            seen.insert(key)
             ids.push(key)
           }
         }
@@ -293,7 +293,7 @@ fn preserved_drawing_write_plan(
         msg="duplicate preserved drawing relationship id",
       )
     }
-    relationship_ids_seen.add(relationship.id)
+    relationship_ids_seen.insert(relationship.id)
     relationship_ids.push(relationship.id)
     drawing_relationships.push(
       remap_preserved_drawing_relationship(relationship, output_paths),
@@ -334,7 +334,7 @@ fn collect_preserved_drawing_parts(
     if seen.contains(key) {
       continue
     }
-    seen.add(key)
+    seen.insert(key)
     let actual_path = actual_archive_part_path(part_names, source_path)
     let data = match archive.get(actual_path) {
       Some(value) => value.to_owned()
@@ -405,7 +405,7 @@ fn preserved_unsupported_drawing_state(
     opaque_anchors.push({ order: anchor.order, xml: anchor.xml, })
     for id in opaque_drawing_relationship_ids(anchor.xml, cancelled~) {
       if !required_ids_seen.contains(id) {
-        required_ids_seen.add(id)
+        required_ids_seen.insert(id)
         required_ids.push(id)
       }
     }
@@ -440,7 +440,7 @@ fn preserved_unsupported_drawing_state(
       Some(path) => {
         let key = @ooxml.package_part_name_key(path)
         if !initial_seen.contains(key) {
-          initial_seen.add(key)
+          initial_seen.insert(key)
           initial_paths.push(path)
         }
       }

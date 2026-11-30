@@ -435,7 +435,7 @@ fn relationship_mce_enter_scope(
             })
         }
         if !reset_namespaces.contains(namespace_id) {
-          reset_namespaces.add(namespace_id)
+          reset_namespaces.insert(namespace_id)
           let reset = context.process_content.reset(namespace_id)
           match delta {
             Some(value) => value.process_generation_resets.push(reset)
@@ -865,7 +865,7 @@ fn parse_relationship_targets_by_types_selected(
     if ids.contains(id) {
       raise InvalidXml(msg="duplicate relationship id")
     }
-    ids.add(id)
+    ids.insert(id)
     let retained = id.length() + target.length()
     if retained > max_relationship_retained_chars - retained_chars {
       raise InvalidXml(msg="relationship retained text limit exceeded")
@@ -962,7 +962,7 @@ pub fn parse_package_relationships(
     if ids.contains(id) {
       raise InvalidXml(msg="duplicate relationship id")
     }
-    ids.add(id)
+    ids.insert(id)
     let retained = id.length() + rel_type.length() + target.length()
     if retained > max_relationship_retained_chars - retained_chars {
       raise InvalidXml(msg="relationship retained text limit exceeded")

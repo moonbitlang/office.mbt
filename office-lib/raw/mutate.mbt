@@ -70,7 +70,7 @@ fn checked_fragment_bytes(xml : String) -> Bytes raise RawError {
   // change the fragment's expanded names.
   let output = Buffer()
   output.write_bytesview(bytes[:root.tag_insert_offset])
-  output.write_bytes(b" xmlns=\"\"")
+  output.write_bytesview(b" xmlns=\"\"")
   output.write_bytesview(bytes[root.tag_insert_offset:])
   let normalized = output.contents()
   ignore(scan_raw_xml("<fragment>", normalized))
@@ -180,8 +180,8 @@ fn raw_self_closing_with_child(
   let output = Buffer()
   output.write_bytesview(document.bytes[node.start:node.tag_insert_offset])
   output.write_byte(b'>')
-  output.write_bytes(child)
-  output.write_bytes(@utf8.encode("</" + node.raw_name + ">"))
+  output.write_bytesview(child)
+  output.write_bytesview(@utf8.encode("</" + node.raw_name + ">"))
   output.contents()
 }
 
@@ -342,8 +342,8 @@ fn raw_element_edit(
       }
       let source_name = raw_attribute_source_name(document, node_index, name)
       let insertion_buffer = Buffer()
-      insertion_buffer.write_bytes(@utf8.encode(" " + source_name + "=\""))
-      insertion_buffer.write_bytes(escaped)
+      insertion_buffer.write_bytesview(@utf8.encode(" " + source_name + "=\""))
+      insertion_buffer.write_bytesview(escaped)
       insertion_buffer.write_byte(b'"')
       let insertion = insertion_buffer.contents()
       {
@@ -395,7 +395,7 @@ fn apply_raw_span_edits(
   let mut cursor = 0
   for edit in edits {
     output.write_bytesview(document.bytes[cursor:edit.start])
-    output.write_bytes(edit.replacement)
+    output.write_bytesview(edit.replacement)
     cursor = edit.end
   }
   output.write_bytesview(document.bytes[cursor:])

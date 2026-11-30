@@ -177,7 +177,7 @@ fn region_policy_check(
   }
   let affected : Set[String] = Set([])
   for plan in plans {
-    affected.add(plan.sheet)
+    affected.insert(plan.sheet)
   }
   for worksheet in workbook.sheets() {
     let sheet_name = worksheet.name
@@ -636,7 +636,7 @@ fn plan_template_regions(
       )
       continue
     }
-    claimed.add(claim_key)
+    claimed.insert(claim_key)
     // scan the template row's string cells
     let key_occurrences : Map[String, Int32] = Map([])
     let mut malformed_here = false
@@ -829,7 +829,7 @@ fn apply_template_regions(
       if cleared.contains(plan.sheet) {
         continue
       }
-      cleared.add(plan.sheet)
+      cleared.insert(plan.sheet)
       match workbook.sheet(plan.sheet) {
         Some(worksheet) => worksheet.clear_dimension_ref()
         None => ()
@@ -931,7 +931,7 @@ pub async fn transact_template_document(
       for plan in plans {
         for key, _ in plan.key_occurrences {
           if data.values.contains(key) {
-            region_value_keys.add(key)
+            region_value_keys.insert(key)
           }
         }
       }

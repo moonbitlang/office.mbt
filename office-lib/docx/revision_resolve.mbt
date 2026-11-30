@@ -354,7 +354,7 @@ async fn transact_docx_revisions(
           plan.pin_part(part, source) catch {
             error => raise mapped_plan_failure(error)
           }
-          pinned.add(part)
+          pinned.insert(part)
         }
         let edit = @splice.span_edit(start~, end~, replacement) catch {
           error => raise mapped_plan_failure(error)

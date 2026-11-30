@@ -401,7 +401,7 @@ fn docx_fidelity_check_runs(
     if checked.contains(check_key) {
       continue
     }
-    checked.add(check_key)
+    checked.insert(check_key)
     guard annotated.story_run_span(check.story, check.run_path) is Some(span) else {
       unsupported(
         check.paragraph_location,

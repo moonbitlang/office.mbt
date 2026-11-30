@@ -110,7 +110,7 @@ fn ReaderDiagnosticCollector::add_parts(
   }
   // Only accepted diagnostics enter a set, keeping set growth under the same
   // cardinality bound as the retained message array.
-  seen.add(bounded)
+  seen.insert(bounded)
   self.messages.push(
     match severity {
       ReaderWarning => Warning(bounded)

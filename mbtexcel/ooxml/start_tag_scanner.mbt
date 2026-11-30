@@ -1006,7 +1006,7 @@ fn XmlStartTagScanner::add_namespace_declarations(
     if declared.contains(prefix) {
       raise InvalidXml(msg="XML namespace prefix is declared twice")
     }
-    declared.add(prefix)
+    declared.insert(prefix)
     let uri = decode_xml_attribute(
       self.xml[attribute.value_start:attribute.value_end],
       cancelled=self.cancelled,
@@ -1094,7 +1094,7 @@ fn XmlStartTagScanner::validate_attributes(
     if local_names.contains(local_name) {
       raise InvalidXml(msg="XML attribute is duplicated")
     }
-    local_names.add(local_name)
+    local_names.insert(local_name)
     let replacement = match self.rewrite_attribute_prefixes.get(uri) {
       Some(canonical_prefix) =>
         if canonical_prefix == "" {
@@ -1112,7 +1112,7 @@ fn XmlStartTagScanner::validate_attributes(
     if canonical_names.contains(replacement) {
       raise InvalidXml(msg="XML canonical attribute name collision")
     }
-    canonical_names.add(replacement)
+    canonical_names.insert(replacement)
     if !xml_span_equals(
         self.xml,
         attribute.name_start,

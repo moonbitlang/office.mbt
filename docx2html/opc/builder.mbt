@@ -319,7 +319,7 @@ fn PackageBuilder::build_internal(
           "duplicate relationship Id '\{relationship.id}' for source '\{source}'",
         )
       }
-      seen_ids.add(relationship.id)
+      seen_ids.insert(relationship.id)
     }
     let name = relationships_part_name_for_source(source)
     guard zip_item_name_from_logical_part_name(name) is Some(zip_name) else {

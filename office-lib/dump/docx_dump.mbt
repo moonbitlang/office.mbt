@@ -280,7 +280,7 @@ fn docx_note_spec(
     }
   }
   guard bodies.get(note_id) is Some(body) else {
-    ctx.used_notes.add(note_type + ":" + note_id)
+    ctx.used_notes.insert(note_type + ":" + note_id)
     ctx.residual.push(
       docx_residual(
         "docx.note_body_missing",
@@ -291,7 +291,7 @@ fn docx_note_spec(
     )
     return None
   }
-  ctx.used_notes.add(note_type + ":" + note_id)
+  ctx.used_notes.insert(note_type + ":" + note_id)
   let paragraphs : Array[Json] = []
   for element in body {
     match element {
@@ -1546,7 +1546,7 @@ fn dump_docx_comments(
   let emitted : Map[String, Int32] = Map([])
   let dropped : Set[String] = Set([])
   let drop = (id : String, reason : String) => {
-    dropped.add(id)
+    dropped.insert(id)
     ctx.residual.push(
       docx_residual(
         "docx.comment_dropped",
