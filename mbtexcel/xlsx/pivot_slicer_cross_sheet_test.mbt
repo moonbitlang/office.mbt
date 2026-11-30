@@ -67,7 +67,7 @@ test "pivot+slicer cross-sheet multi-cache corpus" {
   workbook.add_slicer("Dash", pivot_b)
 
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
 
   let workbook_xml = match archive.get("xl/workbook.xml") {
     Some(value) => @encoding/utf8.decode(value)

@@ -4,7 +4,9 @@
 format-independent OPC packaging and XML support, below the document engines.
 
 - `opc`: named parts, content types, relationships, cloning, and ZIP input/output
-  through `moonbit-community/flate@0.9.0`.
+  through `moonbitlang/core/archive/zip`.
+- `checksum`: CRC-32 for validating materialized part payloads, with a
+  cancellable entry point for callers that apply a read budget.
 - `uri`: logical/physical part-name conversion, conflict detection, and relationship
   URI rules extracted from DOCX. Percent encoding and Unicode decoding use
   `moonbitlang/core/encoding/percent`, with OPC-specific escape handling retained. `docx2html/opc` re-exports its existing public
@@ -32,7 +34,7 @@ Missing roots, multiple roots, invalid XML characters, and duplicate attributes
 are rejected; pending attributes are validated when their start tag is emitted.
 
 `Package::to_bytes()` raises `OpcError` for ZIP write failures. `Package::open()`
-currently uses flate's default read policy; this alone does not introduce package
+uses the core ZIP reader's default policy; it does not set stricter package
 resource limits. Unchanged part payloads survive a package round trip; ZIP
 compression bytes and metadata are not promised to remain identical.
 

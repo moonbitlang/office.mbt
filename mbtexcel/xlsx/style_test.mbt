@@ -6,7 +6,7 @@ test "number format style write" {
   sheet.set_cell("A1", "1.23")
   workbook.set_cell_style("Sheet1", "A1", style_id)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let styles_xml = match archive.get("xl/styles.xml") {
@@ -41,7 +41,7 @@ test "excelize currency num fmt decimal places + neg red" {
   sheet.set_cell("A1", "-1.23")
   workbook.set_cell_style("Sheet1", "A1", style_id)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let styles_xml = match archive.get("xl/styles.xml") {
@@ -142,7 +142,7 @@ test "conditional style roundtrip" {
   opt.format = Some(style_id)
   sheet.set_conditional_format("A1", [opt])
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let styles_xml = match archive.get("xl/styles.xml") {
@@ -166,7 +166,7 @@ test "default font roundtrip" {
   let workbook = @xlsx.Workbook::new()
   workbook.set_default_font("Arial")
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let styles_xml = match archive.get("xl/styles.xml") {
@@ -189,7 +189,7 @@ test "foreign style elements cannot spoof core fonts or cell formats" {
   let style_id = workbook.add_style(@xlsx.Style::number_format("0.00"))
   sheet.set_cell("A1", "1.5")
   sheet.set_cell_style("A1", style_id)
-  let archive = @zip.read(@xlsx.write(workbook))
+  let archive = @zip.read_all(@xlsx.write(workbook))
   guard archive.get("xl/styles.xml") is Some(styles_bytes) else {
     fail("missing styles.xml")
   }
@@ -214,7 +214,7 @@ test "foreign style elements cannot spoof core fonts or cell formats" {
 test "styles extLst roundtrip" {
   let workbook = @xlsx.Workbook::new()
   ignore(workbook.add_sheet("Sheet1"))
-  let archive = @zip.read(@xlsx.write(workbook)) catch {
+  let archive = @zip.read_all(@xlsx.write(workbook)) catch {
     err => fail("zip read failed: \{err}")
   }
   let styles_xml = match archive.get("xl/styles.xml") {
@@ -229,20 +229,20 @@ test "styles extLst roundtrip" {
   let updated_archive = @zip.Archive()
   for entry in archive.entries() {
     if entry.name() != "xl/styles.xml" {
-      updated_archive.add(
+      updated_archive.insert(
         entry.name(),
         entry.data(),
         compression=entry.compression(),
       )
     }
   }
-  updated_archive.add("xl/styles.xml", @encoding/utf8.encode(updated_styles))
+  updated_archive.insert("xl/styles.xml", @encoding/utf8.encode(updated_styles))
   let updated_bytes = @zip.write(updated_archive, preserve=true) catch {
     ZipError(_, message) => fail("zip write failed: \{message}")
   }
   let parsed = @xlsx.read(updated_bytes)
   let roundtrip = @xlsx.write(parsed)
-  let roundtrip_archive = @zip.read(roundtrip) catch {
+  let roundtrip_archive = @zip.read_all(roundtrip) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let roundtrip_styles = match roundtrip_archive.get("xl/styles.xml") {
@@ -263,7 +263,7 @@ test "styles extLst roundtrip" {
 test "styles tableStyles defaults roundtrip" {
   let workbook = @xlsx.Workbook::new()
   ignore(workbook.add_sheet("Sheet1"))
-  let archive = @zip.read(@xlsx.write(workbook)) catch {
+  let archive = @zip.read_all(@xlsx.write(workbook)) catch {
     err => fail("zip read failed: \{err}")
   }
   let styles_xml = match archive.get("xl/styles.xml") {
@@ -282,20 +282,20 @@ test "styles tableStyles defaults roundtrip" {
   let updated_archive = @zip.Archive()
   for entry in archive.entries() {
     if entry.name() != "xl/styles.xml" {
-      updated_archive.add(
+      updated_archive.insert(
         entry.name(),
         entry.data(),
         compression=entry.compression(),
       )
     }
   }
-  updated_archive.add("xl/styles.xml", @encoding/utf8.encode(updated_styles))
+  updated_archive.insert("xl/styles.xml", @encoding/utf8.encode(updated_styles))
   let updated_bytes = @zip.write(updated_archive, preserve=true) catch {
     ZipError(_, message) => fail("zip write failed: \{message}")
   }
   let parsed = @xlsx.read(updated_bytes)
   let roundtrip = @xlsx.write(parsed)
-  let roundtrip_archive = @zip.read(roundtrip) catch {
+  let roundtrip_archive = @zip.read_all(roundtrip) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let roundtrip_styles = match roundtrip_archive.get("xl/styles.xml") {
@@ -332,7 +332,7 @@ test "cell style font write + roundtrip" {
   sheet.set_cell("A1", "hello")
   workbook.set_cell_style("Sheet1", "A1", style_id)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let styles_xml = match archive.get("xl/styles.xml") {
@@ -374,7 +374,7 @@ test "cell style font theme/indexed color write + roundtrip" {
   sheet.set_cell("A1", "hello")
   workbook.set_cell_style("Sheet1", "A1", style_id)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let styles_xml = match archive.get("xl/styles.xml") {
@@ -405,7 +405,7 @@ test "cell style font indexed color write + roundtrip" {
   sheet.set_cell("A1", "hello")
   workbook.set_cell_style("Sheet1", "A1", style_id)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let styles_xml = match archive.get("xl/styles.xml") {
@@ -432,7 +432,7 @@ test "conditional style font write + roundtrip" {
   opt.format = Some(style_id)
   sheet.set_conditional_format("A1", [opt])
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let styles_xml = match archive.get("xl/styles.xml") {
@@ -460,7 +460,7 @@ test "conditional style font theme/tint write + roundtrip" {
   opt.format = Some(style_id)
   sheet.set_conditional_format("A1", [opt])
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let styles_xml = match archive.get("xl/styles.xml") {
@@ -488,7 +488,7 @@ test "cell style fill write + roundtrip" {
   sheet.set_cell("A1", "hello")
   workbook.set_cell_style("Sheet1", "A1", style_id)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let styles_xml = match archive.get("xl/styles.xml") {
@@ -520,7 +520,7 @@ test "cell style fill transparency write + roundtrip" {
   sheet.set_cell("A1", "hello")
   workbook.set_cell_style("Sheet1", "A1", style_id)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let styles_xml = match archive.get("xl/styles.xml") {
@@ -550,7 +550,7 @@ test "cell style fill theme color write + roundtrip" {
   sheet.set_cell("A1", "hello")
   workbook.set_cell_style("Sheet1", "A1", style_id)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let styles_xml = match archive.get("xl/styles.xml") {
@@ -579,7 +579,7 @@ test "cell style fill indexed color write + roundtrip" {
   sheet.set_cell("A1", "hello")
   workbook.set_cell_style("Sheet1", "A1", style_id)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let styles_xml = match archive.get("xl/styles.xml") {
@@ -608,7 +608,7 @@ test "cell style gradient fill write + roundtrip" {
   sheet.set_cell("A1", "hello")
   workbook.set_cell_style("Sheet1", "A1", style_id)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let styles_xml = match archive.get("xl/styles.xml") {
@@ -641,7 +641,7 @@ test "cell style gradient fill path variant write + roundtrip" {
   sheet.set_cell("A1", "hello")
   workbook.set_cell_style("Sheet1", "A1", style_id)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let styles_xml = match archive.get("xl/styles.xml") {
@@ -668,7 +668,7 @@ test "conditional style fill write + roundtrip" {
   opt.format = Some(style_id)
   sheet.set_conditional_format("A1", [opt])
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let styles_xml = match archive.get("xl/styles.xml") {
@@ -701,7 +701,7 @@ test "conditional style fill transparency write + roundtrip" {
   opt.format = Some(style_id)
   sheet.set_conditional_format("A1", [opt])
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let styles_xml = match archive.get("xl/styles.xml") {
@@ -734,7 +734,7 @@ test "conditional style fill theme color write + roundtrip" {
   opt.format = Some(style_id)
   sheet.set_conditional_format("A1", [opt])
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let styles_xml = match archive.get("xl/styles.xml") {
@@ -767,7 +767,7 @@ test "conditional style fill indexed color write + roundtrip" {
   opt.format = Some(style_id)
   sheet.set_conditional_format("A1", [opt])
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let styles_xml = match archive.get("xl/styles.xml") {
@@ -800,7 +800,7 @@ test "conditional style gradient fill write + roundtrip" {
   opt.format = Some(style_id)
   sheet.set_conditional_format("A1", [opt])
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let styles_xml = match archive.get("xl/styles.xml") {
@@ -831,7 +831,7 @@ test "cell style border write + roundtrip" {
   sheet.set_cell("A1", "hello")
   workbook.set_cell_style("Sheet1", "A1", style_id)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let styles_xml = match archive.get("xl/styles.xml") {
@@ -864,7 +864,7 @@ test "cell style diagonal border write + roundtrip" {
   sheet.set_cell("A1", "hello")
   workbook.set_cell_style("Sheet1", "A1", style_id)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let styles_xml = match archive.get("xl/styles.xml") {
@@ -896,7 +896,7 @@ test "conditional style border write + roundtrip" {
   opt.format = Some(style_id)
   sheet.set_conditional_format("A1", [opt])
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let styles_xml = match archive.get("xl/styles.xml") {
@@ -923,7 +923,7 @@ test "cell style protection write + roundtrip" {
   sheet.set_cell("A1", "hello")
   workbook.set_cell_style("Sheet1", "A1", style_id)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let styles_xml = match archive.get("xl/styles.xml") {
@@ -959,7 +959,7 @@ test "conditional style protection write + roundtrip" {
   opt.format = Some(style_id)
   sheet.set_conditional_format("A1", [opt])
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let styles_xml = match archive.get("xl/styles.xml") {
@@ -997,7 +997,7 @@ test "cell style alignment write + roundtrip" {
   sheet.set_cell("A1", "hello")
   workbook.set_cell_style("Sheet1", "A1", style_id)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let styles_xml = match archive.get("xl/styles.xml") {
@@ -1031,7 +1031,7 @@ test "cell style alignment advanced attrs write + roundtrip" {
   sheet.set_cell("A1", "hello")
   workbook.set_cell_style("Sheet1", "A1", style_id)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let styles_xml = match archive.get("xl/styles.xml") {
@@ -1062,7 +1062,7 @@ test "conditional style alignment write + roundtrip" {
   opt.format = Some(style_id)
   sheet.set_conditional_format("A1", [opt])
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let styles_xml = match archive.get("xl/styles.xml") {

@@ -2,7 +2,11 @@
 import {
   "moonbitlang/ooxml/uri",
   "moonbitlang/core/debug",
-  "moonbit-community/flate/zip",
+  "moonbitlang/core/archive/zip",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/ooxml/xml",
 }
+
+options(
+  "allow-experimental-packages": [ "moonbitlang/core/archive/zip" ],
+)

@@ -8,7 +8,7 @@ test "workbook protection roundtrip" {
   )
   workbook.protect_workbook(options=opts)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let workbook_xml = match archive.get("xl/workbook.xml") {
@@ -62,7 +62,7 @@ test "workbook protection with explicit algorithm option" {
   )
   workbook.protect_workbook(options=opts)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let workbook_xml = match archive.get("xl/workbook.xml") {

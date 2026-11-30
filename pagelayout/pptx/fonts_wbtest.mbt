@@ -96,7 +96,7 @@ test "PPTX uses the run language for default kinsoku and respects an explicit ov
     let fonts = @fonts.FontRegistry::new()
     fonts.register("Probe", probe_ttf()) |> ignore
     let bytes = if custom {
-      let archive = @zip.read(bytes)
+      let archive = @zip.read_all(bytes)
       let source = @utf8.decode(archive.get("ppt/presentation.xml").unwrap())
       archive.replace(
         "ppt/presentation.xml",

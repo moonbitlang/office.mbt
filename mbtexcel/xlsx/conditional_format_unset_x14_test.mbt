@@ -15,7 +15,7 @@ test "unset_conditional_format updates x14 data bar sqref" {
   inspect(formats.length(), content="1")
   inspect(formats.get("A3:A6 A8:A10 A15:A20") is Some(_), content="true")
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let sheet_xml = match archive.get("xl/worksheets/sheet1.xml") {

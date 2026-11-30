@@ -2,7 +2,7 @@
 package "moonbitlang/office-lib/transaction"
 
 import {
-  "moonbit-community/flate/zip",
+  "moonbitlang/core/archive/zip",
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
   "moonbitlang/office-lib",

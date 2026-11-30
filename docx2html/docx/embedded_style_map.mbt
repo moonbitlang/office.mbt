@@ -42,7 +42,7 @@ pub fn embed_style_map(
 fn unzip_write_entries(
   data : BytesView,
 ) -> Array[ZipWriteEntry] raise DocxError {
-  let archive = @mbtzip.read(data) catch {
+  let archive = @mbtzip.read_all(data) catch {
     ZipError(_, msg) => raise InvalidZip(message="invalid ZIP archive: \{msg}")
   }
   let entries : Array[ZipWriteEntry] = []
@@ -83,7 +83,7 @@ fn replace_or_append_zip_entry(
 fn zip_write_entries(entries : Array[ZipWriteEntry]) -> Bytes raise DocxError {
   let archive = @mbtzip.Archive()
   for entry in entries {
-    archive.add(entry.path, entry.content, compression=Deflate)
+    archive.insert(entry.path, entry.content, compression=Deflate)
   }
   @mbtzip.write(archive, preserve=true) catch {
     ZipError(_, msg) =>

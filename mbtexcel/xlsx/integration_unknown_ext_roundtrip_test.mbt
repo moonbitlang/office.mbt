@@ -55,7 +55,7 @@ test "integration unknown worksheet ext roundtrip with mixed known ext" {
   workbook.set_conditional_format("Dash", "C2:C4", [cf_opt])
 
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let sheet_xml = match archive.get("xl/worksheets/sheet2.xml") {
@@ -75,14 +75,14 @@ test "integration unknown worksheet ext roundtrip with mixed known ext" {
   let updated_archive = @zip.Archive()
   for entry in archive.entries() {
     if entry.name() != "xl/worksheets/sheet2.xml" {
-      updated_archive.add(
+      updated_archive.insert(
         entry.name(),
         entry.data(),
         compression=entry.compression(),
       )
     }
   }
-  updated_archive.add(
+  updated_archive.insert(
     "xl/worksheets/sheet2.xml",
     @encoding/utf8.encode(updated_sheet),
   )
@@ -107,7 +107,7 @@ test "integration unknown worksheet ext roundtrip with mixed known ext" {
   inspect(opts[0].format_type, content="data_bar")
   inspect(opts[0].bar_direction, content="rightToLeft")
 
-  let roundtrip_archive = @zip.read(@xlsx.write(parsed)) catch {
+  let roundtrip_archive = @zip.read_all(@xlsx.write(parsed)) catch {
     err => fail("zip read failed: \{err}")
   }
   let roundtrip_sheet_xml = match

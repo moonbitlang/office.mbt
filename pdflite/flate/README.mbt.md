@@ -1,9 +1,8 @@
 # pdflite/flate
 
-`moonbitlang/pdflite/flate` adapts `moonbit-community/flate` for PDF streams: its
-streaming zlib encoder, and for decoding its raw inflater under this package's own
-reading of the zlib header and checksum, with its zlib decoder behind it for every
-stream that is not complete and right. It works on `Bytes` and `BytesView`, exposes
+`moonbitlang/pdflite/flate` adapts MoonBit core compression for PDF streams. It
+uses core's streaming zlib encoder and raw DEFLATE decoder. If the raw path
+cannot verify a complete zlib stream, the core zlib decoder classifies the error. It works on `Bytes` and `BytesView`, exposes
 default and level-controlled encoders, and can decode one Flate stream prefix from
 a larger byte sequence.
 
@@ -49,7 +48,7 @@ test "prefix decoder reports consumed compressed bytes" {
 
 - Decode failures raise `PdfError::InvalidFlateData`.
 - `BytesView` entry points avoid copying caller-owned stream data before decode.
-- All targets use the same pure MoonBit community encoder and decoder.
+- All targets use the same MoonBit core encoder and decoder.
 - Decoding enforces a 1 GiB output limit (`FlateOutputLimitExceeded`).
 - Empty input decodes to empty output. Decode ignores bytes after the first
   complete zlib stream, retaining the native decoder's PDF repair tolerance.

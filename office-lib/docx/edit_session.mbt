@@ -192,7 +192,7 @@ fn source_fingerprints(archive : @zip.Archive) -> Array[DocxPartFingerprint] {
     result.push({
       part: entry.name(),
       byte_length: entry.data().length(),
-      crc32: @flate_checksum.crc32(entry.data()),
+      crc32: @checksum.crc32(entry.data()),
     })
   }
   result.sort_by(fn(left, right) { left.part.compare(right.part) })
@@ -212,7 +212,7 @@ fn open_edit_session(
   // makes that the quiet outcome of forgetting to wire one up.
   delete_expectation~ : Ref[DeleteReadbackExpectation?],
 ) -> DocxEditSession raise @transaction.TransactionError {
-  let archive = archive.clone()
+  let archive = archive.copy()
   let validation = @opc.validate_docx_archive_report_limited(
     archive,
     max_findings=budget.max_validation_findings(),

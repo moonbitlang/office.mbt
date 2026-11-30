@@ -4,7 +4,7 @@ fn wb_rewrite_content_types(
   marker : String,
   force_store~ : Bool = false,
 ) -> Bytes raise {
-  let source = @zip.read(data)
+  let source = @zip.read_all(data)
   let result = @zip.Archive()
   for entry in source.entries() {
     let payload = if entry.name() == "[Content_Types].xml" {
@@ -13,7 +13,7 @@ fn wb_rewrite_content_types(
     } else {
       entry.data().to_owned()
     }
-    result.add(
+    result.insert(
       entry.name(),
       payload,
       compression=if force_store { Store } else { entry.compression() },
@@ -43,7 +43,7 @@ fn wb_large_candidate(data : BytesView) -> Bytes raise {
 
 ///|
 fn wb_archive_retained_cost(bytes : BytesView) -> Int64 raise {
-  let archive = @zip.read(
+  let archive = @zip.read_all(
     bytes,
     limits=ReadLimits(
       max_package_bytes=transaction_max_package_bytes,
@@ -60,7 +60,7 @@ fn wb_archive_retained_cost(bytes : BytesView) -> Int64 raise {
 
 ///|
 fn wb_archive_payload_bytes(bytes : BytesView) -> Int64 raise {
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let mut total = 0L
   for entry in archive.entries() {
     total = total + entry.data().length().to_int64()
@@ -71,7 +71,7 @@ fn wb_archive_payload_bytes(bytes : BytesView) -> Int64 raise {
 ///|
 test "archive name projections are bounded and charged before indexing" {
   let oversized = @zip.Archive()
-  oversized.add(
+  oversized.insert(
     "custom/" + "x".repeat(transaction_max_part_length) + ".xml",
     b"",
   )
@@ -105,10 +105,10 @@ test "archive name projections are bounded and charged before indexing" {
   let many = @zip.Archive()
   let suffix = "n".repeat(980)
   for index in 0..<1_024 {
-    many.add("custom/\{index}-\{suffix}.xml", b"")
+    many.insert("custom/\{index}-\{suffix}.xml", b"")
   }
   let many_bytes = @zip.write(many, preserve=true)
-  let parsed = @zip.read(
+  let parsed = @zip.read_all(
     many_bytes,
     limits=ReadLimits(
       max_package_bytes=transaction_max_package_bytes,
@@ -262,7 +262,7 @@ fn wb_read_transaction_archive_with_limits(
   max_entry_uncompressed_bytes : Int32,
   max_total_uncompressed_bytes : Int32,
 ) -> @zip.Archive raise TransactionError {
-  @zip.read(
+  @zip.read_all(
     bytes,
     limits=ReadLimits(
       max_package_bytes=transaction_max_package_bytes,
@@ -271,7 +271,7 @@ fn wb_read_transaction_archive_with_limits(
       max_total_uncompressed_bytes~,
     ),
   ) catch {
-    ZipError(LimitExceeded(kind, limit, actual), _) =>
+    ZipError(LimitExceeded(kind~, limit~, observed=actual), _) =>
       raise resource_limit_error(
         phase,
         zip_limit_kind_name(kind),
@@ -1094,7 +1094,7 @@ fn wb_archive(entries : Array[(String, Bytes)]) -> Bytes raise {
   let archive = @zip.Archive()
   for entry in entries {
     let (name, bytes) = entry
-    archive.add(name, bytes)
+    archive.insert(name, bytes)
   }
   @zip.write(archive, preserve=true)
 }
@@ -1201,10 +1201,10 @@ fn wb_near_splice_limit_docx(token_units : Int32) -> (Bytes, Int32) raise {
   document.write_string("x".repeat(token_units - 7))
   document.write_string("\r\n&amp;")
   document.write_string(suffix)
-  let source = @zip.read(@word.new_blank_docx())
+  let source = @zip.read_all(@word.new_blank_docx())
   let result = @zip.Archive()
   for entry in source.entries() {
-    result.add(
+    result.insert(
       entry.name(),
       if entry.name() == "word/document.xml" {
         @utf8.encode(document.to_string())
@@ -1413,7 +1413,7 @@ async test "source-near-envelope budget rejects during ZIP planning" {
             // `write_limited` must reject its package-sized output in the
             // storage-free planning pass, before `FixedByteOutput::allocated`.
             let growth_size = budget.max_candidate_package_bytes() + 1024
-            archive.add(
+            archive.insert(
               "near-envelope-growth.bin",
               Bytes::makei(growth_size, index => (index & 0xff).to_byte()),
               compression=Store,
@@ -1423,7 +1423,7 @@ async test "source-near-envelope budget rejects during ZIP planning" {
               preserve=true,
               max_output_bytes=budget.max_candidate_package_bytes(),
             ) catch {
-              ZipError(LimitExceeded(OutputBytes, _limit, _actual), _) => {
+              ZipError(LimitExceeded(kind=OutputBytes, ..), _) => {
                 planner_rejected.val = true
                 raise live_materialization_error(
                   "candidate package",

@@ -11,7 +11,7 @@ async test "excelize fixture encryptAES.xlsx opens with password" {
     encrypted_bytes,
     options=@xlsx.Options::with_values(password="password"),
   )
-  let archive = @zip.read(decrypted) catch {
+  let archive = @zip.read_all(decrypted) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let shared_strings_xml = match archive.get("xl/sharedStrings.xml") {

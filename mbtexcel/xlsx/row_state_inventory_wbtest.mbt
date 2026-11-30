@@ -297,7 +297,7 @@ test "clear_dimension_ref makes the writer recompute" {
 
 ///|
 fn zip_entry_text(bytes : Bytes, entry : String) -> String raise {
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   match archive.get(entry) {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("entry not found: " + entry)

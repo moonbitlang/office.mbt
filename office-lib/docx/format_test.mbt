@@ -247,7 +247,7 @@ async test "format transaction refuses a revision-tracking document" {
       directory, "tracked-in.docx", "<w:r><w:t>Hello world</w:t></w:r>",
     )
     // Rewrite the fixture's settings to record revisions.
-    let archive = @zip.read(@afs.read_file(input).binary())
+    let archive = @zip.read_all(@afs.read_file(input).binary())
     let rebuilt = @zip.Archive()
     let mut settings_seen = false
     for entry in archive.entries() {
@@ -256,7 +256,7 @@ async test "format transaction refuses a revision-tracking document" {
       if name == "word/settings.xml" {
         settings_seen = true
         let text = @utf8.decode(payload)
-        rebuilt.add(
+        rebuilt.insert(
           name,
           @utf8.encode(
             text.replace(
@@ -266,7 +266,7 @@ async test "format transaction refuses a revision-tracking document" {
           ),
         )
       } else {
-        rebuilt.add(name, payload.to_owned())
+        rebuilt.insert(name, payload.to_owned())
       }
     }
     assert_true(settings_seen, msg="the fixture has no settings part")
@@ -310,7 +310,7 @@ async fn preflight_fixture(
   runs~ : String = "<w:r><w:t>Hello world</w:t></w:r>",
 ) -> String {
   let source = edit_fixture(directory, name + "-source.docx", runs)
-  let archive = @zip.read(@afs.read_file(source).binary())
+  let archive = @zip.read_all(@afs.read_file(source).binary())
   let rebuilt = @zip.Archive()
   for entry in archive.entries() {
     let entry_name = entry.name()
@@ -324,7 +324,7 @@ async fn preflight_fixture(
           new="mc:Ignorable=\"w14\"" + settings_root_insert,
         )
       }
-      rebuilt.add(
+      rebuilt.insert(
         entry_name,
         @utf8.encode(
           text.replace(old="</w:settings>", new=settings_body + "</w:settings>"),
@@ -333,16 +333,16 @@ async fn preflight_fixture(
     } else if entry_name == "[Content_Types].xml" &&
       content_types_insert is Some(insert) {
       let text = @utf8.decode(payload)
-      rebuilt.add(
+      rebuilt.insert(
         entry_name,
         @utf8.encode(text.replace(old="</Types>", new=insert + "</Types>")),
       )
     } else {
-      rebuilt.add(entry_name, payload.to_owned())
+      rebuilt.insert(entry_name, payload.to_owned())
     }
   }
   for pair in extra {
-    rebuilt.add(pair.0, @utf8.encode(pair.1))
+    rebuilt.insert(pair.0, @utf8.encode(pair.1))
   }
   let path = directory + "/" + name + ".docx"
   @afs.write_file(
@@ -606,7 +606,7 @@ async test "format transaction spans several paragraphs at once" {
     assert_eq(paths.length(), 2)
     assert_true(paths[0] != paths[1], msg=paths.join(","))
     guard published is Some(bytes) else { fail("nothing published") }
-    let archive = @zip.read(bytes)
+    let archive = @zip.read_all(bytes)
     guard archive.get("word/document.xml") is Some(payload) else {
       fail("no document part")
     }
@@ -647,7 +647,7 @@ async test "format transaction honours a stable paragraph scope" {
     assert_true(report.resolved_within() is Some(_), msg="scope must echo")
     assert_eq(report.affected_paths().length(), 1)
     guard published is Some(bytes) else { fail("nothing published") }
-    let archive = @zip.read(bytes)
+    let archive = @zip.read_all(bytes)
     guard archive.get("word/document.xml") is Some(payload) else {
       fail("no document part")
     }
@@ -752,7 +752,7 @@ async fn repackaged_fixture(
   runs~ : String = "<w:r><w:t>Hello world</w:t></w:r>",
 ) -> String {
   let source = edit_fixture(directory, name + "-source.docx", runs)
-  let archive = @zip.read(@afs.read_file(source).binary())
+  let archive = @zip.read_all(@afs.read_file(source).binary())
   let rebuilt = @zip.Archive()
   for entry in archive.entries() {
     let old_name = entry.name()
@@ -777,12 +777,12 @@ async fn repackaged_fixture(
       }
     }
     match text {
-      Some(value) => rebuilt.add(entry_name, @utf8.encode(value))
-      None => rebuilt.add(entry_name, payload.to_owned())
+      Some(value) => rebuilt.insert(entry_name, @utf8.encode(value))
+      None => rebuilt.insert(entry_name, payload.to_owned())
     }
   }
   for addition in additions {
-    rebuilt.add(addition.0, @utf8.encode(addition.1))
+    rebuilt.insert(addition.0, @utf8.encode(addition.1))
   }
   let path = directory + "/" + name + ".docx"
   @afs.write_file(
@@ -985,7 +985,7 @@ async test "the preflight lets a tracked document resolve its own revisions" {
       allow_unmatched=false,
     )
     assert_true(result.report.revisions_resolved > 0)
-    let published = @zip.read(@afs.read_file(accepted).binary())
+    let published = @zip.read_all(@afs.read_file(accepted).binary())
     guard published.get("word/document.xml") is Some(payload) else {
       fail("no document part")
     }
@@ -1406,7 +1406,7 @@ async test "format transaction reaches a paragraph inside a table" {
     assert_eq(paths.length(), 1)
     assert_true(paths[0].contains("tbl"), msg=paths[0])
     guard published is Some(bytes) else { fail("nothing published") }
-    let archive = @zip.read(bytes)
+    let archive = @zip.read_all(bytes)
     guard archive.get("word/document.xml") is Some(payload) else {
       fail("no document part")
     }

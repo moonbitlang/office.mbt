@@ -9,7 +9,7 @@ fn write_limit_fixture() -> @xlsx.Workbook raise {
 
 ///|
 fn archive_uncompressed_stats(bytes : BytesView) -> (Int32, Int32, Int32) raise {
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let mut largest = 0
   let mut total = 0
   for entry in archive.entries() {
@@ -188,7 +188,7 @@ test "bounded writes parent-budget and immediately archive composed VML" {
       max_total_uncompressed_bytes=total,
     ),
   )
-  let archive = @zip.read(bounded)
+  let archive = @zip.read_all(bounded)
   assert_true(archive.get("xl/drawings/vmlDrawing1.vml") is Some(_))
   assert_eq(archive.entries().length(), entry_count)
 }

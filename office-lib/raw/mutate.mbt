@@ -434,7 +434,7 @@ fn write_raw_candidate_archive(
     preserve=true,
     max_output_bytes=enforced_limit,
   ) catch {
-    ZipError(LimitExceeded(OutputBytes, limit, _), _) =>
+    ZipError(LimitExceeded(kind=OutputBytes, limit~, ..), _) =>
       raise raw_error(
         "office.raw.resource_limit",
         "candidate package exceeds the \{limit}-byte limit",

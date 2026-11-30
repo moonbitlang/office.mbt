@@ -4,7 +4,7 @@ test "vml drawing write and relationships" {
   let sheet = workbook.add_sheet("Sheet1")
   sheet.add_vml_drawing_xml("<xml>vml</xml>")
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let sheet_xml = match archive.get("xl/worksheets/sheet1.xml") {
@@ -62,7 +62,7 @@ test "raw note VML without semantic comments is preserved byte-for-byte" {
     "<x:Column>2</x:Column></x:ClientData></v:shape>" +
     "<tail keep=\"true\"/></xml>"
   sheet.add_vml_drawing_xml(raw_vml)
-  let first_archive = @zip.read(@xlsx.write(workbook))
+  let first_archive = @zip.read_all(@xlsx.write(workbook))
   let first_vml = match first_archive.get("xl/drawings/vmlDrawing1.vml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing first VML drawing")
@@ -70,7 +70,7 @@ test "raw note VML without semantic comments is preserved byte-for-byte" {
   inspect(first_vml == raw_vml, content="true")
 
   let parsed = @xlsx.read(@xlsx.write(workbook))
-  let second_archive = @zip.read(@xlsx.write(parsed))
+  let second_archive = @zip.read_all(@xlsx.write(parsed))
   let second_vml = match second_archive.get("xl/drawings/vmlDrawing1.vml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing roundtrip VML drawing")

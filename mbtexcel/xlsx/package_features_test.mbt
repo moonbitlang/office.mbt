@@ -18,7 +18,7 @@ test "package features: injected external-link part raises the flag through read
   let base = @xlsx.write(workbook)
   let clean = @xlsx.read(base)
   assert_eq(clean.package_features(), @xlsx.XlsxPackageFeatures::none())
-  let archive = @zip.read(base)
+  let archive = @zip.read_all(base)
   // cover the injected part in the manifest so the strict reader treats
   // it as a declared (if unmodeled) part rather than an alien entry
   let manifest = match archive.get("[Content_Types].xml") {
@@ -32,7 +32,7 @@ test "package features: injected external-link part raises the flag through read
   assert_true(
     archive.replace("[Content_Types].xml", @encoding/utf8.encode(patched)),
   )
-  archive.add(
+  archive.insert(
     "xl/externalLinks/externalLink1.xml",
     @encoding/utf8.encode(
       "<externalLink xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"/>",

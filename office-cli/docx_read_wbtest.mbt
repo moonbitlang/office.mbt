@@ -57,7 +57,7 @@ async fn open_docx_projection(
   data : BytesView,
   max_elements : Int32,
 ) -> DocxProjection {
-  let archive = @zip.read(
+  let archive = @zip.read_all(
     data,
     limits=ReadLimits(
       max_package_bytes=office_read_max_package_bytes,
@@ -153,7 +153,7 @@ async test "DOCX projection joins header and footer paragraph anchors" {
       ]),
     ],
   )
-  let archive = try! @zip.read(bytes)
+  let archive = try! @zip.read_all(bytes)
   for part in ["word/header1.xml", "word/footer1.xml"] {
     guard archive.get(part) is Some(raw) else {
       fail("expected generated story part \{part}")
@@ -736,7 +736,7 @@ async test "DOCX projection construction yields within its element ceiling" {
 
 ///|
 async test "DOCX validation forwards parser cancellation callbacks" {
-  let archive = @zip.read(
+  let archive = @zip.read_all(
     docx_read_test_bytes(),
     limits=ReadLimits(
       max_package_bytes=office_read_max_package_bytes,
@@ -1373,8 +1373,8 @@ async test "DOCX reader classifies only typed parser guard failures as resources
 
 ///|
 async test "DOCX OPC classification cannot be forged by an entry name" {
-  let archive = try! @zip.read(docx_read_test_bytes())
-  archive.add("word/XML source budget exceeded.bin", b"ordinary")
+  let archive = try! @zip.read_all(docx_read_test_bytes())
+  archive.insert("word/XML source budget exceeded.bin", b"ordinary")
   try validate_docx_read_archive("spoof.docx", archive) catch {
     CliFailure(error) => assert_eq(error.code, "office.invalid_package")
   } noraise {
@@ -1384,9 +1384,9 @@ async test "DOCX OPC classification cannot be forged by an entry name" {
 
 ///|
 async test "DOCX structured reads accept explicit ZIP directory records" {
-  let archive = try! @zip.read(docx_read_test_bytes())
-  archive.add("word/", b"")
-  archive.add("word/media/", b"")
+  let archive = try! @zip.read_all(docx_read_test_bytes())
+  archive.insert("word/", b"")
+  archive.insert("word/media/", b"")
   let projection = open_docx_projection(
     "directories.docx",
     @zip.write(archive, preserve=true),
@@ -1397,7 +1397,7 @@ async test "DOCX structured reads accept explicit ZIP directory records" {
 
 ///|
 async test "DOCX structured reads warn and continue on broken section references" {
-  let archive = try! @zip.read(docx_read_test_bytes())
+  let archive = try! @zip.read_all(docx_read_test_bytes())
   guard archive.get("word/document.xml") is Some(document_bytes) else {
     fail("fixture has no main document part")
   }
@@ -1423,7 +1423,7 @@ async test "DOCX structured reads warn and continue on broken section references
 
 ///|
 async test "DOCX preflight rejects foreign-namespace officeDocument relationships" {
-  let archive = try! @zip.read(docx_read_test_bytes())
+  let archive = try! @zip.read_all(docx_read_test_bytes())
   let root_relationships =
     #|<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships" xmlns:foreign="urn:foreign"><foreign:Relationship Id="main" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>
   assert_true(archive.replace("_rels/.rels", @utf8.encode(root_relationships)))
@@ -1525,12 +1525,16 @@ test "a ZIP entry that fails its CRC-32 is an invalid package with that reason" 
   // flate 0.9.0 reports it from the read; with flate 0.8.5 the package
   // detector reported it, with the name of the entry.
   let archive = @zip.Archive()
-  archive.add("word/document.xml", b"<w:t>stored text</w:t>", compression=Store)
+  archive.insert(
+    "word/document.xml",
+    b"<w:t>stored text</w:t>",
+    compression=Store,
+  )
   let bytes = @zip.write(archive).to_fixedarray()
   // The data of the entry is behind its local header of 30 bytes and its
   // name of 17.
   bytes[30 + 17 + 6] = b'X'
-  let failure = try @zip.read(Bytes::from_array(bytes)) catch {
+  let failure = try @zip.read_all(Bytes::from_array(bytes)) catch {
     error => office_zip_read_failure(error, "book.docx", Docx)
   } noraise {
     _ => fail("the damaged entry was read")

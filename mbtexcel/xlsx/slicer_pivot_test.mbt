@@ -29,7 +29,7 @@ test "slicer: pivot cache xml generation" {
   opts.set_item_desc(true)
   workbook.add_slicer("Sheet1", opts)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let cache_xml = match archive.get("xl/slicerCaches/slicerCache1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing slicerCache1.xml")
@@ -109,7 +109,7 @@ test "slicer: preserves and allocates pivot cache slicer ids" {
     @xlsx.SlicerOptions::new("Region", "J1", "Sheet1", "PivotB"),
   )
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let slicer_cache1 = match archive.get("xl/slicerCaches/slicerCache1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing slicerCache1.xml")

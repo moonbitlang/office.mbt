@@ -195,7 +195,7 @@ test "row customFormat boundaries control style inheritance after roundtrip" {
   for row in 1..<=3 {
     sheet.set_cell_value_rc(row, 1, Numeric(row.to_double()))
   }
-  let archive = @zip.read(write(workbook))
+  let archive = @zip.read_all(write(workbook))
   let path = "xl/worksheets/sheet1.xml"
   guard archive.get(path) is Some(sheet_bytes) else {
     fail("expected worksheet part")
@@ -235,7 +235,7 @@ test "row customFormat boundaries control style inheritance after roundtrip" {
   }
   assert_true(parsed.get_style(time_style_id).font is None)
 
-  let rewritten = @zip.read(write(parsed))
+  let rewritten = @zip.read_all(write(parsed))
   guard rewritten.get(path) is Some(rewritten_bytes) else {
     fail("expected rewritten worksheet part")
   }

@@ -478,12 +478,12 @@ fn PackageBuilder::build_internal(
   let archive = @mbtzip.Archive()
   for entry in entries {
     let (zip_name, data) = entry
-    archive.add(zip_name, data, compression=Deflate)
+    archive.insert(zip_name, data, compression=Deflate)
   }
   match limits {
     Some(l) =>
       @mbtzip.write(archive, preserve=true, max_output_bytes=l.max_output_bytes) catch {
-        ZipError(LimitExceeded(OutputBytes, limit, _), _) =>
+        ZipError(LimitExceeded(kind=OutputBytes, limit~, ..), _) =>
           // The zip sizing pass short-circuits at the ceiling (bounded work),
           // so the exact serialized size is not computed; `actual` is the
           // truthful strict lower bound "at least one byte over the limit".

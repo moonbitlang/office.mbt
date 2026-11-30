@@ -45,7 +45,7 @@ test "integration sparkline and x14 conditional formatting coexistence" {
   sheet.set_conditional_format("B2:B4", [cf_opt])
 
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let sheet_xml = match archive.get("xl/worksheets/sheet1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing sheet1.xml")

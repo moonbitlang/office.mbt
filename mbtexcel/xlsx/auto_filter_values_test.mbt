@@ -51,7 +51,7 @@ test "literal filter lists preserve text and do not alias caller arrays" {
       #|)
     ),
   )
-  let zip = @zip.read(bytes)
+  let zip = @zip.read_all(bytes)
   let xml = @encoding/utf8.decode(zip.get("xl/worksheets/sheet1.xml").unwrap())
   debug_inspect(xml.contains("<filterColumn colId=\"0\">"), content="true")
   debug_inspect(xml.contains("<filterColumn colId=\"2\">"), content="true")

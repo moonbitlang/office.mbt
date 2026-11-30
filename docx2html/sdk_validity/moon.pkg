@@ -5,7 +5,7 @@ import {
   "moonbitlang/docx2html/splice",
   "moonbitlang/docx2html/docx" @docx_impl,
   "moonbitlang/docx2html/core",
-  "moonbit-community/flate/zip" @mbtzip,
+  "moonbitlang/core/archive/zip" @mbtzip,
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/json",
   "moonbitlang/async",
@@ -15,3 +15,7 @@ import {
 } for "test"
 
 supported_targets = "native"
+
+options(
+  "allow-experimental-packages": [ "moonbitlang/core/archive/zip" ],
+)

@@ -2,7 +2,7 @@
 package "moonbitlang/office-lib/raw"
 
 import {
-  "moonbit-community/flate/zip",
+  "moonbitlang/core/archive/zip",
   "moonbitlang/core/json",
   "moonbitlang/office-lib",
 }

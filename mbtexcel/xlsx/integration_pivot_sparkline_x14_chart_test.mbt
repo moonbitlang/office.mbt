@@ -107,7 +107,7 @@ test "integration chart with pivot-backed mixed ext worksheet" {
   workbook.add_chart_with_options("Dash", "J2", chart_opts)
 
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let sheet_xml = match archive.get("xl/worksheets/sheet2.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing dash xml")

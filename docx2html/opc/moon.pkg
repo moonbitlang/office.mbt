@@ -3,14 +3,18 @@ import {
   "moonbitlang/ooxml/opc" @opc_zip,
   "moonbitlang/docx2html/core",
   "moonbitlang/docx2html/xml",
-  "moonbit-community/flate/zip" @mbtzip,
-  "moonbit-community/flate/checksum" @flate_checksum,
+  "moonbitlang/core/archive/zip" @mbtzip,
+  "moonbitlang/ooxml/checksum",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/sorted_map",
   "moonbitlang/core/sorted_set",
 }
 
 import {
-  "moonbit-community/flate/zip" @mbtzip,
+  "moonbitlang/core/archive/zip" @mbtzip,
   "moonbitlang/core/encoding/utf8",
 } for "test"
+
+options(
+  "allow-experimental-packages": [ "moonbitlang/core/archive/zip" ],
+)

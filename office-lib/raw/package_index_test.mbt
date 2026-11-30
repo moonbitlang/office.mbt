@@ -17,7 +17,7 @@ fn inventory_alias_target(
 fn raw_test_archive(entries : Array[(String, Bytes)]) -> Bytes raise {
   let archive = @zip.Archive()
   for entry in entries {
-    archive.add(entry.0, entry.1)
+    archive.insert(entry.0, entry.1)
   }
   @zip.write(archive, preserve=true)
 }
@@ -44,7 +44,7 @@ fn raw_test_add_hash_clustered_parts(
   data : BytesView,
   count : Int32,
 ) -> Bytes raise {
-  let source = @zip.read(data)
+  let source = @zip.read_all(data)
   let output = @zip.Archive()
   let mut content_types_updated = false
   for entry in source.entries() {
@@ -62,14 +62,14 @@ fn raw_test_add_hash_clustered_parts(
     } else {
       entry.data().to_owned()
     }
-    output.add(entry.name(), payload, compression=entry.compression())
+    output.insert(entry.name(), payload, compression=entry.compression())
   }
   if !content_types_updated {
     fail("test archive did not contain [Content_Types].xml")
   }
   for name in raw_hash_clustered_part_names(count, 0x3FF) {
     assert_eq(name.hash() & 0x3FF, 0)
-    output.add(name, b"")
+    output.insert(name, b"")
   }
   @zip.write(output, preserve=true)
 }
@@ -80,15 +80,15 @@ fn raw_test_replace_entry(
   name : String,
   payload : Bytes,
 ) -> Bytes raise {
-  let source = @zip.read(data)
+  let source = @zip.read_all(data)
   let output = @zip.Archive()
   let mut found = false
   for entry in source.entries() {
     if entry.name() == name {
-      output.add(entry.name(), payload, compression=entry.compression())
+      output.insert(entry.name(), payload, compression=entry.compression())
       found = true
     } else {
-      output.add(entry.name(), entry.data(), compression=entry.compression())
+      output.insert(entry.name(), entry.data(), compression=entry.compression())
     }
   }
   if !found {
@@ -103,7 +103,7 @@ fn raw_test_transform_xml_entry(
   name : String,
   transform : (String) -> String,
 ) -> Bytes raise {
-  let source = @zip.read(data)
+  let source = @zip.read_all(data)
   let payload = match source.get(name) {
     Some(value) => @utf8.decode(value, ignore_bom=true)
     None => fail("raw test fixture is missing XML entry '\{name}'")
@@ -117,12 +117,12 @@ fn raw_test_add_entry(
   name : String,
   payload : Bytes,
 ) -> Bytes raise {
-  let source = @zip.read(data)
+  let source = @zip.read_all(data)
   let output = @zip.Archive()
   for entry in source.entries() {
-    output.add(entry.name(), entry.data(), compression=entry.compression())
+    output.insert(entry.name(), entry.data(), compression=entry.compression())
   }
-  output.add(name, payload)
+  output.insert(name, payload)
   @zip.write(output, preserve=true)
 }
 
@@ -605,7 +605,7 @@ fn alias_budget_xlsx_fixture() -> Bytes raise {
 
 ///|
 fn colliding_literal_docx_fixture() -> Bytes raise {
-  let source = @zip.read(relocated_docx_fixture())
+  let source = @zip.read_all(relocated_docx_fixture())
   let output = @zip.Archive()
   for entry in source.entries() {
     let data = if entry.name() == "[Content_Types].xml" {
@@ -618,15 +618,15 @@ fn colliding_literal_docx_fixture() -> Bytes raise {
     } else {
       entry.data().to_owned()
     }
-    output.add(entry.name(), data)
+    output.insert(entry.name(), data)
   }
-  output.add("document", @utf8.encode("<literal/>"))
+  output.insert("document", @utf8.encode("<literal/>"))
   @zip.write(output, preserve=true)
 }
 
 ///|
 fn raw_reencode_package_xml_as_utf16(data : BytesView) -> Bytes raise {
-  let source = @zip.read(data)
+  let source = @zip.read_all(data)
   let result = @zip.Archive()
   for entry in source.entries() {
     let payload = if entry.name() == "[Content_Types].xml" ||
@@ -645,7 +645,7 @@ fn raw_reencode_package_xml_as_utf16(data : BytesView) -> Bytes raise {
     } else {
       entry.data().to_owned()
     }
-    result.add(entry.name(), payload, compression=entry.compression())
+    result.insert(entry.name(), payload, compression=entry.compression())
   }
   @zip.write(result, preserve=true)
 }
@@ -675,7 +675,7 @@ test "raw inventory resolves DOCX parts through semantic aliases" {
 ///|
 test "raw inventory accepts Relationship simple content" {
   let original = @word.new_blank_docx()
-  let root_relationships = @zip.read(original).get("_rels/.rels").unwrap()
+  let root_relationships = @zip.read_all(original).get("_rels/.rels").unwrap()
   let text = @utf8.decode(root_relationships, ignore_bom=true)
   let updated = text.replace(
     old="Target=\"word/document.xml\"/>",
@@ -878,15 +878,15 @@ test "raw inventory ignores deterministic hash clustering in package names" {
 ///|
 test "raw inventory excludes ZIP directory markers and mutations preserve them" {
   let original = @word.new_blank_docx()
-  let source = @zip.read(original)
+  let source = @zip.read_all(original)
   let archive = @zip.Archive()
   // Keep both directory records first so a later Part edit cannot change their
   // local offsets. That lets this test pin their local and central records
   // byte-for-byte, including the otherwise-valid case distinction.
-  archive.add("word/", b"", compression=Store)
-  archive.add("WORD/", b"", compression=Store)
+  archive.insert("word/", b"", compression=Store)
+  archive.insert("WORD/", b"", compression=Store)
   for entry in source.entries() {
-    archive.add(entry.name(), entry.data(), compression=entry.compression())
+    archive.insert(entry.name(), entry.data(), compression=entry.compression())
   }
   let with_directory = @zip.write(archive, preserve=true)
   let baseline = @raw.raw_inventory("baseline.docx", original)
@@ -908,7 +908,7 @@ test "raw inventory excludes ZIP directory markers and mutations preserve them" 
     ),
   )
   let output = edited.result_bytes(with_directory)
-  let output_archive = @zip.read(output)
+  let output_archive = @zip.read_all(output)
   assert_eq(output_archive.get("word/"), Some(b""))
   assert_eq(output_archive.get("WORD/"), Some(b""))
   // Two empty five-byte directory names occupy 35-byte local records and
@@ -924,10 +924,14 @@ test "raw inventory excludes ZIP directory markers and mutations preserve them" 
   )
 
   let duplicate = @zip.Archive()
-  duplicate.add("word/", b"", compression=Store)
-  duplicate.add("word/", b"", compression=Store)
+  duplicate.insert("word/", b"", compression=Store)
+  duplicate.insert("word/", b"", compression=Store)
   for entry in source.entries() {
-    duplicate.add(entry.name(), entry.data(), compression=entry.compression())
+    duplicate.insert(
+      entry.name(),
+      entry.data(),
+      compression=entry.compression(),
+    )
   }
   let (code, message) = raw_inventory_message_for(
     "duplicate-directory.docx",
@@ -1860,7 +1864,7 @@ test "raw XLSX workbook aliases use the content element budget" {
 test "raw ZIP expansion limits retain resource codes and details" {
   let count_archive = @zip.Archive()
   for index in 0..<8193 {
-    count_archive.add("entry-\{index}", b"")
+    count_archive.insert("entry-\{index}", b"")
   }
   let (count_code, count_details) = raw_inventory_error(
     @zip.write(count_archive, preserve=true),
@@ -1869,7 +1873,7 @@ test "raw ZIP expansion limits retain resource codes and details" {
   assert_true(count_details.contains("entry_count"))
 
   let entry_archive = @zip.Archive()
-  entry_archive.add("entry", b"")
+  entry_archive.insert("entry", b"")
   let (entry_bytes, entry_records) = forge_raw_test_central_uncompressed_sizes(
     @zip.write(entry_archive, preserve=true),
     64 * 1024 * 1024 + 1,
@@ -1881,7 +1885,7 @@ test "raw ZIP expansion limits retain resource codes and details" {
 
   let aggregate_archive = @zip.Archive()
   for index in 0..<5 {
-    aggregate_archive.add("aggregate-\{index}", b"")
+    aggregate_archive.insert("aggregate-\{index}", b"")
   }
   let (aggregate_bytes, aggregate_records) = forge_raw_test_central_uncompressed_sizes(
     @zip.write(aggregate_archive, preserve=true),

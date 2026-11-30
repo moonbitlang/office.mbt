@@ -393,7 +393,7 @@ test "mbtexcel e2e conditional format roundtrip" {
   opt.value = "6"
   workbook.set_conditional_format("Sheet1", "A1:A2", [opt])
   let bytes = @mbtexcel.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let sheet_xml = match archive.get("xl/worksheets/sheet1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing sheet xml")
@@ -445,7 +445,7 @@ test "mbtexcel e2e workbook protection xml" {
   )
   workbook.protect_workbook(options=opts)
   let bytes = @mbtexcel.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let workbook_xml = match archive.get("xl/workbook.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing workbook xml")
@@ -636,7 +636,7 @@ test "mbtexcel e2e vba project roundtrip" {
   let bytes = @mbtexcel.write(workbook)
   let parsed = @mbtexcel.read(bytes)
   let bytes2 = @mbtexcel.write(parsed)
-  let archive = @zip.read(bytes2)
+  let archive = @zip.read_all(bytes2)
   let vba_part = match archive.get("xl/vbaProject.bin") {
     Some(value) => value
     None => fail("missing vba project")
@@ -735,7 +735,7 @@ test "mbtexcel e2e form control and slicer" {
   inspect(workbook.get_form_controls("Sheet1").length(), content="1")
   inspect(workbook.get_slicers("Sheet1").length(), content="1")
   let bytes = @mbtexcel.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let vml_xml = match archive.get("xl/drawings/vmlDrawing1.vml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing vml drawing")
@@ -789,7 +789,7 @@ test "mbtexcel e2e group and ungroup sheets" {
   inspect(bad_group is Err(@xlsx.InvalidSheetOperation(_)), content="true")
   workbook.group_sheets(["Sheet2", "Sheet3"])
   let bytes = @mbtexcel.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let sheet2_xml = match archive.get("xl/worksheets/sheet2.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing sheet2 xml")
@@ -797,7 +797,7 @@ test "mbtexcel e2e group and ungroup sheets" {
   inspect(sheet2_xml.contains("tabSelected=\"1\""), content="true")
   workbook.ungroup_sheets()
   let bytes2 = @mbtexcel.write(workbook)
-  let archive2 = @zip.read(bytes2)
+  let archive2 = @zip.read_all(bytes2)
   let sheet3_xml = match archive2.get("xl/worksheets/sheet3.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing sheet3 xml")
@@ -850,7 +850,7 @@ test "mbtexcel e2e chart and shape via workbook api" {
   let shape = @xlsx.Shape::new("A1", "rect", text="Hello")
   workbook.add_shape("Sheet1", shape)
   let bytes = @mbtexcel.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let chart = match archive.get("xl/charts/chart1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing chart")
@@ -889,7 +889,7 @@ test "mbtexcel e2e picture via workbook api" {
   let img : Bytes = [1, 2, 3, 4]
   workbook.add_picture_from_bytes("Sheet1", "B2", img, ".png")
   let bytes = @mbtexcel.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let stored = match archive.get("xl/media/image1.png") {
     Some(value) => value
     None => fail("missing image1.png")

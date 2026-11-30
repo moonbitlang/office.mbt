@@ -147,8 +147,8 @@ fn hf_package(
     }
   }
   content_types.write_string("</Types>")
-  archive.add("[Content_Types].xml", utf8_part(content_types.to_string()))
-  archive.add(
+  archive.insert("[Content_Types].xml", utf8_part(content_types.to_string()))
+  archive.insert(
     "_rels/.rels",
     utf8_part(
       (
@@ -157,10 +157,10 @@ fn hf_package(
       ),
     ),
   )
-  archive.add("word/document.xml", utf8_part(document))
+  archive.insert("word/document.xml", utf8_part(document))
   for entry in extra {
     let (name, text) = entry
-    archive.add(name, utf8_part(text))
+    archive.insert(name, utf8_part(text))
   }
   try! @mbtzip.write(archive, preserve=true)
 }

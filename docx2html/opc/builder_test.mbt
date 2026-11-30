@@ -120,7 +120,7 @@ test "the builder maps logical Unicode part names to ASCII ZIP items" {
     ),
   )
   let bytes = builder.build()
-  let archive = @mbtzip.read(bytes)
+  let archive = @mbtzip.read_all(bytes)
   assert_true(archive.get("word/%C3%A9.xml") is Some(_))
   assert_eq(archive.get("word/é.xml"), None)
   assert_eq(@opc.validate_docx_package(bytes), [])
@@ -132,7 +132,7 @@ test "the builder preserves legal opaque percent escapes" {
   builder.add_default("bin", "application/octet-stream")
   builder.add_part("word/%FF.bin", b"opaque")
   let bytes = builder.build()
-  let archive = @mbtzip.read(bytes)
+  let archive = @mbtzip.read_all(bytes)
   assert_true(archive.get("word/%FF.bin") is Some(_))
   assert_eq(@opc.validate_docx_package(bytes), [])
 }
@@ -302,7 +302,7 @@ test "ordinary parts inside _rels directories receive doubled relationship paths
     source="word/_rels/data.bin",
   )
   let bytes = builder.build()
-  let archive = @mbtzip.read(bytes)
+  let archive = @mbtzip.read_all(bytes)
   assert_true(archive.get("word/_rels/data.bin") is Some(_))
   assert_true(archive.get("word/_rels/_rels/data.bin.rels") is Some(_))
   assert_eq(@opc.validate_docx_package(bytes), [])
@@ -402,7 +402,7 @@ test "external relationships skip resolution and emit TargetMode" {
   let bytes = builder.build()
   debug_inspect(@opc.validate_docx_package(bytes), content="[]")
   // The rels part carries TargetMode="External" for the hyperlink.
-  let archive = @mbtzip.read(bytes)
+  let archive = @mbtzip.read_all(bytes)
   guard archive.get("word/_rels/document.xml.rels") is Some(rels) else {
     fail("expected rels")
   }

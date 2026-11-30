@@ -173,7 +173,7 @@ test "shapes survive read and rewrite" {
     ),
   )
   let reread = @xlsx.read(@xlsx.write(workbook))
-  let second = @zip.read(@xlsx.write(reread))
+  let second = @zip.read_all(@xlsx.write(reread))
   let drawing_xml = @encoding/utf8.decode(
     second.get("xl/drawings/drawing1.xml").unwrap(),
   )
@@ -205,7 +205,7 @@ test "chart part survives read and rewrite" {
     #|<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><c:chart><c:plotArea><c:layout/><c:barChart><c:barDir val="col"/><c:grouping val="clustered"/></c:barChart></c:plotArea></c:chart></c:chartSpace>
   sheet.add_chart("C3", chart_xml)
   let reread = @xlsx.read(@xlsx.write(workbook))
-  let second = @zip.read(@xlsx.write(reread))
+  let second = @zip.read_all(@xlsx.write(reread))
   inspect(second.get("xl/charts/chart1.xml") is Some(_), content="true")
   let drawing_xml = @encoding/utf8.decode(
     second.get("xl/drawings/drawing1.xml").unwrap(),

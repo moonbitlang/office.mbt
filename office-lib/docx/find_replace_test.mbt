@@ -406,7 +406,7 @@ async test "replace preflight cannot sabotage the readback capture" {
     )
     assert_eq(result.report.replaced(), 1)
     assert_eq(result.report.affected().length(), 1)
-    let published = @zip.read(@afs.read_file(output).binary())
+    let published = @zip.read_all(@afs.read_file(output).binary())
     guard published.get("word/document.xml") is Some(payload) else {
       fail("no document part")
     }

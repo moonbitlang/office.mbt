@@ -660,7 +660,7 @@ pub fn validate_docx_package_report_limited(
     findings.add("invalid ZIP archive: resource limit exceeded")
     return findings.report()
   }
-  let archive = @mbtzip.read(
+  let archive = @mbtzip.read_all(
     data,
     limits=ReadLimits(
       max_package_bytes=if max_zip_package_bytes > 0 {
@@ -681,7 +681,7 @@ pub fn validate_docx_package_report_limited(
       },
     ),
   ) catch {
-    ZipError(LimitExceeded(kind, _limit, _actual), _) => {
+    ZipError(LimitExceeded(kind~, ..), _) => {
       findings.mark_zip_resource_limit(zip_limit_kind_name(kind))
       findings.add("invalid ZIP archive: resource limit exceeded")
       return findings.report()
@@ -809,7 +809,7 @@ fn validate_docx_archive_into(
     }
     let logical_name = check_entry_name(name, findings)
     let actual_crc = match
-      crc32_cancellable(entry.data(), cancelled=findings.cancelled) {
+      @checksum.crc32_cancellable(entry.data(), cancelled=findings.cancelled) {
       None => {
         findings.stop()
         return
@@ -2050,30 +2050,4 @@ pub fn read_opc_relationships_string_encoded_limited(
     budget,
     [PACKAGE_RELATIONSHIPS_NAMESPACE],
   )
-}
-
-///|
-/// The CRC-32 of `bytes`, or `None` if `cancelled` says so: it is asked
-/// before the first byte, between chunks of 4096 bytes and after the last.
-/// (flate 0.8.5 had this as `crc32_cancellable`; 0.9.0 checks the CRC of
-/// every entry it reads and has no such function.)
-fn crc32_cancellable(bytes : BytesView, cancelled~ : () -> Bool) -> UInt32? {
-  if cancelled() {
-    return None
-  }
-  let crc = @flate_checksum.Crc32()
-  let mut start = 0
-  while start < bytes.length() {
-    if start > 0 && cancelled() {
-      return None
-    }
-    let end = start + (bytes.length() - start).min(4096)
-    crc.update(bytes[start:end])
-    start = end
-  }
-  if cancelled() {
-    None
-  } else {
-    Some(crc.finish())
-  }
 }

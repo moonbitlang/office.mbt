@@ -1,6 +1,6 @@
 ///|
 fn assert_demo_ooxml_showcase_archive(bytes : Bytes) -> Unit raise {
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   inspect(archive.get("xl/worksheets/sheet1.xml") is Some(_), content="true")
   inspect(archive.get("xl/worksheets/sheet2.xml") is Some(_), content="true")
   inspect(

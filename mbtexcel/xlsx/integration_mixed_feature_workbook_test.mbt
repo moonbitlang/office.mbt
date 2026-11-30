@@ -38,7 +38,7 @@ test "integration mixed feature workbook ooxml sanity" {
     @xlsx.Shape::new("H2", "rect", text="mix-shape"),
   )
 
-  let archive = @zip.read(@xlsx.write(workbook))
+  let archive = @zip.read_all(@xlsx.write(workbook))
 
   inspect(archive.get("xl/workbook.xml") is Some(_), content="true")
   inspect(archive.get("xl/worksheets/sheet1.xml") is Some(_), content="true")

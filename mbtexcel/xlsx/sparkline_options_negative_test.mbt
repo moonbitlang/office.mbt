@@ -53,7 +53,7 @@ test "sparkline group flags and weight parse and rewrite" {
   )
   inspect(parsed_group.sparklines.length(), content="1")
   // and the recovered flags survive a rewrite
-  let second = @zip.read(@xlsx.write(parsed))
+  let second = @zip.read_all(@xlsx.write(parsed))
   let sheet_xml = @encoding/utf8.decode(
     second.get("xl/worksheets/sheet1.xml").unwrap(),
   )

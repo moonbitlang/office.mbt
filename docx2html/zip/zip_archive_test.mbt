@@ -1,8 +1,8 @@
 ///|
 test "archive-backed DOCX view rejects duplicate entry names" {
   let archive = @mbtzip.Archive()
-  archive.add("word/document.xml", b"first")
-  archive.add("word/document.xml", b"second")
+  archive.insert("word/document.xml", b"first")
+  archive.insert("word/document.xml", b"second")
   try {
     let _ = @zip.open_zip_archive(archive)
     fail("expected duplicate ZIP entry rejection")
@@ -71,16 +71,16 @@ test "DOCX view rejects case-equivalent aliases at construction" {
 ///|
 test "DOCX view treats directory records as exact physical identities" {
   let archive = @mbtzip.Archive()
-  archive.add("word/", b"")
-  archive.add("WORD/", b"")
-  archive.add("word/document.xml", b"document")
+  archive.insert("word/", b"")
+  archive.insert("WORD/", b"")
+  archive.insert("word/document.xml", b"document")
   let view = @zip.open_zip_archive(archive)
   assert_false(view.exists("word/"))
   assert_true(view.exists("word/document.xml"))
 
   let duplicate = @mbtzip.Archive()
-  duplicate.add("word/", b"")
-  duplicate.add("word/", b"")
+  duplicate.insert("word/", b"")
+  duplicate.insert("word/", b"")
   try @zip.open_zip_archive(duplicate) catch {
     InvalidZip(message~) =>
       inspect(message, content="duplicate ZIP entry name: word/")

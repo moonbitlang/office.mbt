@@ -11,7 +11,7 @@
 
 name = "moonbitlang/docx2html"
 
-version = "0.7.3"
+version = "0.8.0"
 
 readme = "README.mbt.md"
 
@@ -24,9 +24,8 @@ keywords = [ "docx", "html", "markdown", "mammoth" ]
 description = "Native MoonBit DOCX to HTML/Markdown converter ported from Mammoth"
 
 import {
-  "moonbitlang/ooxml@0.1.3",
+  "moonbitlang/ooxml@0.1.4",
   "moonbitlang/async@0.22.9",
-  "moonbit-community/flate@0.10.0",
 }
 
 preferred_target = "native"

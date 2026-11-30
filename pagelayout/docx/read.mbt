@@ -460,7 +460,7 @@ pub fn read_docx(docx : Bytes) -> DocxDocument raise {
   // bound the inflate itself: the XML budget below only applies once a
   // part is already in memory, so an unbounded read would let a zip bomb
   // through before any limit is consulted
-  let archive = @zip.read(
+  let archive = @zip.read_all(
     docx,
     limits=ReadLimits(
       max_package_bytes=256 * 1024 * 1024,

@@ -138,7 +138,7 @@ test "all linear gradient variants agree with serialized OOXML geometry" {
     workbook.set_cell_int("Data", "A1", 1)
     workbook.set_cell_style("Data", "A1", workbook.new_style(style))
     let bytes = @xlsx.write(workbook)
-    let archive = @zip.read(bytes)
+    let archive = @zip.read_all(bytes)
     guard archive.get("xl/styles.xml") is Some(styles) else {
       fail("Missing workbook styles")
     }

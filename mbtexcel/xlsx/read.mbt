@@ -3145,7 +3145,8 @@ fn enforce_archive_limits(
         actual=size,
       )
     }
-    let actual_crc = match crc32_cancellable(entry.data(), cancelled~) {
+    let actual_crc = match
+      @checksum.crc32_cancellable(entry.data(), cancelled~) {
       None => raise ReadCancelled
       Some(crc) => crc
     }
@@ -3208,8 +3209,8 @@ fn read_limited_archive(
     max_entry_uncompressed_bytes=limits.max_entry_uncompressed_bytes,
     max_total_uncompressed_bytes=limits.max_total_uncompressed_bytes,
   )
-  @zip.read(bytes, limits=read_limits, cancelled~) catch {
-    ZipError(LimitExceeded(kind, limit, actual), _) =>
+  @zip.read_all(bytes, limits=read_limits, cancelled~) catch {
+    ZipError(LimitExceeded(kind~, limit~, observed=actual), _) =>
       raise ResourceLimitExceeded(
         kind=zip_limit_kind_name(kind),
         limit=uint64_to_int32_saturating(limit),
@@ -3405,8 +3406,8 @@ fn archive_part_name_index(
 ///|
 test "read archive index maps physical Unicode OPC names to logical identity" {
   let archive = @zip.Archive()
-  archive.add(content_types_part_path, b"manifest")
-  archive.add("custom/%E6%96%87.xml", b"workbook")
+  archive.insert(content_types_part_path, b"manifest")
+  archive.insert("custom/%E6%96%87.xml", b"workbook")
   let names = archive_part_name_index(archive)
   debug_inspect(
     names.get(@ooxml.package_part_name_key("custom/文.xml")),
@@ -3417,9 +3418,9 @@ test "read archive index maps physical Unicode OPC names to logical identity" {
 ///|
 test "relationship selection recognizes physical Unicode chart parts" {
   let archive = @zip.Archive()
-  archive.add(content_types_part_path, b"manifest")
-  archive.add("xl/charts/%E6%96%87.xml", b"unicode chart")
-  archive.add("xl/charts/chart2.xml", b"other chart")
+  archive.insert(content_types_part_path, b"manifest")
+  archive.insert("xl/charts/%E6%96%87.xml", b"unicode chart")
+  archive.insert("xl/charts/chart2.xml", b"other chart")
   let part_names = archive_part_name_index(archive)
   let targets : Map[String, String] = Map([
     ("unicode", "../charts/文.xml"),
@@ -3436,8 +3437,8 @@ test "relationship selection recognizes physical Unicode chart parts" {
 ///|
 test "read archive index rejects ambiguous and misspelled reserved entries" {
   let duplicate = @zip.Archive()
-  duplicate.add(content_types_part_path, b"first")
-  duplicate.add(content_types_part_path, b"second")
+  duplicate.insert(content_types_part_path, b"first")
+  duplicate.insert(content_types_part_path, b"second")
   try archive_part_name_index(duplicate) catch {
     InvalidPackage(msg~) =>
       inspect(msg, content="duplicate or equivalent OPC part name")
@@ -3447,7 +3448,7 @@ test "read archive index rejects ambiguous and misspelled reserved entries" {
   }
 
   let misspelled = @zip.Archive()
-  misspelled.add("[content_types].xml", b"manifest")
+  misspelled.insert("[content_types].xml", b"manifest")
   try archive_part_name_index(misspelled) catch {
     InvalidPackage(msg~) =>
       inspect(
@@ -3468,9 +3469,9 @@ test "read archive index rejects OPC-derivable parts in either order" {
       ["custom/a.xml/child.xml", "custom/a.xml"],
     ] {
     let archive = @zip.Archive()
-    archive.add(content_types_part_path, b"manifest")
+    archive.insert(content_types_part_path, b"manifest")
     for name in entries {
-      archive.add(name, b"part")
+      archive.insert(name, b"part")
     }
     try archive_part_name_index(archive) catch {
       InvalidPackage(msg~) =>
@@ -3485,7 +3486,7 @@ test "read archive index rejects OPC-derivable parts in either order" {
 ///|
 test "read archive index charges physical OPC name work before decoding" {
   let archive = @zip.Archive()
-  archive.add("custom/" + "a".repeat(64) + ".xml", b"part")
+  archive.insert("custom/" + "a".repeat(64) + ".xml", b"part")
   let budget = ReadBudget::new(
     ReadLimits::with_values(max_parser_work_units=32),
   )
@@ -3504,7 +3505,7 @@ test "read archive index charges physical OPC name work before decoding" {
 ///|
 test "read archive index charges OPC identity nodes as parser items" {
   let archive = @zip.Archive()
-  archive.add("a/b/c.xml", b"part")
+  archive.insert("a/b/c.xml", b"part")
   let budget = ReadBudget::new(ReadLimits::with_values(max_parser_items=2))
   try archive_part_name_index(archive, budget~) catch {
     ResourceLimitExceeded(kind~, limit~, actual~) => {
@@ -3522,7 +3523,7 @@ test "read archive index charges OPC identity nodes as parser items" {
 ///|
 test "read archive index polls cancellation inside long OPC names" {
   let archive = @zip.Archive()
-  archive.add("custom/" + "a".repeat(9000) + ".xml", b"part")
+  archive.insert("custom/" + "a".repeat(9000) + ".xml", b"part")
   let checks = [0]
   let budget = ReadBudget::new(ReadLimits::new(), cancelled=() => {
     checks[0] = checks[0] + 1
@@ -6435,30 +6436,4 @@ test "read wb: sheet views and sheet props parser guard branches part 5" {
     },
     content="true",
   )
-}
-
-///|
-/// The CRC-32 of `bytes`, or `None` if `cancelled` says so: it is asked
-/// before the first byte, between chunks of 4096 bytes and after the last.
-/// (flate 0.8.5 had this as `crc32_cancellable`; 0.9.0 checks the CRC of
-/// every entry it reads and has no such function.)
-fn crc32_cancellable(bytes : BytesView, cancelled~ : () -> Bool) -> UInt32? {
-  if cancelled() {
-    return None
-  }
-  let crc = @flate_checksum.Crc32()
-  let mut start = 0
-  while start < bytes.length() {
-    if start > 0 && cancelled() {
-      return None
-    }
-    let end = start + (bytes.length() - start).min(4096)
-    crc.update(bytes[start:end])
-    start = end
-  }
-  if cancelled() {
-    None
-  } else {
-    Some(crc.finish())
-  }
 }

@@ -2,7 +2,11 @@ import {
   "moonbitlang/core/debug",
   "moonbitlang/docx2html/core",
   "moonbitlang/docx2html/opc",
-  "moonbit-community/flate/zip" @mbtzip,
+  "moonbitlang/core/archive/zip" @mbtzip,
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/sorted_map",
 }
+
+options(
+  "allow-experimental-packages": [ "moonbitlang/core/archive/zip" ],
+)

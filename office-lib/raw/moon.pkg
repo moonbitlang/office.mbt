@@ -1,7 +1,7 @@
 import {
   "moonbitlang/ooxml/opc" @opc_zip,
   "moonbitlang/office-lib" @office,
-  "moonbit-community/flate/zip",
+  "moonbitlang/core/archive/zip",
   "moonbitlang/docx2html/opc",
   "moonbitlang/docx2html/xml",
   "moonbitlang/core/encoding/utf16",
@@ -20,3 +20,7 @@ import {
 } for "test"
 
 supported_targets = "native+wasm"
+
+options(
+  "allow-experimental-packages": [ "moonbitlang/core/archive/zip" ],
+)

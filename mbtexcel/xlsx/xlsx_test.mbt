@@ -30,7 +30,7 @@ test "xlsx shared strings unique count" {
   sheet.set_cell("A2", "dup")
   sheet.set_cell("A3", "uniq")
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let xml = match archive.get("xl/sharedStrings.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing sharedStrings.xml")

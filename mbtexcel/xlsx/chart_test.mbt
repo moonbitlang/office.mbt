@@ -19,7 +19,7 @@ test "chart package" {
     #|</c:chartSpace>
   sheet.add_chart("C3", chart_xml)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let chart = match archive.get("xl/charts/chart1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing chart")
@@ -60,7 +60,7 @@ test "chart delete" {
   workbook.delete_chart("Sheet1", "C3")
   inspect(sheet.charts().length(), content="0")
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   inspect(archive.get("xl/charts/chart1.xml") is None, content="true")
 }
 
@@ -85,7 +85,7 @@ test "chart options write" {
   )
   workbook.add_chart_with_options("Sheet1", "C3", opts)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let chart_part = match archive.get("xl/charts/chart1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing chart")
@@ -159,7 +159,7 @@ test "chart size twoCellAnchor computes to cell" {
   )
   workbook.add_chart_with_options("Sheet1", "E4", opts)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let drawing_xml = match archive.get("xl/drawings/drawing1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing drawing")
@@ -195,7 +195,7 @@ test "chart options combo (col + line) secondary axis" {
   opts.add_combo_chart(combo)
   workbook.add_chart_with_options("Sheet1", "C3", opts)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let chart_part = match archive.get("xl/charts/chart1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing chart")
@@ -242,7 +242,7 @@ test "chart options combo (scatter + col)" {
   opts.add_combo_chart(combo)
   workbook.add_chart_with_options("Sheet1", "C3", opts)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let chart_part = match archive.get("xl/charts/chart1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing chart")
@@ -290,7 +290,7 @@ test "chart options combo (stock + line) uses dateAx" {
   opts.add_combo_chart(combo)
   workbook.add_chart_with_options("Sheet1", "C3", opts)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let chart_part = match archive.get("xl/charts/chart1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing chart")
@@ -326,7 +326,7 @@ test "chart options legend none omits legend" {
   opts.legend.position = "none"
   workbook.add_chart_with_options("Sheet1", "C3", opts)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let chart_part = match archive.get("xl/charts/chart1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing chart")
@@ -358,7 +358,7 @@ test "chart options legend font emits txPr" {
   )
   workbook.add_chart_with_options("Sheet1", "C3", opts)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let chart_part = match archive.get("xl/charts/chart1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing chart")
@@ -387,7 +387,7 @@ test "chart options default legend maps to OOXML short value" {
   )
   workbook.add_chart_with_options("Sheet1", "C3", opts)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let chart_part = match archive.get("xl/charts/chart1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing chart")
@@ -413,7 +413,7 @@ test "chart options plotArea fill + dTable" {
   opts.plot_area.show_data_table_keys = true
   workbook.add_chart_with_options("Sheet1", "C3", opts)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let chart_part = match archive.get("xl/charts/chart1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing chart")
@@ -448,7 +448,7 @@ test "chart options series data label font + fill emits txPr/spPr" {
   opts.series.push(series)
   workbook.add_chart_with_options("Sheet1", "C3", opts)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let chart_part = match archive.get("xl/charts/chart1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing chart")
@@ -482,7 +482,7 @@ test "chart options chart root fill + border emits spPr" {
   opts.border.transparency = 60
   workbook.add_chart_with_options("Sheet1", "C3", opts)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let chart_part = match archive.get("xl/charts/chart1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing chart")
@@ -523,7 +523,7 @@ test "chart options stacked + axis + blanks + gap/overlap" {
   )
   workbook.add_chart_with_options("Sheet1", "C3", opts)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let chart_part = match archive.get("xl/charts/chart1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing chart")
@@ -598,7 +598,7 @@ test "chart options rich title + axis title runs" {
   ])
   workbook.add_chart_with_options("Sheet1", "C3", opts)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let chart_part = match archive.get("xl/charts/chart1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing chart")
@@ -638,7 +638,7 @@ test "chart options axis txPr font + alignment" {
   )
   workbook.add_chart_with_options("Sheet1", "C3", opts)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let chart_part = match archive.get("xl/charts/chart1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing chart")
@@ -667,7 +667,7 @@ test "chart options pie has no axes" {
   )
   workbook.add_chart_with_options("Sheet1", "C3", opts)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let chart_part = match archive.get("xl/charts/chart1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing chart")
@@ -691,7 +691,7 @@ test "chart options pie3D has no axes" {
   )
   workbook.add_chart_with_options("Sheet1", "C3", opts)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let chart_part = match archive.get("xl/charts/chart1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing chart")
@@ -716,7 +716,7 @@ test "chart options doughnut holeSize" {
   )
   workbook.add_chart_with_options("Sheet1", "C3", opts)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let chart_part = match archive.get("xl/charts/chart1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing chart")
@@ -741,7 +741,7 @@ test "chart options ofPie splitPos" {
   )
   workbook.add_chart_with_options("Sheet1", "C3", opts)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let chart_part = match archive.get("xl/charts/chart1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing chart")
@@ -770,7 +770,7 @@ test "chart options plotArea dLbls flags" {
   )
   workbook.add_chart_with_options("Sheet1", "C3", opts)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let chart_part = match archive.get("xl/charts/chart1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing chart")
@@ -797,7 +797,7 @@ test "chart options pieOfPie has no axes" {
   )
   workbook.add_chart_with_options("Sheet1", "C3", opts)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let chart_part = match archive.get("xl/charts/chart1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing chart")
@@ -822,7 +822,7 @@ test "chart options barOfPie emits ofPieType bar" {
   )
   workbook.add_chart_with_options("Sheet1", "C3", opts)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let chart_part = match archive.get("xl/charts/chart1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing chart")
@@ -845,7 +845,7 @@ test "chart options line3D emits line3DChart" {
   )
   workbook.add_chart_with_options("Sheet1", "C3", opts)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let chart_part = match archive.get("xl/charts/chart1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing chart")
@@ -889,7 +889,7 @@ test "chart options series styling emits spPr/marker/dLbls/dPt" {
   opts.series.push(series)
   workbook.add_chart_with_options("Sheet1", "C3", opts)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let chart_part = match archive.get("xl/charts/chart1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing chart")
@@ -934,7 +934,7 @@ test "chart options col3D cone emits shape" {
   )
   workbook.add_chart_with_options("Sheet1", "C3", opts)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let chart_part = match archive.get("xl/charts/chart1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing chart")
@@ -958,7 +958,7 @@ test "chart options surface3D wireframe emits serAx" {
   )
   workbook.add_chart_with_options("Sheet1", "C3", opts)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let chart_part = match archive.get("xl/charts/chart1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing chart")
@@ -982,7 +982,7 @@ test "chart options scatter uses xVal/yVal" {
   )
   workbook.add_chart_with_options("Sheet1", "C3", opts)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let chart_part = match archive.get("xl/charts/chart1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing chart")
@@ -1018,7 +1018,7 @@ test "chart options radar emits radarStyle" {
   )
   workbook.add_chart_with_options("Sheet1", "C3", opts)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let chart_part = match archive.get("xl/charts/chart1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing chart")
@@ -1042,7 +1042,7 @@ test "chart options bubble3D uses bubbleSize" {
   opts.series.push(series)
   workbook.add_chart_with_options("Sheet1", "C3", opts)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let chart_part = match archive.get("xl/charts/chart1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing chart")
@@ -1068,7 +1068,7 @@ test "chart options bubble uses sizes alias" {
   opts.series.push(series)
   workbook.add_chart_with_options("Sheet1", "C3", opts)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let chart_part = match archive.get("xl/charts/chart1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing chart")
@@ -1116,7 +1116,7 @@ test "chart options stock high-low-close" {
   )
   workbook.add_chart_with_options("Sheet1", "C3", opts)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let chart_part = match archive.get("xl/charts/chart1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing chart")
@@ -1148,7 +1148,7 @@ test "chart options stock open-high-low-close uses upDownBars" {
   )
   workbook.add_chart_with_options("Sheet1", "C3", opts)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let chart_part = match archive.get("xl/charts/chart1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing chart")
@@ -1197,7 +1197,7 @@ test "chart data label alignment emits txPr paragraph align" {
   opts.series.push(series)
   workbook.add_chart_with_options("Sheet1", "C3", opts)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let chart_part = match archive.get("xl/charts/chart1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing chart")
@@ -1222,7 +1222,7 @@ test "chart axis none emits delete without dropping axis" {
   opts.x_axis.none = true
   workbook.add_chart_with_options("Sheet1", "C3", opts)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let chart_part = match archive.get("xl/charts/chart1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing chart")
@@ -1249,7 +1249,7 @@ test "chart axis reverse order emits flipped positions and crossing tags" {
   opts.y_axis.reverse_order = true
   workbook.add_chart_with_options("Sheet1", "C3", opts)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let chart_part = match archive.get("xl/charts/chart1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing chart")
@@ -1277,7 +1277,7 @@ test "chart options contour uses none tick labels and midCat crossBetween" {
   )
   workbook.add_chart_with_options("Sheet1", "C3", opts)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let chart_part = match archive.get("xl/charts/chart1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing chart")
@@ -1306,7 +1306,7 @@ test "chart axis drop lines and high low lines emission" {
   line_opts.x_axis.high_low_lines = true
   workbook.add_chart_with_options("Sheet1", "C3", line_opts)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let line_chart = match archive.get("xl/charts/chart1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing line chart")
@@ -1329,7 +1329,7 @@ test "chart axis drop lines and high low lines emission" {
   area_opts.x_axis.high_low_lines = true
   workbook2.add_chart_with_options("Sheet1", "C3", area_opts)
   let bytes2 = @xlsx.write(workbook2)
-  let archive2 = @zip.read(bytes2)
+  let archive2 = @zip.read_all(bytes2)
   let area_chart = match archive2.get("xl/charts/chart1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing area chart")
@@ -1350,7 +1350,7 @@ test "chart axis drop lines and high low lines emission" {
   )
   workbook3.add_chart_with_options("Sheet1", "C3", default_opts)
   let bytes3 = @xlsx.write(workbook3)
-  let archive3 = @zip.read(bytes3)
+  let archive3 = @zip.read_all(bytes3)
   let default_chart = match archive3.get("xl/charts/chart1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing default chart")
@@ -1373,7 +1373,7 @@ test "chart line type solid emits scheme color line fill" {
   opts.series.push(series)
   workbook.add_chart_with_options("Sheet1", "C3", opts)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let chart_xml = match archive.get("xl/charts/chart1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing chart")
@@ -1399,7 +1399,7 @@ test "chart line type solid emits scheme color line fill" {
   opts2.series.push(series2)
   workbook2.add_chart_with_options("Sheet1", "C3", opts2)
   let bytes2 = @xlsx.write(workbook2)
-  let archive2 = @zip.read(bytes2)
+  let archive2 = @zip.read_all(bytes2)
   let chart_xml2 = match archive2.get("xl/charts/chart1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing chart")
@@ -1491,7 +1491,7 @@ test "chart series ChartFill override: solid, no-fill, and inert" {
 
 ///|
 fn get_chart_xml(workbook : @xlsx.Workbook) -> String raise {
-  let archive = @zip.read(@xlsx.write(workbook))
+  let archive = @zip.read_all(@xlsx.write(workbook))
   match archive.get("xl/charts/chart1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing chart1.xml")

@@ -54,9 +54,9 @@ fn wb_raw_archive_limit_kind(run : () -> Unit raise RawError) -> String raise {
 ///|
 test "archive boundary checks serialized, entry, and aggregate limits" {
   let count = @zip.Archive()
-  count.add("a", b"")
-  count.add("b", b"")
-  count.add("c", b"")
+  count.insert("a", b"")
+  count.insert("b", b"")
+  count.insert("c", b"")
   assert_eq(
     wb_raw_archive_limit_kind(() => {
       check_raw_archive_materialization_limits(count, 2, 4, 8)
@@ -65,7 +65,7 @@ test "archive boundary checks serialized, entry, and aggregate limits" {
   )
 
   let entry = @zip.Archive()
-  entry.add("large", b"12345")
+  entry.insert("large", b"12345")
   assert_eq(
     wb_raw_archive_limit_kind(() => {
       check_raw_archive_materialization_limits(entry, 2, 4, 8)
@@ -74,8 +74,8 @@ test "archive boundary checks serialized, entry, and aggregate limits" {
   )
 
   let aggregate = @zip.Archive()
-  aggregate.add("left", b"123")
-  aggregate.add("right", b"456")
+  aggregate.insert("left", b"123")
+  aggregate.insert("right", b"456")
   assert_eq(
     wb_raw_archive_limit_kind(() => {
       check_raw_archive_materialization_limits(aggregate, 2, 4, 5)
@@ -86,14 +86,14 @@ test "archive boundary checks serialized, entry, and aggregate limits" {
   // `check_bounded_raw_archive_limits` re-checks content limits on any
   // archive, bounded or not; the ZIP layer no longer tracks read provenance.
   let source_archive = @zip.Archive()
-  source_archive.add("bounded", b"x")
+  source_archive.insert("bounded", b"x")
   assert_eq(
     wb_raw_archive_limit_kind(() => {
       check_bounded_raw_archive_limits(source_archive, 0, 1, 0, 0, 0)
     }),
     "entry_uncompressed_bytes",
   )
-  let changed = source_archive.clone()
+  let changed = source_archive.copy()
   assert_true(changed.replace("bounded", b"y"))
   assert_eq(
     wb_raw_archive_limit_kind(() => {
@@ -101,7 +101,7 @@ test "archive boundary checks serialized, entry, and aggregate limits" {
     }),
     "entry_uncompressed_bytes",
   )
-  let unbounded = @zip.read(@zip.write(source_archive, preserve=true))
+  let unbounded = @zip.read_all(@zip.write(source_archive, preserve=true))
   assert_eq(
     wb_raw_archive_limit_kind(() => {
       check_bounded_raw_archive_limits(unbounded, 0, 1, 0, 0, 0)
@@ -110,7 +110,7 @@ test "archive boundary checks serialized, entry, and aggregate limits" {
   )
 
   let output = @zip.Archive()
-  output.add("payload", b"candidate")
+  output.insert("payload", b"candidate")
   assert_eq(
     wb_raw_archive_limit_kind(() => {
       ignore(write_raw_candidate_archive(output, 8))

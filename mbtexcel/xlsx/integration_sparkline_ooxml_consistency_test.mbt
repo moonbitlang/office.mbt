@@ -40,7 +40,7 @@ test "integration sparkline ooxml consistency" {
   options.set_high_color("9BBB59")
   sheet.add_sparkline_options(options)
 
-  let archive = @zip.read(@xlsx.write(workbook))
+  let archive = @zip.read_all(@xlsx.write(workbook))
   let sheet_xml = match archive.get("xl/worksheets/sheet1.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing sheet1.xml")

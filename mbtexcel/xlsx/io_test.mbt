@@ -125,7 +125,7 @@ async test "save_as sets workbook content type by extension" {
     let data = @async/fs.read_file(path_xltx) catch {
       err => fail("read file failed: \{err}")
     }
-    let archive = @zip.read(data.binary()) catch {
+    let archive = @zip.read_all(data.binary()) catch {
       ZipError(_, message) => fail("zip read failed: \{message}")
     }
     match archive.get("[Content_Types].xml") {
@@ -157,7 +157,7 @@ async test "save_as sets workbook content type by extension" {
     let data = @async/fs.read_file(path_xlam) catch {
       err => fail("read file failed: \{err}")
     }
-    let archive = @zip.read(data.binary()) catch {
+    let archive = @zip.read_all(data.binary()) catch {
       ZipError(_, message) => fail("zip read failed: \{message}")
     }
     match archive.get("[Content_Types].xml") {
@@ -183,7 +183,7 @@ async test "save_as sets workbook content type by extension" {
     let data = @async/fs.read_file(path_xltm) catch {
       err => fail("read file failed: \{err}")
     }
-    let archive = @zip.read(data.binary()) catch {
+    let archive = @zip.read_all(data.binary()) catch {
       ZipError(_, message) => fail("zip read failed: \{message}")
     }
     match archive.get("[Content_Types].xml") {
@@ -215,7 +215,7 @@ async test "save_as sets workbook content type by extension" {
     let data = @async/fs.read_file(path_vba_xlsx) catch {
       err => fail("read file failed: \{err}")
     }
-    let archive = @zip.read(data.binary()) catch {
+    let archive = @zip.read_all(data.binary()) catch {
       ZipError(_, message) => fail("zip read failed: \{message}")
     }
     match archive.get("[Content_Types].xml") {

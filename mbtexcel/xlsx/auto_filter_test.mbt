@@ -249,7 +249,7 @@ test "auto filter: quoted value written to xml without delimiters" {
   workbook.set_auto_filter("S", "A1:D50", [
     { column: "A", expression: "x == \"North America\"", },
   ])
-  let archive = @zip.read(@xlsx.write(workbook))
+  let archive = @zip.read_all(@xlsx.write(workbook))
   guard archive.get("xl/worksheets/sheet1.xml") is Some(bytes) else {
     fail("no sheet1.xml")
   }

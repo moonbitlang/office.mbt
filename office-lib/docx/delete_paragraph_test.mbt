@@ -321,7 +321,7 @@ async test "a queued deletion closes its story to other edits" {
     )
     let output = directory + "/compose-out.docx"
     let source = @utf8.decode(
-      @zip.read(@afs.read_file(input).binary())
+      @zip.read_all(@afs.read_file(input).binary())
       .get("word/document.xml")
       .unwrap(),
     )
@@ -390,7 +390,7 @@ async test "a deletion that empties the body cannot be composed" {
     )
     let output = directory + "/empty-out.docx"
     let source = @utf8.decode(
-      @zip.read(@afs.read_file(input).binary())
+      @zip.read_all(@afs.read_file(input).binary())
       .get("word/document.xml")
       .unwrap(),
     )

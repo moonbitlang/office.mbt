@@ -216,7 +216,7 @@ test "set_cell_time date format survives into styles.xml" {
   ignore(workbook.add_sheet("Sheet1"))
   workbook.set_cell_time("Sheet1", "A1", @time.date_time(2024, 7, 3))
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let styles_xml = match archive.get("xl/styles.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing styles.xml")

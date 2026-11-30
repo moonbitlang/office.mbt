@@ -1,9 +1,9 @@
 ///|
 fn tiny_package() -> Bytes raise {
   let archive = @mbtzip.Archive()
-  archive.add("a.xml", @utf8.encode("<r><a/></r>"))
-  archive.add("b.bin", b"\x00\x01\x02\x03binary payload", compression=Store)
-  archive.add("c.xml", @utf8.encode("<c/>"))
+  archive.insert("a.xml", @utf8.encode("<r><a/></r>"))
+  archive.insert("b.bin", b"\x00\x01\x02\x03binary payload", compression=Store)
+  archive.insert("c.xml", @utf8.encode("<c/>"))
   @mbtzip.write(archive, preserve=true)
 }
 
@@ -95,7 +95,7 @@ test "L0: splicing edits exactly the spans and preserves everything else" {
   )
   plan.add_part("d.xml", @utf8.encode("<d/>"))
   let spliced = @splice.splice_docx(original, plan)
-  let output = @mbtzip.read(spliced)
+  let output = @mbtzip.read_all(spliced)
   // The edited part is the manual splice of the original bytes.
   guard output.get("a.xml") is Some(a_bytes) else { fail("expected a.xml") }
   inspect(@utf8.decode(a_bytes, ignore_bom=true), content="<r><a/><x/></r>")
@@ -123,7 +123,7 @@ test "L0: splicing edits exactly the spans and preserves everything else" {
   // The byte API returns the exact original serialization for a true no-op.
   let unchanged = @splice.splice_docx(original, @splice.SplicePlan::new())
   assert_eq(unchanged, original)
-  let repacked = @mbtzip.read(unchanged)
+  let repacked = @mbtzip.read_all(unchanged)
   guard repacked.get("c.xml") is Some(c_bytes) else { fail("expected c.xml") }
   inspect(c_bytes == @utf8.encode("<c/>"), content="true")
 }
@@ -133,7 +133,7 @@ test "L0: archive validation ignores deterministic hash clustering" {
   let archive = @mbtzip.Archive()
   for name in splice_hash_clustered_names(256, 0x3FF) {
     assert_eq(name.hash() & 0x3FF, 0)
-    archive.add(name, b"<r/>")
+    archive.insert(name, b"<r/>")
   }
   let original = @mbtzip.write(archive, preserve=true)
   assert_eq(@splice.splice_docx(original, @splice.SplicePlan::new()), original)
@@ -142,7 +142,7 @@ test "L0: archive validation ignores deterministic hash clustering" {
 ///|
 test "D1: source-pinned plans compose and serialize through a hard ceiling" {
   let original = tiny_package()
-  let archive = @mbtzip.read(original)
+  let archive = @mbtzip.read_all(original)
   guard archive.get("a.xml") is Some(a_bytes) else { fail("expected a.xml") }
   guard archive.get("c.xml") is Some(c_bytes) else { fail("expected c.xml") }
   let first = @splice.SplicePlan::new()
@@ -208,7 +208,7 @@ test "D1: source-pinned plans compose and serialize through a hard ceiling" {
 
 ///|
 test "D1: bounded preflight rejects compressible payloads and oversized manifests" {
-  let archive = @mbtzip.read(tiny_package())
+  let archive = @mbtzip.read_all(tiny_package())
   let materialization_limits = @splice.splice_limits(
     max_archive_entries=512,
     max_changed_parts=256,
@@ -252,7 +252,7 @@ test "D1: splice XML validation interns reused namespace-derived names" {
   // and limits were refused before per-parse name interning existed.
   let source = reused_namespace_splice_source(4_096, 32)
   let archive = @mbtzip.Archive()
-  archive.add("dense.xml", @utf8.encode(source))
+  archive.insert("dense.xml", @utf8.encode(source))
   let plan = @splice.SplicePlan::new()
   plan.edit_part("dense.xml", @splice.span_edit(start=0, end=0, b""))
   let limits = @splice.splice_limits(
@@ -271,7 +271,7 @@ test "D1: splice XML validation interns reused namespace-derived names" {
 test "D1: splice XML validation charges distinct namespace-derived names" {
   let source = unique_namespace_splice_source(4_096, 32)
   let archive = @mbtzip.Archive()
-  archive.add("dense.xml", @utf8.encode(source))
+  archive.insert("dense.xml", @utf8.encode(source))
   let plan = @splice.SplicePlan::new()
   plan.edit_part("dense.xml", @splice.span_edit(start=0, end=0, b""))
   let limits = @splice.splice_limits(
@@ -293,7 +293,7 @@ test "D1: splice XML validation charges distinct namespace-derived names" {
 test "D1: splice XML nesting exhaustion is a resource failure" {
   let source = "<n>".repeat(300) + "</n>".repeat(300)
   let archive = @mbtzip.Archive()
-  archive.add("deep.xml", @utf8.encode(source))
+  archive.insert("deep.xml", @utf8.encode(source))
   let plan = @splice.SplicePlan::new()
   plan.edit_part("deep.xml", @splice.span_edit(start=0, end=0, b""))
   expect_splice_failure(
@@ -305,8 +305,8 @@ test "D1: splice XML nesting exhaustion is a resource failure" {
 ///|
 test "D1: splice XML parser budget is shared across edited parts" {
   let archive = @mbtzip.Archive()
-  archive.add("a.xml", b"<a/>")
-  archive.add("b.xml", b"<b/>")
+  archive.insert("a.xml", b"<a/>")
+  archive.insert("b.xml", b"<b/>")
   let limits = @splice.splice_limits(
     max_archive_entries=16,
     max_changed_parts=4,
@@ -340,7 +340,7 @@ test "D1: splice XML parser budget is shared across edited parts" {
 
 ///|
 test "D1: stale, unpinned, conflicting, and noncanonical plans fail closed" {
-  let archive = @mbtzip.read(tiny_package())
+  let archive = @mbtzip.read_all(tiny_package())
   guard archive.get("a.xml") is Some(a_bytes) else { fail("expected a.xml") }
   let pinned = @splice.SplicePlan::new()
   pinned.pin_part("a.xml", a_bytes)
@@ -348,7 +348,7 @@ test "D1: stale, unpinned, conflicting, and noncanonical plans fail closed" {
     "a.xml",
     @splice.span_edit(start=3, end=3, @utf8.encode("<x/>")),
   )
-  let changed = archive.clone()
+  let changed = archive.copy()
   assert_true(changed.replace("a.xml", @utf8.encode("<r><changed/></r>")))
   expect_splice_failure(
     () => pinned.check_against(changed, require_pins=true),
@@ -493,8 +493,8 @@ test "L0: the splice fail-closed matrix" {
 test "L0: duplicate zip entries and foreign encodings fail closed" {
   // Duplicate entry names in the ORIGINAL package.
   let doubled = @mbtzip.Archive()
-  doubled.add("a.xml", @utf8.encode("<r/>"))
-  doubled.add("a.xml", @utf8.encode("<r2/>"))
+  doubled.insert("a.xml", @utf8.encode("<r/>"))
+  doubled.insert("a.xml", @utf8.encode("<r2/>"))
   let dup_bytes = @mbtzip.write(doubled, preserve=true)
   expect_splice_failure(
     () => @splice.splice_docx(dup_bytes, @splice.SplicePlan::new()),
@@ -502,15 +502,15 @@ test "L0: duplicate zip entries and foreign encodings fail closed" {
   )
   // OPC identity is case-insensitive, including for a true no-op.
   let aliased = @mbtzip.Archive()
-  aliased.add("a.xml", @utf8.encode("<r/>"))
-  aliased.add("A.XML", @utf8.encode("<r2/>"))
+  aliased.insert("a.xml", @utf8.encode("<r/>"))
+  aliased.insert("A.XML", @utf8.encode("<r2/>"))
   let aliased_bytes = @mbtzip.write(aliased, preserve=true)
   expect_splice_failure(
     () => @splice.splice_docx(aliased_bytes, @splice.SplicePlan::new()),
     "the package holds case-equivalent zip entries 'a.xml' and 'A.XML'",
   )
   let case_source = @mbtzip.Archive()
-  case_source.add("word/document.xml", @utf8.encode("<r/>"))
+  case_source.insert("word/document.xml", @utf8.encode("<r/>"))
   let case_source_bytes = @mbtzip.write(case_source, preserve=true)
   let wrong_case_edit = @splice.SplicePlan::new()
   wrong_case_edit.edit_part(
@@ -536,9 +536,9 @@ test "L0: duplicate zip entries and foreign encodings fail closed" {
   // Directory records have physical ZIP identity, not case-insensitive OPC
   // Part identity. Distinct spellings must survive edits exactly.
   let directories = @mbtzip.Archive()
-  directories.add("word/", b"", compression=Store)
-  directories.add("WORD/", b"", compression=Store)
-  directories.add("a.xml", @utf8.encode("<r/>"), compression=Store)
+  directories.insert("word/", b"", compression=Store)
+  directories.insert("WORD/", b"", compression=Store)
+  directories.insert("a.xml", @utf8.encode("<r/>"), compression=Store)
   let directory_bytes = @mbtzip.write(directories, preserve=true)
   let directory_plan = @splice.SplicePlan::new()
   directory_plan.edit_part(
@@ -546,7 +546,7 @@ test "L0: duplicate zip entries and foreign encodings fail closed" {
     @splice.span_edit(start=1, end=2, @utf8.encode("s")),
   )
   let directory_output = @splice.splice_docx(directory_bytes, directory_plan)
-  let directory_result = @mbtzip.read(directory_output)
+  let directory_result = @mbtzip.read_all(directory_output)
   assert_eq(directory_result.get("word/"), Some(b""))
   assert_eq(directory_result.get("WORD/"), Some(b""))
   assert_eq(directory_result.get("a.xml"), Some(@utf8.encode("<s/>")))
@@ -565,9 +565,9 @@ test "L0: duplicate zip entries and foreign encodings fail closed" {
   )
 
   let duplicate_directories = @mbtzip.Archive()
-  duplicate_directories.add("word/", b"")
-  duplicate_directories.add("word/", b"")
-  duplicate_directories.add("a.xml", @utf8.encode("<r/>"))
+  duplicate_directories.insert("word/", b"")
+  duplicate_directories.insert("word/", b"")
+  duplicate_directories.insert("a.xml", @utf8.encode("<r/>"))
   let duplicate_directory_bytes = @mbtzip.write(
     duplicate_directories,
     preserve=true,
@@ -580,7 +580,7 @@ test "L0: duplicate zip entries and foreign encodings fail closed" {
   )
   // A UTF-16 part (BOM) cannot be spliced.
   let utf16 = @mbtzip.Archive()
-  utf16.add("w.xml", b"\xFF\xFE<\x00r\x00/\x00>\x00")
+  utf16.insert("w.xml", b"\xFF\xFE<\x00r\x00/\x00>\x00")
   let utf16_bytes = @mbtzip.write(utf16, preserve=true)
   let plan16 = @splice.SplicePlan::new()
   plan16.edit_part("w.xml", @splice.span_edit(start=0, end=0, b""))
@@ -590,7 +590,7 @@ test "L0: duplicate zip entries and foreign encodings fail closed" {
   )
   // A declared non-UTF-8 encoding fails closed even in ASCII bytes.
   let latin = @mbtzip.Archive()
-  latin.add(
+  latin.insert(
     "l.xml",
     @utf8.encode("<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><r/>"),
   )
@@ -603,7 +603,7 @@ test "L0: duplicate zip entries and foreign encodings fail closed" {
   )
   // Declared UTF-8 (any case) is accepted.
   let utf8_decl = @mbtzip.Archive()
-  utf8_decl.add(
+  utf8_decl.insert(
     "u.xml",
     @utf8.encode("<?xml version=\"1.0\" encoding=\"UTF-8\"?><r></r>"),
   )
@@ -615,7 +615,7 @@ test "L0: duplicate zip entries and foreign encodings fail closed" {
     "u.xml",
     @splice.span_edit(start=at, end=at, @utf8.encode("<ok/>")),
   )
-  let out = @mbtzip.read(@splice.splice_docx(utf8_bytes, plan_utf8))
+  let out = @mbtzip.read_all(@splice.splice_docx(utf8_bytes, plan_utf8))
   guard out.get("u.xml") is Some(u_bytes) else { fail("expected u.xml") }
   inspect(
     @utf8.decode(u_bytes, ignore_bom=true).find("<ok/>") is Some(_),
@@ -647,7 +647,7 @@ test "L0 review round 1: malformed XML declarations fail closed" {
   // and the XML belt skips declarations entirely — the tri-state parse
   // must reject it before any splice.
   let malformed = @mbtzip.Archive()
-  malformed.add(
+  malformed.insert(
     "m.xml",
     @utf8.encode("<?xml version=\"1.0\" encoding=ISO-8859-1?><r></r>"),
   )
@@ -660,7 +660,7 @@ test "L0 review round 1: malformed XML declarations fail closed" {
   )
   // An unterminated encoding value is equally malformed.
   let unterminated = @mbtzip.Archive()
-  unterminated.add(
+  unterminated.insert(
     "u.xml",
     @utf8.encode("<?xml version=\"1.0\" encoding=\"UTF-8?><r></r>"),
   )
@@ -679,7 +679,7 @@ test "L0 review round 2: 'encoding' inside a quoted value cannot fool the gate" 
   // encoding is ISO-8859-1 and must still be rejected (the sniffer
   // walks pseudo-attributes, never the inside of values).
   let devious = @mbtzip.Archive()
-  devious.add(
+  devious.insert(
     "d.xml",
     @utf8.encode(
       "<?xml version=\"encoding='UTF-8'\" encoding=\"ISO-8859-1\"?><r></r>",
@@ -695,7 +695,7 @@ test "L0 review round 2: 'encoding' inside a quoted value cannot fool the gate" 
   // The canonical declaration (with standalone) still passes untouched.
   let canonical = @mbtzip.Archive()
   let canonical_source = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><r></r>"
-  canonical.add("c.xml", @utf8.encode(canonical_source))
+  canonical.insert("c.xml", @utf8.encode(canonical_source))
   let canonical_bytes = @mbtzip.write(canonical, preserve=true)
   let plan_ok = @splice.SplicePlan::new()
   guard canonical_source.find("</r>") is Some(at) else { fail("expected </r>") }
@@ -703,7 +703,7 @@ test "L0 review round 2: 'encoding' inside a quoted value cannot fool the gate" 
     "c.xml",
     @splice.span_edit(start=at, end=at, @utf8.encode("<fine/>")),
   )
-  let out = @mbtzip.read(@splice.splice_docx(canonical_bytes, plan_ok))
+  let out = @mbtzip.read_all(@splice.splice_docx(canonical_bytes, plan_ok))
   guard out.get("c.xml") is Some(c_bytes) else { fail("expected c.xml") }
   inspect(
     @utf8.decode(c_bytes, ignore_bom=true).find("<fine/>") is Some(_),
@@ -711,7 +711,7 @@ test "L0 review round 2: 'encoding' inside a quoted value cannot fool the gate" 
   )
   // A declaration with no encoding at all also passes.
   let plain = @mbtzip.Archive()
-  plain.add("p.xml", @utf8.encode("<?xml version=\"1.0\"?><r></r>"))
+  plain.insert("p.xml", @utf8.encode("<?xml version=\"1.0\"?><r></r>"))
   let plain_bytes = @mbtzip.write(plain, preserve=true)
   let plan_plain = @splice.SplicePlan::new()
   guard "<?xml version=\"1.0\"?><r></r>".find("</r>") is Some(plain_at) else {
@@ -721,7 +721,7 @@ test "L0 review round 2: 'encoding' inside a quoted value cannot fool the gate" 
     "p.xml",
     @splice.span_edit(start=plain_at, end=plain_at, @utf8.encode("<ok/>")),
   )
-  let plain_out = @mbtzip.read(@splice.splice_docx(plain_bytes, plan_plain))
+  let plain_out = @mbtzip.read_all(@splice.splice_docx(plain_bytes, plan_plain))
   inspect(plain_out.get("p.xml") is Some(_), content="true")
 }
 
@@ -729,7 +729,7 @@ test "L0 review round 2: 'encoding' inside a quoted value cannot fool the gate" 
 test "L0 review round 3: the declaration walker enforces the XML grammar" {
   fn reject(source : String, name : String) -> Unit raise {
     let archive = @mbtzip.Archive()
-    archive.add(name, @utf8.encode(source))
+    archive.insert(name, @utf8.encode(source))
     let bytes = @mbtzip.write(archive, preserve=true)
     let plan = @splice.SplicePlan::new()
     plan.edit_part(name, @splice.span_edit(start=0, end=0, b""))
@@ -752,7 +752,7 @@ test "L0 review round 3: the declaration walker enforces the XML grammar" {
   // Prefix-sharing processing-instruction targets are not declarations.
   let pi = @mbtzip.Archive()
   let pi_source = "<?xml-stylesheet type=\"text/xsl\" href=\"style.xsl\"?><?xmlversion version=\"1.0\"?><r></r>"
-  pi.add("pi.xml", @utf8.encode(pi_source))
+  pi.insert("pi.xml", @utf8.encode(pi_source))
   let pi_bytes = @mbtzip.write(pi, preserve=true)
   let pi_plan = @splice.SplicePlan::new()
   guard pi_source.find("</r>") is Some(pi_at) else { fail("expected </r>") }
@@ -760,7 +760,7 @@ test "L0 review round 3: the declaration walker enforces the XML grammar" {
     "pi.xml",
     @splice.span_edit(start=pi_at, end=pi_at, @utf8.encode("<ok/>")),
   )
-  guard @mbtzip.read(@splice.splice_docx(pi_bytes, pi_plan)).get("pi.xml")
+  guard @mbtzip.read_all(@splice.splice_docx(pi_bytes, pi_plan)).get("pi.xml")
     is Some(pi_result) else {
     fail("expected pi.xml")
   }
@@ -774,7 +774,7 @@ test "L0 review round 3: the declaration walker enforces the XML grammar" {
 test "L0 review round 4: the declaration grammar is positional" {
   fn reject(source : String, name : String) -> Unit raise {
     let archive = @mbtzip.Archive()
-    archive.add(name, @utf8.encode(source))
+    archive.insert(name, @utf8.encode(source))
     let bytes = @mbtzip.write(archive, preserve=true)
     let plan = @splice.SplicePlan::new()
     plan.edit_part(name, @splice.span_edit(start=0, end=0, b""))
@@ -795,7 +795,7 @@ test "L0 review round 4: the declaration grammar is positional" {
   // version + standalone WITHOUT encoding is legal and passes.
   let fine = @mbtzip.Archive()
   let fine_source = "<?xml version=\"1.0\" standalone=\"yes\"?><r></r>"
-  fine.add("f.xml", @utf8.encode(fine_source))
+  fine.insert("f.xml", @utf8.encode(fine_source))
   let fine_bytes = @mbtzip.write(fine, preserve=true)
   let plan_fine = @splice.SplicePlan::new()
   guard fine_source.find("</r>") is Some(at) else { fail("expected </r>") }
@@ -804,7 +804,7 @@ test "L0 review round 4: the declaration grammar is positional" {
     @splice.span_edit(start=at, end=at, @utf8.encode("<ok/>")),
   )
   inspect(
-    @mbtzip.read(@splice.splice_docx(fine_bytes, plan_fine)).get("f.xml")
+    @mbtzip.read_all(@splice.splice_docx(fine_bytes, plan_fine)).get("f.xml")
     is Some(_),
     content="true",
   )
@@ -818,7 +818,7 @@ test "L0 review round 5: giant encoding labels stay bounded" {
     "A".repeat(1_000_000) +
     "\"?><r></r>"
   let archive = @mbtzip.Archive()
-  archive.add("bounded.xml", @utf8.encode(source))
+  archive.insert("bounded.xml", @utf8.encode(source))
   let archive_bytes = @mbtzip.write(archive, preserve=true)
   let plan = @splice.SplicePlan::new()
   plan.edit_part("bounded.xml", @splice.span_edit(start=0, end=0, b""))
@@ -839,7 +839,7 @@ test "default splice budget accepts ordinary namespace-dense OOXML" {
   source.write_string("</w:body></w:document>")
   let source_text = source.to_string()
   let archive = @mbtzip.Archive()
-  archive.add("word/document.xml", @utf8.encode(source_text))
+  archive.insert("word/document.xml", @utf8.encode(source_text))
   let plan = @splice.SplicePlan::new()
   guard source_text.find("</w:body>") is Some(insert_at) else {
     fail("expected </w:body>")
@@ -848,7 +848,7 @@ test "default splice budget accepts ordinary namespace-dense OOXML" {
     "word/document.xml",
     @splice.span_edit(start=insert_at, end=insert_at, b""),
   )
-  let result = @mbtzip.read(
+  let result = @mbtzip.read_all(
     @splice.splice_docx(@mbtzip.write(archive, preserve=true), plan),
   )
   guard result.get("word/document.xml") is Some(actual) else {

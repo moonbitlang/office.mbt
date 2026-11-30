@@ -30,7 +30,7 @@ test "raw path parser rejects an adversarial grammar corpus deterministically" {
 test "archive-backed raw boundary rechecks limits regardless of provenance" {
   let archive = @zip.Archive()
   for index in 0..<8193 {
-    archive.add("entry-\{index}.bin", b"")
+    archive.insert("entry-\{index}.bin", b"")
   }
   assert_eq(
     raw_error_code(() => @raw.raw_identify_archive("oversized.docx", archive)),
@@ -38,9 +38,9 @@ test "archive-backed raw boundary rechecks limits regardless of provenance" {
   )
 
   let original = @word.new_blank_docx()
-  let unbounded = @zip.read(original)
+  let unbounded = @zip.read_all(original)
   assert_eq(@raw.raw_identify_archive("unbounded.docx", unbounded), Docx)
-  let bounded = @zip.read(
+  let bounded = @zip.read_all(
     original,
     limits=ReadLimits(
       max_package_bytes=original.length(),
@@ -49,8 +49,8 @@ test "archive-backed raw boundary rechecks limits regardless of provenance" {
       max_total_uncompressed_bytes=256 * 1024 * 1024,
     ),
   )
-  assert_eq(@raw.raw_identify_archive("bounded.docx", bounded.clone()), Docx)
-  let changed = bounded.clone()
+  assert_eq(@raw.raw_identify_archive("bounded.docx", bounded.copy()), Docx)
+  let changed = bounded.copy()
   assert_true(changed.replace("[Content_Types].xml", b"changed"))
   assert_eq(
     raw_error_code(() => @raw.raw_identify_archive("changed.docx", changed)),
@@ -304,19 +304,19 @@ test "raw XML node budgets run before strict DOM materialization" {
 test "raw package metadata fields are bounded before portable validation" {
   let archive = @zip.Archive()
   let oversized_content_type = "application/" + "x".repeat(4096)
-  archive.add(
+  archive.insert(
     "[Content_Types].xml",
     @utf8.encode(
       "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Override PartName=\"/word/document.xml\" ContentType=\"\{oversized_content_type}\"/></Types>",
     ),
   )
-  archive.add(
+  archive.insert(
     "_rels/.rels",
     @utf8.encode(
       "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"main\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/></Relationships>",
     ),
   )
-  archive.add(
+  archive.insert(
     "word/document.xml",
     @utf8.encode(
       "<w:document xmlns:w=\"\{word_namespace}\"><w:body/></w:document>",

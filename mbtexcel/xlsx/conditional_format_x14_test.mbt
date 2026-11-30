@@ -3,7 +3,7 @@ test "x14 conditional formatting iconSet read" {
   let workbook = @xlsx.Workbook::new()
   ignore(workbook.add_sheet("Sheet1"))
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let sheet_xml = match archive.get("xl/worksheets/sheet1.xml") {
@@ -18,14 +18,14 @@ test "x14 conditional formatting iconSet read" {
   let updated_archive = @zip.Archive()
   for entry in archive.entries() {
     if entry.name() != "xl/worksheets/sheet1.xml" {
-      updated_archive.add(
+      updated_archive.insert(
         entry.name(),
         entry.data(),
         compression=entry.compression(),
       )
     }
   }
-  updated_archive.add(
+  updated_archive.insert(
     "xl/worksheets/sheet1.xml",
     @encoding/utf8.encode(updated_sheet),
   )

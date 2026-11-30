@@ -142,7 +142,7 @@ test "reader canonicalizes a merged non-anchor hyperlink identity" {
   let sheet = workbook.add_sheet("Sheet1")
   sheet.set_cell_hyperlink("A1", "https://legacy.example", External)
   sheet.merge_cells("A1:C3")
-  let archive = @zip.read(@xlsx.write(workbook))
+  let archive = @zip.read_all(@xlsx.write(workbook))
   let patched = @zip.Archive()
   for entry in archive.entries() {
     if entry.name() == "xl/worksheets/sheet1.xml" {
@@ -151,9 +151,9 @@ test "reader canonicalizes a merged non-anchor hyperlink identity" {
         old="<hyperlink ref=\"A1\"",
         new="<hyperlink ref=\"B2\"",
       )
-      patched.add(entry.name(), @encoding/utf8.encode(mutated))
+      patched.insert(entry.name(), @encoding/utf8.encode(mutated))
     } else {
-      patched.add(entry.name(), entry.data())
+      patched.insert(entry.name(), entry.data())
     }
   }
   let parsed = @xlsx.read(@zip.write(patched, preserve=true))
@@ -175,7 +175,7 @@ test "reader rejects conflicting hyperlink identities in one merged range" {
   ignore(workbook.add_sheet("Sheet1"))
   workbook.set_cell_hyperlink("Sheet1", "A1", "https://a.example", External)
   workbook.set_cell_hyperlink("Sheet1", "B2", "https://b.example", External)
-  let archive = @zip.read(@xlsx.write(workbook))
+  let archive = @zip.read_all(@xlsx.write(workbook))
   let patched = @zip.Archive()
   for entry in archive.entries() {
     if entry.name() == "xl/worksheets/sheet1.xml" {
@@ -184,9 +184,9 @@ test "reader rejects conflicting hyperlink identities in one merged range" {
         old="</sheetData>",
         new="</sheetData><mergeCells count=\"1\"><mergeCell ref=\"A1:C3\"/></mergeCells>",
       )
-      patched.add(entry.name(), @encoding/utf8.encode(mutated))
+      patched.insert(entry.name(), @encoding/utf8.encode(mutated))
     } else {
-      patched.add(entry.name(), entry.data())
+      patched.insert(entry.name(), entry.data())
     }
   }
   let result : Result[@xlsx.Workbook, Error] = Ok(
@@ -298,7 +298,7 @@ test "hyperlink opts helper" {
     opts~,
   )
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let sheet_xml = match archive.get("xl/worksheets/sheet1.xml") {
@@ -469,7 +469,7 @@ test "hyperlink remove clears range reference" {
     External,
   )
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let sheet_xml = match archive.get("xl/worksheets/sheet1.xml") {
@@ -486,14 +486,14 @@ test "hyperlink remove clears range reference" {
   let updated_archive = @zip.Archive()
   for entry in archive.entries() {
     if entry.name() != "xl/worksheets/sheet1.xml" {
-      updated_archive.add(
+      updated_archive.insert(
         entry.name(),
         entry.data(),
         compression=entry.compression(),
       )
     }
   }
-  updated_archive.add(
+  updated_archive.insert(
     "xl/worksheets/sheet1.xml",
     @encoding/utf8.encode(updated_sheet),
   )
@@ -532,7 +532,7 @@ test "hyperlink invalid ref rejected on read" {
     External,
   )
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let sheet_xml = match archive.get("xl/worksheets/sheet1.xml") {
@@ -549,14 +549,14 @@ test "hyperlink invalid ref rejected on read" {
   let updated_archive = @zip.Archive()
   for entry in archive.entries() {
     if entry.name() != "xl/worksheets/sheet1.xml" {
-      updated_archive.add(
+      updated_archive.insert(
         entry.name(),
         entry.data(),
         compression=entry.compression(),
       )
     }
   }
-  updated_archive.add(
+  updated_archive.insert(
     "xl/worksheets/sheet1.xml",
     @encoding/utf8.encode(updated_sheet),
   )
@@ -799,7 +799,7 @@ test "hyperlink with both r:id and location matches both filters" {
   ignore(workbook.add_sheet("Sheet1"))
   workbook.set_cell_hyperlink("Sheet1", "A1", "https://example.com", External)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let patched = @zip.Archive()
   for entry in archive.entries() {
     if entry.name() == "xl/worksheets/sheet1.xml" {
@@ -808,9 +808,9 @@ test "hyperlink with both r:id and location matches both filters" {
         old="<hyperlink ref=\"A1\"",
         new="<hyperlink ref=\"A1\" location=\"Sheet1!B2\"",
       )
-      patched.add(entry.name(), @encoding/utf8.encode(mutated))
+      patched.insert(entry.name(), @encoding/utf8.encode(mutated))
     } else {
-      patched.add(entry.name(), entry.data())
+      patched.insert(entry.name(), entry.data())
     }
   }
   let parsed = @xlsx.read(@zip.write(patched, preserve=true))

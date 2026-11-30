@@ -25,7 +25,7 @@ test "slicer roundtrip read" {
   )
   workbook.add_slicer("Sheet1", opts)
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   guard archive.get("xl/slicerCaches/slicerCache1.xml") is Some(cache_bytes) else {
     @test.fail("missing table slicer cache")
   }

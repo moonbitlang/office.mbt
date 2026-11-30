@@ -166,7 +166,7 @@ test "package round trip converts ZIP names to OPC names" {
     pkg.require_part("/ppt/slides/slide1.xml").name,
     content="\"/ppt/slides/slide1.xml\"",
   )
-  let entries = @zip.read(Bytes::from_array(pkg.to_bytes())).entries()
+  let entries = @zip.read_all(Bytes::from_array(pkg.to_bytes())).entries()
   debug_inspect(
     entries
     .to_owned()

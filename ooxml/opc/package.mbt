@@ -35,7 +35,7 @@ pub struct Package {
 /// Wraps every ZIP failure in `OpcError::ZipFailure` so callers don't
 /// have to mix two error types.
 pub fn Package::open(bytes : FixedArray[Byte]) -> Package raise OpcError {
-  let archive = @zip.read(Bytes::from_array(bytes)) catch {
+  let archive = @zip.read_all(Bytes::from_array(bytes)) catch {
     e => raise wrap_zip(e)
   }
   let entries = archive.entries()
@@ -132,7 +132,7 @@ pub fn Package::regenerate_content_types_part(
 pub fn Package::to_bytes(self : Package) -> FixedArray[Byte] raise OpcError {
   let archive = @zip.Archive::Archive()
   for part in self.parts {
-    archive.add(opc_name_to_zip(part.name), Bytes::from_array(part.bytes))
+    archive.insert(opc_name_to_zip(part.name), Bytes::from_array(part.bytes))
   }
   let bytes = @zip.write(archive) catch { e => raise wrap_zip(e) }
   bytes.to_fixedarray()

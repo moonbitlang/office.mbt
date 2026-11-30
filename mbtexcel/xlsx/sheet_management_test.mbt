@@ -181,7 +181,7 @@ test "group and ungroup sheets" {
   )
   workbook.group_sheets(["Sheet1", "Sheet2"])
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let sheet1_xml = match archive.get("xl/worksheets/sheet1.xml") {
@@ -210,7 +210,7 @@ test "group and ungroup sheets" {
   inspect(sheet3_xml.contains("tabSelected=\"1\""), content="false")
   workbook.ungroup_sheets()
   let bytes2 = @xlsx.write(workbook)
-  let archive2 = @zip.read(bytes2) catch {
+  let archive2 = @zip.read_all(bytes2) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let sheet2_xml2 = match archive2.get("xl/worksheets/sheet2.xml") {

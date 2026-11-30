@@ -33,7 +33,7 @@ test "integration sparkline cross-sheet formula references" {
   dashboard.add_sparkline_options(options)
 
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let dashboard_xml = match archive.get("xl/worksheets/sheet2.xml") {
     Some(value) => @encoding/utf8.decode(value)
     None => fail("missing sheet2.xml")

@@ -5,7 +5,7 @@ test "read: missing legacyDrawing vml relationship errors" {
   workbook.add_form_control("Sheet1", @xlsx.FormControl::new("A1", "Button"))
   let bytes = @xlsx.write(workbook)
 
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let bad_rels =
@@ -15,10 +15,14 @@ test "read: missing legacyDrawing vml relationship errors" {
   let updated = @zip.Archive()
   for entry in archive.entries() {
     if entry.name() != "xl/worksheets/_rels/sheet1.xml.rels" {
-      updated.add(entry.name(), entry.data(), compression=entry.compression())
+      updated.insert(
+        entry.name(),
+        entry.data(),
+        compression=entry.compression(),
+      )
     }
   }
-  updated.add(
+  updated.insert(
     "xl/worksheets/_rels/sheet1.xml.rels",
     @encoding/utf8.encode(bad_rels),
   )
@@ -54,7 +58,7 @@ test "read: missing legacyDrawingHF vml relationship errors" {
   )
   let bytes = @xlsx.write(workbook)
 
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let bad_rels =
@@ -64,10 +68,14 @@ test "read: missing legacyDrawingHF vml relationship errors" {
   let updated = @zip.Archive()
   for entry in archive.entries() {
     if entry.name() != "xl/worksheets/_rels/sheet1.xml.rels" {
-      updated.add(entry.name(), entry.data(), compression=entry.compression())
+      updated.insert(
+        entry.name(),
+        entry.data(),
+        compression=entry.compression(),
+      )
     }
   }
-  updated.add(
+  updated.insert(
     "xl/worksheets/_rels/sheet1.xml.rels",
     @encoding/utf8.encode(bad_rels),
   )

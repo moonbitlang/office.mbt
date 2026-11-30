@@ -20,7 +20,7 @@ fn ensure_cell_image_png_content_type(archive : @zip.Archive) -> Unit raise {
 /// Injects synthetic WPS embedded-cell-image parts into a written
 /// workbook: cellimages.xml, its relationships, and one media file.
 fn inject_cell_images(base : Bytes, media : Bytes) -> Bytes raise {
-  let archive = @zip.read(base)
+  let archive = @zip.read_all(base)
   ensure_cell_image_png_content_type(archive)
   let cellimages_xml =
     #|<?xml version="1.0" encoding="UTF-8"?>
@@ -42,9 +42,12 @@ fn inject_cell_images(base : Bytes, media : Bytes) -> Bytes raise {
     #|<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
     #|  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/cellimage1.png"/>
     #|</Relationships>
-  archive.add("xl/cellimages.xml", @encoding/utf8.encode(cellimages_xml))
-  archive.add("xl/_rels/cellimages.xml.rels", @encoding/utf8.encode(rels_xml))
-  archive.add("xl/media/cellimage1.png", media)
+  archive.insert("xl/cellimages.xml", @encoding/utf8.encode(cellimages_xml))
+  archive.insert(
+    "xl/_rels/cellimages.xml.rels",
+    @encoding/utf8.encode(rels_xml),
+  )
+  archive.insert("xl/media/cellimage1.png", media)
   @zip.write(archive, preserve=true)
 }
 

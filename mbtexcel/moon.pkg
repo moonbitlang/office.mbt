@@ -1,6 +1,6 @@
 import {
   "moonbitlang/mbtexcel/xlsx",
-  "moonbit-community/flate/zip",
+  "moonbitlang/core/archive/zip",
   "moonbitlang/x/time",
   "moonbitlang/async/io" @async/io,
 }
@@ -11,8 +11,12 @@ import {
   "moonbitlang/mbtexcel/demos",
   "moonbitlang/async",
   "moonbitlang/core/encoding/utf8" @encoding/utf8,
-  "moonbit-community/flate/zip",
+  "moonbitlang/core/archive/zip",
   "moonbitlang/core/test",
 } for "test"
 
 supported_targets = "native+js+wasm"
+
+options(
+  "allow-experimental-packages": [ "moonbitlang/core/archive/zip" ],
+)

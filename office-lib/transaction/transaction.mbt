@@ -730,7 +730,7 @@ fn read_transaction_archive(
   } else {
     transaction_max_total_uncompressed_bytes
   }
-  let archive = @zip.read(
+  let archive = @zip.read_all(
     bytes,
     limits=ReadLimits(
       max_package_bytes=transaction_max_package_bytes,
@@ -739,14 +739,14 @@ fn read_transaction_archive(
       max_total_uncompressed_bytes=aggregate_limit,
     ),
   ) catch {
-    ZipError(LimitExceeded(TotalUncompressedBytes, _limit, actual), _) if aggregate_limit <
+    ZipError(LimitExceeded(kind=TotalUncompressedBytes, observed=actual, ..), _) if aggregate_limit <
       transaction_max_total_uncompressed_bytes =>
       raise live_materialization_error(
         phase,
         live_limit,
         retained + preflight_overhead + actual.reinterpret_as_int64(),
       )
-    ZipError(LimitExceeded(kind, limit, actual), _) =>
+    ZipError(LimitExceeded(kind~, limit~, observed=actual), _) =>
       raise resource_limit_error(
         phase,
         zip_limit_kind_name(kind),
@@ -796,7 +796,7 @@ fn identify_input(
   let custom_format = match identifier {
     Some(identifier) =>
       Some(
-        identifier.run(options.input_path, original, archive.clone()) catch {
+        identifier.run(options.input_path, original, archive.copy()) catch {
           TransactionError(..) as error =>
             raise normalize_transaction_error(
               error, "office.transaction.invalid_input", "custom transaction identifier raised an invalid error",
@@ -925,7 +925,7 @@ fn validate_candidate(
       let candidate_format = identifier.run(
         validation_path,
         mutation.bytes,
-        archive.clone(),
+        archive.copy(),
       ) catch {
         TransactionError(..) as error =>
           raise normalize_transaction_error(
@@ -982,7 +982,7 @@ fn validate_candidate(
     )
   }
   for validator in validators {
-    let findings = validator.run(format, mutation.bytes, archive.clone()) catch {
+    let findings = validator.run(format, mutation.bytes, archive.copy()) catch {
       TransactionError(..) as error =>
         raise normalize_transaction_error(
           error, "office.transaction.validation_failed", "validator raised an invalid transaction error",
@@ -1341,7 +1341,7 @@ async fn transact_with_identifier_and_faults(
   let budget = transaction_mutation_budget(
     mutation_retained, materialization_limit, materialization_reserve,
   )
-  let mutation = mutate(format, original, original_archive.clone(), budget) catch {
+  let mutation = mutate(format, original, original_archive.copy(), budget) catch {
     TransactionError(..) as error => raise normalize_mutation_error(error)
     error =>
       raise transaction_error(

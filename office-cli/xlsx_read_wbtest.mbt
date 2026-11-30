@@ -94,7 +94,7 @@ fn xlsx_bounded_test_source(
   file : String,
   bytes : BytesView,
 ) -> OfficeReadPackage raise {
-  let archive = @zip.read(
+  let archive = @zip.read_all(
     bytes,
     limits=ReadLimits(
       max_package_bytes=office_read_max_package_bytes,
@@ -237,14 +237,14 @@ fn xlsx_strict_test_bytes() -> Bytes raise {
     #|<rels:Relationships xmlns:rels="http://schemas.openxmlformats.org/package/2006/relationships"><rels:Relationship Id="sheet" Type="http://purl.oclc.org/ooxml/officeDocument/relationships/worksheet" Target="worksheets/sheet.xml"/></rels:Relationships>
   let worksheet =
     #|<worksheet xmlns="http://purl.oclc.org/ooxml/spreadsheetml/main"><sheetData><row r="1"><c r="A1" t="str"><v>strict-value</v></c></row></sheetData></worksheet>
-  archive.add("[Content_Types].xml", @utf8.encode(content_types))
-  archive.add("_rels/.rels", @utf8.encode(root_relationships))
-  archive.add("xl/workbook.xml", @utf8.encode(workbook))
-  archive.add(
+  archive.insert("[Content_Types].xml", @utf8.encode(content_types))
+  archive.insert("_rels/.rels", @utf8.encode(root_relationships))
+  archive.insert("xl/workbook.xml", @utf8.encode(workbook))
+  archive.insert(
     "xl/_rels/workbook.xml.rels",
     @utf8.encode(workbook_relationships),
   )
-  archive.add("xl/worksheets/sheet.xml", @utf8.encode(worksheet))
+  archive.insert("xl/worksheets/sheet.xml", @utf8.encode(worksheet))
   @zip.write(archive, preserve=true)
 }
 
@@ -283,45 +283,48 @@ fn xlsx_relocated_test_bytes() -> Bytes raise {
     #|<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="chart" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart" Target="../charts/chart.xml"/></Relationships>
   let chart =
     #|<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart/></c:chartSpace>
-  archive.add("[Content_Types].xml", @utf8.encode(content_types))
-  archive.add("_rels/.rels", @utf8.encode(root_relationships))
-  archive.add("custom/book.xml", @utf8.encode(workbook))
-  archive.add(
+  archive.insert("[Content_Types].xml", @utf8.encode(content_types))
+  archive.insert("_rels/.rels", @utf8.encode(root_relationships))
+  archive.insert("custom/book.xml", @utf8.encode(workbook))
+  archive.insert(
     "custom/_rels/book.xml.rels",
     @utf8.encode(workbook_relationships),
   )
-  archive.add("data/first.xml", @utf8.encode(worksheet))
+  archive.insert("data/first.xml", @utf8.encode(worksheet))
   // Relationship parts and their targets are also allowed outside xl/*.
   // Mixed-case entry names verify lookup through the canonical part index.
-  archive.add(
+  archive.insert(
     "data/_rels/First.xml.rels",
     @utf8.encode(worksheet_relationships),
   )
   // OPC part lookup is case-insensitive. Keep the relationship spelling lower
   // case and the actual ZIP entry mixed case to cover canonical resolution.
-  archive.add("data/Strings.xml", @utf8.encode(shared_strings))
-  archive.add("objects/Table.xml", @utf8.encode(table))
-  archive.add("art/SheetDrawing.xml", @utf8.encode(sheet_drawing))
-  archive.add(
+  archive.insert("data/Strings.xml", @utf8.encode(shared_strings))
+  archive.insert("objects/Table.xml", @utf8.encode(table))
+  archive.insert("art/SheetDrawing.xml", @utf8.encode(sheet_drawing))
+  archive.insert(
     "art/_rels/SheetDrawing.xml.rels",
     @utf8.encode(sheet_drawing_relationships),
   )
-  archive.add("charts/SheetChart.xml", @utf8.encode(sheet_chart))
-  archive.add("media/Photo.png", b"png")
-  archive.add("pages/Chart.xml", @utf8.encode(chart_sheet))
-  archive.add(
+  archive.insert("charts/SheetChart.xml", @utf8.encode(sheet_chart))
+  archive.insert("media/Photo.png", b"png")
+  archive.insert("pages/Chart.xml", @utf8.encode(chart_sheet))
+  archive.insert(
     "pages/_rels/Chart.xml.rels",
     @utf8.encode(chart_sheet_relationships),
   )
-  archive.add("art/Drawing.xml", @utf8.encode(drawing))
-  archive.add("art/_rels/Drawing.xml.rels", @utf8.encode(drawing_relationships))
-  archive.add("charts/Chart.xml", @utf8.encode(chart))
+  archive.insert("art/Drawing.xml", @utf8.encode(drawing))
+  archive.insert(
+    "art/_rels/Drawing.xml.rels",
+    @utf8.encode(drawing_relationships),
+  )
+  archive.insert("charts/Chart.xml", @utf8.encode(chart))
   @zip.write(archive, preserve=true)
 }
 
 ///|
 fn xlsx_default_declared_relocated_test_bytes() -> Bytes raise {
-  let source = @zip.read(xlsx_relocated_test_bytes())
+  let source = @zip.read_all(xlsx_relocated_test_bytes())
   let archive = @zip.Archive()
   let workbook_override =
     #|<Override PartName="/custom/book.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
@@ -341,7 +344,7 @@ fn xlsx_default_declared_relocated_test_bytes() -> Bytes raise {
     } else {
       entry.data().to_owned()
     }
-    archive.add(entry.name(), data, compression=entry.compression())
+    archive.insert(entry.name(), data, compression=entry.compression())
   }
   @zip.write(archive, preserve=true)
 }
@@ -904,7 +907,7 @@ test "XLSX followers reject oversized shared masters before translation" {
     "D1+1",
     opts=@xlsx.FormulaOpts::shared("A1:B1"),
   )
-  let archive = @zip.read(@xlsx.write(workbook))
+  let archive = @zip.read_all(@xlsx.write(workbook))
   let path = "xl/worksheets/sheet1.xml"
   let xml = match archive.get(path) {
     Some(value) => @utf8.decode(value, ignore_bom=true)
@@ -958,7 +961,7 @@ test "XLSX structured reads reject shared-formula followers without a master" {
     "D1+1",
     opts=@xlsx.FormulaOpts::shared("A1:C1"),
   )
-  let archive = @zip.read(@xlsx.write(workbook))
+  let archive = @zip.read_all(@xlsx.write(workbook))
   let path = "xl/worksheets/sheet1.xml"
   let xml = match archive.get(path) {
     Some(value) => @utf8.decode(value, ignore_bom=true)
@@ -1232,7 +1235,7 @@ test "XLSX structured reads reject non-finite package numbers" {
   let workbook = @xlsx.Workbook::new()
   ignore(workbook.new_sheet("Data"))
   workbook.set_cell_int("Data", "A1", 1)
-  let archive = try! @zip.read(@xlsx.write(workbook))
+  let archive = try! @zip.read_all(@xlsx.write(workbook))
   guard archive.get("xl/worksheets/sheet1.xml") is Some(sheet_bytes) else {
     fail("missing worksheet part")
   }
@@ -1245,7 +1248,7 @@ test "XLSX structured reads reject non-finite package numbers" {
     ),
   )
   let bytes = @zip.write(archive, preserve=true)
-  let bounded = try! @zip.read(
+  let bounded = try! @zip.read_all(
     bytes,
     limits=ReadLimits(
       max_package_bytes=office_read_max_package_bytes,
@@ -1269,7 +1272,7 @@ test "XLSX parse-time index corruption is classified as an invalid package" {
   let workbook = @xlsx.Workbook::new()
   ignore(workbook.new_sheet("Data"))
   workbook.set_cell_str("Data", "A1", "alpha")
-  let shared_archive = @zip.read(@xlsx.write(workbook))
+  let shared_archive = @zip.read_all(@xlsx.write(workbook))
   guard shared_archive.get("xl/worksheets/sheet1.xml") is Some(shared_bytes) else {
     fail("missing shared-string worksheet")
   }
@@ -1293,7 +1296,7 @@ test "XLSX parse-time index corruption is classified as an invalid package" {
   let styled_workbook = @xlsx.Workbook::new()
   ignore(styled_workbook.new_sheet("Data"))
   styled_workbook.set_cell_int("Data", "A1", 1)
-  let style_archive = @zip.read(@xlsx.write(styled_workbook))
+  let style_archive = @zip.read_all(@xlsx.write(styled_workbook))
   guard style_archive.get("xl/worksheets/sheet1.xml") is Some(style_bytes) else {
     fail("missing styled worksheet")
   }
@@ -1326,7 +1329,7 @@ test "XLSX style parsing rejects non-finite JSON-facing numbers" {
     @xlsx.Style::font(@xlsx.Font::with_values(size=12.0)),
   )
   workbook.set_cell_style("Data", "A1", style_id)
-  let archive = try! @zip.read(@xlsx.write(workbook))
+  let archive = try! @zip.read_all(@xlsx.write(workbook))
   guard archive.get("xl/styles.xml") is Some(style_bytes) else {
     fail("missing styles part")
   }
@@ -1355,7 +1358,7 @@ async test "XLSX displayed text preserves formula results formatted to blank" {
   let style_id = workbook.new_style(@xlsx.Style::number_format(";;;"))
   workbook.set_cell_formula("Data", "A1", "1+0", value="1")
   workbook.set_cell_style("Data", "A1", style_id)
-  let archive = try! @zip.read(@xlsx.write(workbook))
+  let archive = try! @zip.read_all(@xlsx.write(workbook))
   guard archive.get("xl/worksheets/sheet1.xml") is Some(sheet_bytes) else {
     fail("missing worksheet part")
   }
@@ -1462,7 +1465,7 @@ async test "XLSX cached empty formula results remain distinct from a missing cac
   let workbook = @xlsx.Workbook::new()
   ignore(workbook.new_sheet("Data"))
   workbook.set_cell_formula("Data", "A1", "1+0")
-  let archive = @zip.read(@xlsx.write(workbook))
+  let archive = @zip.read_all(@xlsx.write(workbook))
   guard archive.get("xl/worksheets/sheet1.xml") is Some(sheet_bytes) else {
     fail("missing formula worksheet")
   }
@@ -1487,14 +1490,14 @@ async test "XLSX cached empty formula results remain distinct from a missing cac
 
   // Cached-presence is part of the reader model, so a write/read cycle must
   // retain the explicit empty cache rather than collapsing it to no `<v>`.
-  let roundtrip = @zip.read(@xlsx.write(parsed))
+  let roundtrip = @zip.read_all(@xlsx.write(parsed))
   guard roundtrip.get("xl/worksheets/sheet1.xml") is Some(roundtrip_bytes) else {
     fail("missing round-trip formula worksheet")
   }
   let roundtrip_xml = @utf8.decode(roundtrip_bytes, ignore_bom=true)
   assert_true(roundtrip_xml.contains("<f>1+0</f><v></v>"))
 
-  let compact_archive = @zip.read(@xlsx.write(workbook))
+  let compact_archive = @zip.read_all(@xlsx.write(workbook))
   assert_true(
     compact_archive.replace(
       "xl/worksheets/sheet1.xml",

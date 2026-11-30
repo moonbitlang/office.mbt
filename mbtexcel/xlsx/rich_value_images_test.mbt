@@ -21,7 +21,7 @@ fn ensure_rich_value_png_content_type(archive : @zip.Archive) -> Unit raise {
 /// layout: injects a `vm` attribute onto the A1 cell and adds the
 /// metadata, richData, and media parts a modern embedded image needs.
 fn inject_rich_value_image(base : Bytes, media : Bytes) -> Bytes raise {
-  let archive = @zip.read(base)
+  let archive = @zip.read_all(base)
   ensure_rich_value_png_content_type(archive)
   let patched = @zip.Archive()
   for entry in archive.entries() {
@@ -29,12 +29,12 @@ fn inject_rich_value_image(base : Bytes, media : Bytes) -> Bytes raise {
       let xml = @encoding/utf8.decode(entry.data())
       // give the #VALUE! cell its value-metadata index
       let mutated = xml.replace(old="<c r=\"A1\"", new="<c r=\"A1\" vm=\"1\"")
-      patched.add(entry.name(), @encoding/utf8.encode(mutated))
+      patched.insert(entry.name(), @encoding/utf8.encode(mutated))
     } else {
-      patched.add(entry.name(), entry.data())
+      patched.insert(entry.name(), entry.data())
     }
   }
-  patched.add(
+  patched.insert(
     "xl/metadata.xml",
     @encoding/utf8.encode(
       (
@@ -47,7 +47,7 @@ fn inject_rich_value_image(base : Bytes, media : Bytes) -> Bytes raise {
       ),
     ),
   )
-  patched.add(
+  patched.insert(
     "xl/richData/rdrichvalue.xml",
     @encoding/utf8.encode(
       (
@@ -58,7 +58,7 @@ fn inject_rich_value_image(base : Bytes, media : Bytes) -> Bytes raise {
       ),
     ),
   )
-  patched.add(
+  patched.insert(
     "xl/richData/rdrichvaluestructure.xml",
     @encoding/utf8.encode(
       (
@@ -72,7 +72,7 @@ fn inject_rich_value_image(base : Bytes, media : Bytes) -> Bytes raise {
       ),
     ),
   )
-  patched.add(
+  patched.insert(
     "xl/richData/richValueRel.xml",
     @encoding/utf8.encode(
       (
@@ -83,7 +83,7 @@ fn inject_rich_value_image(base : Bytes, media : Bytes) -> Bytes raise {
       ),
     ),
   )
-  patched.add(
+  patched.insert(
     "xl/richData/_rels/richValueRel.xml.rels",
     @encoding/utf8.encode(
       (
@@ -94,7 +94,7 @@ fn inject_rich_value_image(base : Bytes, media : Bytes) -> Bytes raise {
       ),
     ),
   )
-  patched.add("xl/media/rv1.png", media)
+  patched.insert("xl/media/rv1.png", media)
   @zip.write(patched, preserve=true)
 }
 
@@ -135,23 +135,23 @@ test "rich-value image ignored when cell is not a #VALUE! error" {
 /// Injects a rich value whose structure keys and values have mismatched
 /// lengths, which Excelize refuses to resolve.
 fn inject_mismatched_rich_value(base : Bytes) -> Bytes raise {
-  let archive = @zip.read(base)
+  let archive = @zip.read_all(base)
   ensure_rich_value_png_content_type(archive)
   let patched = @zip.Archive()
   for entry in archive.entries() {
     if entry.name() == "xl/worksheets/sheet1.xml" {
       let xml = @encoding/utf8.decode(entry.data())
-      patched.add(
+      patched.insert(
         entry.name(),
         @encoding/utf8.encode(
           xml.replace(old="<c r=\"A1\"", new="<c r=\"A1\" vm=\"1\""),
         ),
       )
     } else {
-      patched.add(entry.name(), entry.data())
+      patched.insert(entry.name(), entry.data())
     }
   }
-  patched.add(
+  patched.insert(
     "xl/metadata.xml",
     @encoding/utf8.encode(
       (
@@ -160,7 +160,7 @@ fn inject_mismatched_rich_value(base : Bytes) -> Bytes raise {
     ),
   )
   // three keys but only one value: Excelize suppresses the image
-  patched.add(
+  patched.insert(
     "xl/richData/rdrichvalue.xml",
     @encoding/utf8.encode(
       (
@@ -168,7 +168,7 @@ fn inject_mismatched_rich_value(base : Bytes) -> Bytes raise {
       ),
     ),
   )
-  patched.add(
+  patched.insert(
     "xl/richData/rdrichvaluestructure.xml",
     @encoding/utf8.encode(
       (
@@ -176,7 +176,7 @@ fn inject_mismatched_rich_value(base : Bytes) -> Bytes raise {
       ),
     ),
   )
-  patched.add(
+  patched.insert(
     "xl/richData/richValueRel.xml",
     @encoding/utf8.encode(
       (
@@ -184,7 +184,7 @@ fn inject_mismatched_rich_value(base : Bytes) -> Bytes raise {
       ),
     ),
   )
-  patched.add(
+  patched.insert(
     "xl/richData/_rels/richValueRel.xml.rels",
     @encoding/utf8.encode(
       (
@@ -192,7 +192,7 @@ fn inject_mismatched_rich_value(base : Bytes) -> Bytes raise {
       ),
     ),
   )
-  patched.add("xl/media/rv1.png", b"png")
+  patched.insert("xl/media/rv1.png", b"png")
   @zip.write(patched, preserve=true)
 }
 
@@ -210,23 +210,23 @@ test "rich-value image suppressed when keys and values length mismatch" {
 /// Injects a rich value that uses the IMAGE() web-image path
 /// (WebImageIdentifier) instead of a local place-in-cell image.
 fn inject_web_image(base : Bytes, media : Bytes) -> Bytes raise {
-  let archive = @zip.read(base)
+  let archive = @zip.read_all(base)
   ensure_rich_value_png_content_type(archive)
   let patched = @zip.Archive()
   for entry in archive.entries() {
     if entry.name() == "xl/worksheets/sheet1.xml" {
       let xml = @encoding/utf8.decode(entry.data())
-      patched.add(
+      patched.insert(
         entry.name(),
         @encoding/utf8.encode(
           xml.replace(old="<c r=\"A1\"", new="<c r=\"A1\" vm=\"1\""),
         ),
       )
     } else {
-      patched.add(entry.name(), entry.data())
+      patched.insert(entry.name(), entry.data())
     }
   }
-  patched.add(
+  patched.insert(
     "xl/metadata.xml",
     @encoding/utf8.encode(
       (
@@ -234,7 +234,7 @@ fn inject_web_image(base : Bytes, media : Bytes) -> Bytes raise {
       ),
     ),
   )
-  patched.add(
+  patched.insert(
     "xl/richData/rdrichvalue.xml",
     @encoding/utf8.encode(
       (
@@ -242,7 +242,7 @@ fn inject_web_image(base : Bytes, media : Bytes) -> Bytes raise {
       ),
     ),
   )
-  patched.add(
+  patched.insert(
     "xl/richData/rdrichvaluestructure.xml",
     @encoding/utf8.encode(
       (
@@ -250,7 +250,7 @@ fn inject_web_image(base : Bytes, media : Bytes) -> Bytes raise {
       ),
     ),
   )
-  patched.add(
+  patched.insert(
     "xl/richData/rdRichValueWebImage.xml",
     @encoding/utf8.encode(
       (
@@ -260,7 +260,7 @@ fn inject_web_image(base : Bytes, media : Bytes) -> Bytes raise {
       ),
     ),
   )
-  patched.add(
+  patched.insert(
     "xl/richData/_rels/rdRichValueWebImage.xml.rels",
     @encoding/utf8.encode(
       (
@@ -268,7 +268,7 @@ fn inject_web_image(base : Bytes, media : Bytes) -> Bytes raise {
       ),
     ),
   )
-  patched.add("xl/media/web1.png", media)
+  patched.insert("xl/media/web1.png", media)
   @zip.write(patched, preserve=true)
 }
 
@@ -293,23 +293,23 @@ test "get_pictures resolves an IMAGE() web image" {
 /// valid WebImageIdentifier. Excelize commits to the local key once it
 /// is present, so no image resolves.
 fn inject_local_key_wins(base : Bytes, media : Bytes) -> Bytes raise {
-  let archive = @zip.read(base)
+  let archive = @zip.read_all(base)
   ensure_rich_value_png_content_type(archive)
   let patched = @zip.Archive()
   for entry in archive.entries() {
     if entry.name() == "xl/worksheets/sheet1.xml" {
       let xml = @encoding/utf8.decode(entry.data())
-      patched.add(
+      patched.insert(
         entry.name(),
         @encoding/utf8.encode(
           xml.replace(old="<c r=\"A1\"", new="<c r=\"A1\" vm=\"1\""),
         ),
       )
     } else {
-      patched.add(entry.name(), entry.data())
+      patched.insert(entry.name(), entry.data())
     }
   }
-  patched.add(
+  patched.insert(
     "xl/metadata.xml",
     @encoding/utf8.encode(
       (
@@ -319,7 +319,7 @@ fn inject_local_key_wins(base : Bytes, media : Bytes) -> Bytes raise {
   )
   // local id 9 is out of range; web id 0 is valid - Go still returns the
   // local (nil) result and never uses the web image
-  patched.add(
+  patched.insert(
     "xl/richData/rdrichvalue.xml",
     @encoding/utf8.encode(
       (
@@ -327,7 +327,7 @@ fn inject_local_key_wins(base : Bytes, media : Bytes) -> Bytes raise {
       ),
     ),
   )
-  patched.add(
+  patched.insert(
     "xl/richData/rdrichvaluestructure.xml",
     @encoding/utf8.encode(
       (
@@ -335,7 +335,7 @@ fn inject_local_key_wins(base : Bytes, media : Bytes) -> Bytes raise {
       ),
     ),
   )
-  patched.add(
+  patched.insert(
     "xl/richData/richValueRel.xml",
     @encoding/utf8.encode(
       (
@@ -343,7 +343,7 @@ fn inject_local_key_wins(base : Bytes, media : Bytes) -> Bytes raise {
       ),
     ),
   )
-  patched.add(
+  patched.insert(
     "xl/richData/_rels/richValueRel.xml.rels",
     @encoding/utf8.encode(
       (
@@ -351,7 +351,7 @@ fn inject_local_key_wins(base : Bytes, media : Bytes) -> Bytes raise {
       ),
     ),
   )
-  patched.add(
+  patched.insert(
     "xl/richData/rdRichValueWebImage.xml",
     @encoding/utf8.encode(
       (
@@ -359,7 +359,7 @@ fn inject_local_key_wins(base : Bytes, media : Bytes) -> Bytes raise {
       ),
     ),
   )
-  patched.add(
+  patched.insert(
     "xl/richData/_rels/rdRichValueWebImage.xml.rels",
     @encoding/utf8.encode(
       (
@@ -367,7 +367,7 @@ fn inject_local_key_wins(base : Bytes, media : Bytes) -> Bytes raise {
       ),
     ),
   )
-  patched.add("xl/media/web1.png", media)
+  patched.insert("xl/media/web1.png", media)
   @zip.write(patched, preserve=true)
 }
 

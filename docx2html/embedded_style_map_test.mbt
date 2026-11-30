@@ -3,7 +3,7 @@ fn style_map_embedding_zip(entries : Array[(String, String)]) -> Bytes raise {
   let archive = @mbtzip.Archive()
   for entry in entries {
     let (path, text) = entry
-    archive.add(path, @utf8.encode(text), compression=Deflate)
+    archive.insert(path, @utf8.encode(text), compression=Deflate)
   }
   @mbtzip.write(archive, preserve=true)
 }
@@ -255,7 +255,7 @@ test "embedding style map preserves permitted physical ZIP entry spelling" {
     ]),
     "p => h1",
   )
-  let archive = @mbtzip.read(written)
+  let archive = @mbtzip.read_all(written)
   assert_true(archive.get("word/") is Some(_))
   assert_true(archive.get("WORD/") is Some(_))
   guard archive.get("WORD/_RELS/DOCUMENT.XML.RELS") is Some(relationships) else {

@@ -15,7 +15,7 @@ fn story_paragraph(text : String) -> @document.DocumentElement {
 
 ///|
 fn part_text(bytes : Bytes, name : String) -> String raise {
-  let archive = @mbtzip.read(bytes)
+  let archive = @mbtzip.read_all(bytes)
   guard archive.get(name) is Some(part) else {
     fail("expected the package to hold \{name}")
   }
@@ -27,7 +27,7 @@ fn part_text(bytes : Bytes, name : String) -> String raise {
 /// implementation detail, WHICH parts exist is what these tests are about.
 fn part_names(bytes : Bytes) -> String raise {
   let names : Array[String] = []
-  for entry in @mbtzip.read(bytes).entries() {
+  for entry in @mbtzip.read_all(bytes).entries() {
     names.push(entry.name())
   }
   for i in 1..<names.length() {

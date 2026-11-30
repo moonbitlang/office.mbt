@@ -1512,8 +1512,8 @@ test "DrawingML MCE fallback feeds image chart shape and slicer readers" {
     ),
   )
   let archive = @zip.Archive()
-  archive.add("xl/media/good.png", @encoding/utf8.encode("good-image"))
-  archive.add("xl/charts/good.xml", @encoding/utf8.encode("good-chart"))
+  archive.insert("xl/media/good.png", @encoding/utf8.encode("good-image"))
+  archive.insert("xl/charts/good.xml", @encoding/utf8.encode("good-chart"))
   let metrics = drawing_metrics_for_sheet(Worksheet::new("Sheet1"))
   let images = parse_drawing_images(
     anchors,
@@ -2127,7 +2127,7 @@ test "read_drawing_xml wb: parse_drawing_images empty rel map branch" {
 ///|
 test "read_drawing_xml wb: signed marker offsets are retained" {
   let archive = @zip.Archive()
-  archive.add("xl/media/image1.png", @encoding/utf8.encode("img"))
+  archive.insert("xl/media/image1.png", @encoding/utf8.encode("img"))
   let rels_xml = wb_rels_image_target("../media/image1.png")
   let drawing_xml = wb_one_cell_anchor(
     "<xdr:from><xdr:col>0</xdr:col><xdr:row>0</xdr:row><xdr:colOff>-19050</xdr:colOff><xdr:rowOff>-9525</xdr:rowOff></xdr:from>",
@@ -2152,7 +2152,7 @@ test "read_drawing_xml wb: signed marker offsets are retained" {
 ///|
 test "read_drawing_xml wb: repeated anchors share one retained media payload" {
   let archive = @zip.Archive()
-  archive.add("xl/media/image1.png", @encoding/utf8.encode("shared-image"))
+  archive.insert("xl/media/image1.png", @encoding/utf8.encode("shared-image"))
   let rels_xml = wb_rels_image_target("../media/image1.png")
   let anchor = "<xdr:oneCellAnchor>\{wb_from_xml()}<xdr:ext cx=\"9525\" cy=\"9525\"/>\{wb_pic_xml("rId1")}</xdr:oneCellAnchor>"
   let drawing_xml = "<xdr:wsDr>\{anchor}\{anchor}</xdr:wsDr>"
@@ -2175,7 +2175,7 @@ test "read_drawing_xml wb: repeated anchors share one retained media payload" {
 ///|
 test "read_drawing_xml wb: parse_drawing_images anchor/ext validation errors" {
   let archive = @zip.Archive()
-  archive.add("xl/media/image1.png", @encoding/utf8.encode("img"))
+  archive.insert("xl/media/image1.png", @encoding/utf8.encode("img"))
   let rels_xml = wb_rels_image_target("../media/image1.png")
   let sheet = Worksheet::new("Sheet1")
   let metrics = drawing_metrics_for_sheet(sheet)

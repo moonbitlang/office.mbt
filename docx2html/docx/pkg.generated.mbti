@@ -2,7 +2,7 @@
 package "moonbitlang/docx2html/docx"
 
 import {
-  "moonbit-community/flate/zip",
+  "moonbitlang/core/archive/zip",
   "moonbitlang/core/debug",
   "moonbitlang/docx2html/batch",
   "moonbitlang/docx2html/converter",

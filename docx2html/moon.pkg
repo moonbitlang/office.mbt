@@ -18,6 +18,10 @@ import {
   "moonbitlang/docx2html/splice",
   "moonbitlang/core/json",
   "moonbitlang/docx2html/opc",
-  "moonbit-community/flate/zip" @mbtzip,
+  "moonbitlang/core/archive/zip" @mbtzip,
   "moonbitlang/core/random",
 } for "test"
+
+options(
+  "allow-experimental-packages": [ "moonbitlang/core/archive/zip" ],
+)

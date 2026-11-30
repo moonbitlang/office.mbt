@@ -144,8 +144,8 @@ test "comment roundtrip" {
   let first_write = @xlsx.write(workbook)
   let parsed = @xlsx.read(first_write)
   let second_write = @xlsx.write(parsed)
-  let first_archive = @zip.read(first_write)
-  let second_archive = @zip.read(second_write)
+  let first_archive = @zip.read_all(first_write)
+  let second_archive = @zip.read_all(second_write)
   match
     (
       first_archive.get("xl/comments1.xml"),
@@ -217,7 +217,7 @@ test "legacy mixed plain and rich comment rewrites without loss" {
     width: None,
     height: None,
   })
-  let source = @zip.read(@xlsx.write(workbook))
+  let source = @zip.read_all(@xlsx.write(workbook))
   let legacy = @zip.Archive()
   let comment_part = "xl/comments1.xml"
   let mut patched = false
@@ -228,10 +228,10 @@ test "legacy mixed plain and rich comment rewrites without loss" {
       if mixed == xml {
         fail("expected rich comment XML")
       }
-      legacy.add(comment_part, @encoding/utf8.encode(mixed))
+      legacy.insert(comment_part, @encoding/utf8.encode(mixed))
       patched = true
     } else {
-      legacy.add(entry.name(), entry.data(), compression=entry.compression())
+      legacy.insert(entry.name(), entry.data(), compression=entry.compression())
     }
   }
   inspect(patched, content="true")
@@ -247,8 +247,8 @@ test "legacy mixed plain and rich comment rewrites without loss" {
   }
   let first_write = @xlsx.write(parsed)
   let second_write = @xlsx.write(@xlsx.read(first_write))
-  let first_archive = @zip.read(first_write)
-  let second_archive = @zip.read(second_write)
+  let first_archive = @zip.read_all(first_write)
+  let second_archive = @zip.read_all(second_write)
   match (first_archive.get(comment_part), second_archive.get(comment_part)) {
     (Some(first_comments), Some(second_comments)) =>
       inspect(second_comments == first_comments, content="true")
@@ -535,7 +535,7 @@ test "comment replacement retains VML and delete removes only its note shape" {
     "Sheet1",
     plain_comment("A1", "Reviewer", "replacement"),
   )
-  let replaced_archive = @zip.read(@xlsx.write(parsed))
+  let replaced_archive = @zip.read_all(@xlsx.write(parsed))
   let replaced_vml = match replaced_archive.get("xl/drawings/vmlDrawing1.vml") {
     Some(bytes) => @encoding/utf8.decode(bytes)
     None => fail("expected retained comment VML")
@@ -550,7 +550,7 @@ test "comment replacement retains VML and delete removes only its note shape" {
   }
 
   parsed.delete_comment("Sheet1", "A1")
-  let deleted_archive = @zip.read(@xlsx.write(parsed))
+  let deleted_archive = @zip.read_all(@xlsx.write(parsed))
   let deleted_vml = match deleted_archive.get("xl/drawings/vmlDrawing1.vml") {
     Some(bytes) => @encoding/utf8.decode(bytes)
     None => fail("expected unrelated retained VML")
@@ -573,7 +573,7 @@ test "generated comment and form-control VML IDs do not collide" {
   )
   sheet.add_comment(plain_comment("A1", "Alice", "note"))
   workbook.add_form_control("Sheet1", @xlsx.FormControl::new("B2", "Button"))
-  let archive = @zip.read(@xlsx.write(workbook))
+  let archive = @zip.read_all(@xlsx.write(workbook))
   let vml = match archive.get("xl/drawings/vmlDrawing1.vml") {
     Some(bytes) => @encoding/utf8.decode(bytes)
     None => fail("expected mixed comment/control VML")
@@ -598,7 +598,7 @@ test "retained maximum VML shape id needs no successor" {
     "<v:shape id=\"\{max_shape_id}\"></v:shape></xml>"
   let retained_only = @xlsx.Workbook::new()
   retained_only.add_sheet("Sheet1").add_vml_drawing_xml(retained_only_vml)
-  let retained_archive = @zip.read(@xlsx.write(retained_only))
+  let retained_archive = @zip.read_all(@xlsx.write(retained_only))
   let retained_output = match
     retained_archive.get("xl/drawings/vmlDrawing1.vml") {
     Some(bytes) => @encoding/utf8.decode(bytes)
@@ -615,7 +615,7 @@ test "retained maximum VML shape id needs no successor" {
   let retained_note_sheet = retained_note.add_sheet("Sheet1")
   retained_note_sheet.add_comment(plain_comment("A1", "Alice", "retained"))
   retained_note_sheet.add_vml_drawing_xml(retained_note_vml)
-  let retained_note_archive = @zip.read(@xlsx.write(retained_note))
+  let retained_note_archive = @zip.read_all(@xlsx.write(retained_note))
   let retained_note_output = match
     retained_note_archive.get("xl/drawings/vmlDrawing1.vml") {
     Some(bytes) => @encoding/utf8.decode(bytes)
@@ -682,7 +682,7 @@ test "comment VML style contains named offset declarations" {
   let workbook = @xlsx.Workbook::new()
   workbook.add_sheet("Sheet1") |> ignore
   workbook.add_comment("Sheet1", plain_comment("A1", "Author", "Note"))
-  let archive = @zip.read(@xlsx.write(workbook))
+  let archive = @zip.read_all(@xlsx.write(workbook))
   let vml = @encoding/utf8.decode(
     archive.get("xl/drawings/vmlDrawing1.vml").unwrap().data(),
   )

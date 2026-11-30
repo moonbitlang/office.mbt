@@ -94,7 +94,7 @@ test "data validation extension read follows namespace identity" {
   let workbook = @xlsx.Workbook::new()
   ignore(workbook.add_sheet("Sheet1"))
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes)
+  let archive = @zip.read_all(bytes)
   let out = @zip.Archive()
   for entry in archive.entries() {
     if entry.name() == "xl/worksheets/sheet1.xml" {
@@ -115,13 +115,13 @@ test "data validation extension read follows namespace identity" {
         old="</worksheet>",
         new="\{ext}\n</worksheet>",
       )
-      out.add(
+      out.insert(
         entry.name(),
         @encoding/utf8.encode(modified),
         compression=entry.compression(),
       )
     } else {
-      out.add(entry.name(), entry.data(), compression=entry.compression())
+      out.insert(entry.name(), entry.data(), compression=entry.compression())
     }
   }
   let new_bytes = @zip.write(out, preserve=true)

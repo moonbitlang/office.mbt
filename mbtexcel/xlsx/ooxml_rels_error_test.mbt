@@ -7,10 +7,14 @@ fn rewrite_zip_entry(
   let updated = @zip.Archive()
   for entry in archive.entries() {
     if entry.name() != path {
-      updated.add(entry.name(), entry.data(), compression=entry.compression())
+      updated.insert(
+        entry.name(),
+        entry.data(),
+        compression=entry.compression(),
+      )
     }
   }
-  updated.add(path, bytes)
+  updated.insert(path, bytes)
   @zip.write(updated, preserve=true)
 }
 
@@ -59,7 +63,7 @@ test "ooxml rels: relationship tag not closed" {
   let workbook = @xlsx.Workbook::new()
   ignore(workbook.add_sheet("Sheet1"))
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let bad = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" +
@@ -82,7 +86,7 @@ test "ooxml rels: relationship id missing" {
   let workbook = @xlsx.Workbook::new()
   ignore(workbook.add_sheet("Sheet1"))
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let bad = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" +
@@ -106,7 +110,7 @@ test "ooxml rels: relationship target missing" {
   let workbook = @xlsx.Workbook::new()
   ignore(workbook.add_sheet("Sheet1"))
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let bad = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" +
@@ -130,7 +134,7 @@ test "ooxml rels: expanded Relationship tags still read" {
   let workbook = @xlsx.Workbook::new()
   ignore(workbook.add_sheet("Sheet1"))
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let rels_bytes = match archive.get("xl/_rels/workbook.xml.rels") {
@@ -155,7 +159,7 @@ test "ooxml rels: workbook targets resolve parent segments from their source" {
   let workbook = @xlsx.Workbook::new()
   ignore(workbook.add_sheet("Sheet1"))
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let rels_bytes = match archive.get("xl/_rels/workbook.xml.rels") {
@@ -180,7 +184,7 @@ test "ooxml rels: workbook targets treat xl prefix as source relative" {
   let workbook = @xlsx.Workbook::new()
   ignore(workbook.add_sheet("Sheet1"))
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let rels_bytes = match archive.get("xl/_rels/workbook.xml.rels") {
@@ -202,11 +206,11 @@ test "ooxml rels: workbook targets treat xl prefix as source relative" {
 
 ///|
 test "ooxml rels: reader rejects case-equivalent part collisions" {
-  let archive = @zip.read(@xlsx.write(@xlsx.Workbook::new()))
+  let archive = @zip.read_all(@xlsx.write(@xlsx.Workbook::new()))
   guard archive.get("xl/workbook.xml") is Some(workbook_xml) else {
     fail("missing workbook part")
   }
-  archive.add("xl/Workbook.xml", workbook_xml)
+  archive.insert("xl/Workbook.xml", workbook_xml)
   let bytes = @zip.write(archive, preserve=true)
   let result : Result[@xlsx.Workbook, @xlsx.XlsxError] = Ok(@xlsx.read(bytes)) catch {
     error => Err(error)
@@ -219,7 +223,7 @@ test "ooxml rels: relocated workbook path requires root relationship and content
   let workbook = @xlsx.Workbook::new()
   ignore(workbook.add_sheet("Sheet1"))
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let workbook_xml = match archive.get("xl/workbook.xml") {
@@ -260,12 +264,12 @@ test "ooxml rels: relocated workbook path requires root relationship and content
       entry.name() == "[Content_Types].xml" {
       continue
     }
-    updated.add(entry.name(), entry.data(), compression=entry.compression())
+    updated.insert(entry.name(), entry.data(), compression=entry.compression())
   }
-  updated.add("xl/workbook2.xml", workbook_xml)
-  updated.add("xl/_rels/workbook2.xml.rels", workbook_rels)
-  updated.add("_rels/.rels", @encoding/utf8.encode(patched_root_rels))
-  updated.add(
+  updated.insert("xl/workbook2.xml", workbook_xml)
+  updated.insert("xl/_rels/workbook2.xml.rels", workbook_rels)
+  updated.insert("_rels/.rels", @encoding/utf8.encode(patched_root_rels))
+  updated.insert(
     "[Content_Types].xml",
     @encoding/utf8.encode(patched_content_types),
   )
@@ -280,7 +284,7 @@ test "ooxml rels: relocated workbook path requires root relationship and content
 test "ooxml rels: worksheet relationship target requires worksheet content type" {
   let workbook = @xlsx.Workbook::new()
   ignore(workbook.add_sheet("Sheet1"))
-  let archive = @zip.read(@xlsx.write(workbook)) catch {
+  let archive = @zip.read_all(@xlsx.write(workbook)) catch {
     err => fail("zip read failed: \{repr(err)}")
   }
   let content_types = decode_zip_entry_utf8(archive, "[Content_Types].xml")
@@ -319,7 +323,7 @@ test "ooxml rels: pivot cache rels tolerate stale first entries and mixed target
     ),
   )
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let pivot_rels_path = "xl/pivotTables/_rels/pivotTable1.xml.rels"
@@ -338,7 +342,7 @@ test "ooxml rels: pivot cache rels tolerate stale first entries and mixed target
   ) catch {
     err => fail("zip rewrite failed: \{err}")
   }
-  let archive_after_pivot_rels = @zip.read(bytes_after_pivot_rels) catch {
+  let archive_after_pivot_rels = @zip.read_all(bytes_after_pivot_rels) catch {
     ZipError(_, message) =>
       fail("zip read after pivot rel rewrite failed: \{message}")
   }
@@ -388,7 +392,7 @@ test "ooxml rels: chartsheet binds the chart selected by drawing r:id" {
     #|</c:chartSpace>
   ignore(workbook.add_chart_sheet("Chart2", decoy_chart_xml))
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let drawing_rels_path = first_drawing_rels_path(archive)
@@ -428,7 +432,7 @@ test "ooxml rels: chartsheet accepts absoluteAnchor drawings" {
       ),
     ),
   )
-  let archive = @zip.read(@xlsx.write(workbook)) catch {
+  let archive = @zip.read_all(@xlsx.write(workbook)) catch {
     err => fail("zip read failed: \{repr(err)}")
   }
   let drawing_path = "xl/drawings/drawing2.xml"
@@ -469,7 +473,7 @@ test "ooxml rels: chartsheet requires its selected drawing part" {
       ),
     ),
   )
-  let archive = @zip.read(@xlsx.write(workbook)) catch {
+  let archive = @zip.read_all(@xlsx.write(workbook)) catch {
     err => fail("zip read failed: \{repr(err)}")
   }
   let drawing_path = "xl/drawings/drawing2.xml"
@@ -479,7 +483,7 @@ test "ooxml rels: chartsheet requires its selected drawing part" {
   let without_drawing = @zip.Archive()
   for entry in archive.entries() {
     if entry.name() != drawing_path {
-      without_drawing.add(
+      without_drawing.insert(
         entry.name(),
         entry.data(),
         compression=entry.compression(),

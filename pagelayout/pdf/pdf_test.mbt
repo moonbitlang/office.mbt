@@ -189,7 +189,7 @@ fn docx_bytes(body : String) -> Bytes raise {
     ) +
     body +
     "</w:body></w:document>"
-  archive.add("word/document.xml", @utf8.encode(document))
+  archive.insert("word/document.xml", @utf8.encode(document))
   @zip.write(archive, preserve=true)
 }
 

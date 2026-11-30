@@ -3044,7 +3044,7 @@ fn WriteArchiveBuilder::add(
     }
     None => ()
   }
-  self.archive.add(name, data)
+  self.archive.insert(name, data)
 }
 
 ///|
@@ -4192,7 +4192,7 @@ fn write_with_io(
         preserve=true,
         max_output_bytes=policy.max_output_bytes,
       ) catch {
-        ZipError(LimitExceeded(OutputBytes, limit, _), _) =>
+        ZipError(LimitExceeded(kind=OutputBytes, limit~, ..), _) =>
           raise ResourceLimitExceeded(
             kind="output_bytes",
             limit=uint64_to_int32_saturating(limit),

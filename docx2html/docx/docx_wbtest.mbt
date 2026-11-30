@@ -4702,7 +4702,7 @@ test "docx image reader records Mammoth-compatible warnings" {
 ///|
 test "comment addition charges relationship XML to the caller budget" {
   let original = new_blank_docx()
-  let archive = @mbtzip.read(original)
+  let archive = @mbtzip.read_all(original)
   let annotated = read_docx_annotated_archive(archive)
   let spec = comment_spec(author="Budget", from=0, to=0, [
     paragraph([run([text("bounded")])]),
@@ -4762,7 +4762,7 @@ test "comment addition covers a newly created Relationships part by Override" {
       ),
     )
     let original = builder.build()
-    let original_archive = @mbtzip.read(original)
+    let original_archive = @mbtzip.read_all(original)
     assert_true(original_archive.get("word/_rels/document.xml.rels") is None)
     assert_eq(@opc.validate_docx_package(original), [])
     let annotated = read_docx_annotated(original)
@@ -4779,7 +4779,7 @@ test "comment addition covers a newly created Relationships part by Override" {
     assert_eq(id, "0")
     let updated = @splice.splice_docx(original, plan)
     assert_eq(@opc.validate_docx_package(updated), [])
-    let archive = @mbtzip.read(updated)
+    let archive = @mbtzip.read_all(updated)
     assert_true(archive.get("word/_rels/document.xml.rels") is Some(_))
     guard archive.get("[Content_Types].xml") is Some(types_bytes) else {
       fail("expected content types")
@@ -4918,7 +4918,7 @@ fn wrap_relationships_document_root_for_test(
 
 ///|
 test "comment creation refuses an MCE-synthesized Relationships root" {
-  let archive = @mbtzip.read(new_blank_docx())
+  let archive = @mbtzip.read_all(new_blank_docx())
   let relationships = wrap_relationships_document_root_for_test(
     (
       #|<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"/>
@@ -4932,7 +4932,7 @@ test "comment creation refuses an MCE-synthesized Relationships root" {
       ),
     )
   } else {
-    archive.add("word/_rels/document.xml.rels", @utf8.encode(relationships))
+    archive.insert("word/_rels/document.xml.rels", @utf8.encode(relationships))
   }
   let source = @mbtzip.write(archive, preserve=true)
   assert_eq(@opc.validate_docx_package(source), [])
@@ -4976,7 +4976,7 @@ test "threaded comment creation refuses an MCE-synthesized Relationships root" {
     root_spec,
   )
   let commented = @splice.splice_docx(original, addition)
-  let archive = @mbtzip.read(commented)
+  let archive = @mbtzip.read_all(commented)
   guard archive.get("word/_rels/document.xml.rels") is Some(rels_bytes) else {
     fail("expected the comment relationship part")
   }
@@ -5010,7 +5010,7 @@ test "threaded comment creation refuses an MCE-synthesized Relationships root" {
 
 ///|
 test "comment addition wires prefixed and self-closing OPC metadata" {
-  let archive = @mbtzip.read(new_blank_docx())
+  let archive = @mbtzip.read_all(new_blank_docx())
   let relationships =
     #|<pr:Relationships xmlns:pr="http://schemas.openxmlformats.org/package/2006/relationships"/>
   if archive.get("word/_rels/document.xml.rels") is Some(_) {
@@ -5021,7 +5021,7 @@ test "comment addition wires prefixed and self-closing OPC metadata" {
       ),
     )
   } else {
-    archive.add("word/_rels/document.xml.rels", @utf8.encode(relationships))
+    archive.insert("word/_rels/document.xml.rels", @utf8.encode(relationships))
   }
   let content_types =
     #|<ct:Types xmlns:ct="http://schemas.openxmlformats.org/package/2006/content-types"><ct:Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><ct:Default Extension="xml" ContentType="application/xml"/><ct:Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></ct:Types>
@@ -5041,7 +5041,7 @@ test "comment addition wires prefixed and self-closing OPC metadata" {
     spec,
   )
   assert_eq(id, "0")
-  let result = @mbtzip.read(@splice.splice_docx(original, plan))
+  let result = @mbtzip.read_all(@splice.splice_docx(original, plan))
   guard result.get("word/_rels/document.xml.rels") is Some(rels_bytes) else {
     fail("expected rels")
   }
@@ -5100,7 +5100,7 @@ test "comment addition honors MCE-selected relocated comments relationships" {
         ),
       ),
     )
-    let archive = @mbtzip.read(builder.build())
+    let archive = @mbtzip.read_all(builder.build())
     assert_true(
       archive.replace(
         "word/_rels/document.xml.rels",
@@ -5142,7 +5142,7 @@ test "comment addition honors MCE-selected relocated comments relationships" {
     assert_eq(id, "0")
     let updated = @splice.splice_docx(source, plan)
     assert_eq(@opc.validate_docx_package(updated), [])
-    let archive = @mbtzip.read(updated)
+    let archive = @mbtzip.read_all(updated)
     guard archive.get("word/annotations/comments.xml") is Some(bytes) else {
       fail("expected comments")
     }
@@ -5195,7 +5195,7 @@ test "annotation mutations separate Unicode logical paths from ZIP spelling" {
   assert_eq(root_id, "0")
   let commented = @splice.splice_docx(original, addition)
   assert_eq(@opc.validate_docx_package(commented), [])
-  let commented_archive = @mbtzip.read(commented)
+  let commented_archive = @mbtzip.read_all(commented)
   assert_true(commented_archive.get("d%C3%AFr/comments.xml") is Some(_))
   assert_true(
     commented_archive.get("d%C3%AFr/_rels/document.xml.rels") is Some(_),
@@ -5220,7 +5220,7 @@ test "annotation mutations separate Unicode logical paths from ZIP spelling" {
   assert_eq(reply_id, "1")
   let replied = @splice.splice_docx(commented, reply)
   assert_eq(@opc.validate_docx_package(replied), [])
-  let replied_archive = @mbtzip.read(replied)
+  let replied_archive = @mbtzip.read_all(replied)
   assert_true(replied_archive.get("d%C3%AFr/commentsExtended.xml") is Some(_))
   guard replied_archive.get("[Content_Types].xml") is Some(replied_types) else {
     fail("expected content types")

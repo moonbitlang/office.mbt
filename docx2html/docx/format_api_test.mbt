@@ -21,7 +21,7 @@ fn format_apply(
   plan : @splice.SplicePlan,
 ) -> @docx.DocxAnnotatedResult raise {
   let spliced = @splice.splice_docx_archive(
-    try! @mbtzip.read(fixture_docx(format_fixture_body(body))),
+    try! @mbtzip.read_all(fixture_docx(format_fixture_body(body))),
     plan,
     max_output_bytes=1 << 22,
   )
@@ -373,7 +373,7 @@ test "format plans are pinned to the read they were planned against" {
   let mut message = ""
   try
     @splice.splice_docx_archive(
-      try! @mbtzip.read(
+      try! @mbtzip.read_all(
         fixture_docx(
           format_fixture_body("<w:p><w:r><w:t>Goodbye</w:t></w:r></w:p>"),
         ),

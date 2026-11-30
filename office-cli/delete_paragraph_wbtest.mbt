@@ -18,7 +18,7 @@ async fn delete_paragraph_wbtest_report() -> (
     let source_bytes = @afs.read_file(
       "../docx2html/tests/cram/fixtures/single-paragraph.docx",
     ).binary()
-    let archive = @zip.read(source_bytes)
+    let archive = @zip.read_all(source_bytes)
     let rebuilt = @zip.Archive()
     for entry in archive.entries() {
       let entry_name = entry.name()
@@ -34,7 +34,7 @@ async fn delete_paragraph_wbtest_report() -> (
       } else {
         payload.to_owned()
       }
-      rebuilt.add(entry_name, replaced)
+      rebuilt.insert(entry_name, replaced)
     }
     let input = directory + "/in.docx"
     @afs.write_file(

@@ -43,13 +43,13 @@ fn source_shape(
 ///|
 fn source_package(slides : Array[String], order : Array[Int32]) -> Bytes raise {
   let archive = @zip.Archive::Archive()
-  archive.add(
+  archive.insert(
     "[Content_Types].xml",
     @utf8.encode(
       "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/></Types>",
     ),
   )
-  archive.add(
+  archive.insert(
     "_rels/.rels",
     @utf8.encode(
       "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rMain\" Type=\"" +
@@ -60,7 +60,7 @@ fn source_package(slides : Array[String], order : Array[Int32]) -> Bytes raise {
   let ids = order
     .map(index => "<p:sldId id=\"\{256 + index}\" r:id=\"r\{index}\"/>")
     .join("")
-  archive.add(
+  archive.insert(
     "ppt/presentation.xml",
     @utf8.encode(
       "<p:presentation xmlns:p=\"" +
@@ -82,10 +82,13 @@ fn source_package(slides : Array[String], order : Array[Int32]) -> Bytes raise {
       @opc.rt_slide +
       "\" Target=\"slides/slide\{index}.xml\"/>",
     )
-    archive.add("ppt/slides/slide\{index}.xml", @utf8.encode(slide))
+    archive.insert("ppt/slides/slide\{index}.xml", @utf8.encode(slide))
   }
   rels.write_string("</Relationships>")
-  archive.add("ppt/_rels/presentation.xml.rels", @utf8.encode(rels.to_string()))
+  archive.insert(
+    "ppt/_rels/presentation.xml.rels",
+    @utf8.encode(rels.to_string()),
+  )
   @zip.write(archive)
 }
 

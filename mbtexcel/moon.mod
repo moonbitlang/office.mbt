@@ -1,11 +1,11 @@
 name = "moonbitlang/mbtexcel"
 
-version = "0.3.3"
+version = "0.4.0"
 
 import {
   "moonbitlang/async@0.22.9",
   "moonbitlang/x@0.5.6",
-  "moonbit-community/flate@0.10.0",
+  "moonbitlang/ooxml@0.1.4",
 }
 
 readme = "README.mbt.md"

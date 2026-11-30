@@ -67,7 +67,7 @@ fn drawing_preservation_test_fixture(
       #|
     ),
   )
-  let archive = @zip.read(write(workbook))
+  let archive = @zip.read_all(write(workbook))
   let drawing_path = "xl/drawings/drawing1.xml"
   let drawing_rels_path = "xl/drawings/_rels/drawing1.xml.rels"
   let drawing = drawing_preservation_test_utf8(archive, drawing_path)
@@ -135,9 +135,9 @@ fn drawing_preservation_test_fixture(
   assert_true(
     archive.replace(drawing_rels_path, @encoding/utf8.encode(patched_rels)),
   )
-  archive.add("custom/opaque.xml", b"<opaque>payload</opaque>")
-  archive.add("custom/nested/data.bin", b"opaque nested payload")
-  archive.add(
+  archive.insert("custom/opaque.xml", b"<opaque>payload</opaque>")
+  archive.insert("custom/nested/data.bin", b"opaque nested payload")
+  archive.insert(
     "custom/_rels/opaque.xml.rels",
     @encoding/utf8.encode(
       (
@@ -251,11 +251,11 @@ fn assert_drawing_preservation_test_output(
 ///|
 test "opaque drawing anchors preserve order ids and relationship closure" {
   let parsed = read(drawing_preservation_test_fixture(true))
-  let first = @zip.read(write(parsed))
+  let first = @zip.read_all(write(parsed))
   assert_drawing_preservation_test_output(first)
   // A second read/write cycle proves the isolated projection is itself a
   // complete, readable OPC subgraph rather than a one-shot copy operation.
-  let second = @zip.read(write(read(@zip.write(first, preserve=true))))
+  let second = @zip.read_all(write(read(@zip.write(first, preserve=true))))
   assert_drawing_preservation_test_output(second)
 }
 

@@ -1,0 +1,15 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonbitlang/ooxml/checksum"
+
+// Values
+pub fn crc32(BytesView) -> UInt32
+
+pub fn crc32_cancellable(BytesView, cancelled~ : () -> Bool) -> UInt32?
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

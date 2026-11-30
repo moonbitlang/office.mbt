@@ -29,7 +29,7 @@ test "formula opts array writes typed formula" {
     opts=@xlsx.FormulaOpts::array("A1:B2"),
   )
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let sheet_xml = match archive.get("xl/worksheets/sheet1.xml") {
@@ -69,7 +69,7 @@ test "formula opts shared writes typed formula" {
     opts=@xlsx.FormulaOpts::shared("C1:C3"),
   )
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let sheet_xml = match archive.get("xl/worksheets/sheet1.xml") {
@@ -132,7 +132,7 @@ test "formula opts dataTable behaves like normal formula" {
     opts=@xlsx.FormulaOpts::with_values(formula_type=DataTable),
   )
   let bytes = @xlsx.write(workbook)
-  let archive = @zip.read(bytes) catch {
+  let archive = @zip.read_all(bytes) catch {
     ZipError(_, message) => fail("zip read failed: \{message}")
   }
   let sheet_xml = match archive.get("xl/worksheets/sheet1.xml") {

@@ -115,7 +115,7 @@ test "DOCX reader keeps logical Unicode identity separate from ZIP spelling" {
     ),
   )
   let bytes = builder.build()
-  let archive = @mbtzip.read(bytes)
+  let archive = @mbtzip.read_all(bytes)
   assert_true(archive.get("word/%C3%A9.xml") is Some(_))
   assert_true(archive.get("word/_rels/%C3%A9.xml.rels") is Some(_))
   assert_true(archive.get("word/%C3%9Ftyles.xml") is Some(_))
@@ -185,7 +185,7 @@ test "bounded annotated reads cap diagnostics before retention" {
     document.write_string("<n\{index}\{"x".repeat(100)}/>")
   }
   document.write_string("<w:p/></w:body></w:document>")
-  let archive = try! @mbtzip.read(fixture_docx(document.to_string()))
+  let archive = try! @mbtzip.read_all(fixture_docx(document.to_string()))
   let budget = @xml.xml_read_budget(
     max_source_units=1024 * 1024,
     max_tokens=4096,
@@ -216,7 +216,7 @@ test "bounded annotated reads cap diagnostics before retention" {
 ///|
 test "bounded annotated reads also cap their truncation notice" {
   let document = "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><unknown/><w:p/></w:body></w:document>"
-  let archive = try! @mbtzip.read(fixture_docx(document))
+  let archive = try! @mbtzip.read_all(fixture_docx(document))
   let budget = @xml.xml_read_budget(
     max_source_units=1024 * 1024,
     max_tokens=4096,
@@ -244,7 +244,7 @@ test "bounded annotated reads cap annotation diagnostics during production" {
     )
   }
   document.write_string("</w:p></w:body></w:document>")
-  let archive = try! @mbtzip.read(fixture_docx(document.to_string()))
+  let archive = try! @mbtzip.read_all(fixture_docx(document.to_string()))
   let budget = @xml.xml_read_budget(
     max_source_units=1024 * 1024,
     max_tokens=4096,
@@ -319,7 +319,7 @@ fn referenced_story_fixture(
   let source = unreferenced_story_fixture(
     relationship_type, target, part_path, content_type, story_xml,
   )
-  let archive = try! @mbtzip.read(source)
+  let archive = try! @mbtzip.read_all(source)
   assert_true(
     archive.replace(
       "word/document.xml",
@@ -355,7 +355,7 @@ fn with_main_relationship(
   target : String,
   external~ : Bool = false,
 ) -> Bytes raise {
-  let archive = try! @mbtzip.read(bytes)
+  let archive = try! @mbtzip.read_all(bytes)
   let rels = match archive.get("word/_rels/document.xml.rels") {
     Some(rels_bytes) => @utf8.decode(rels_bytes, ignore_bom=true)
     None =>
@@ -372,7 +372,7 @@ fn with_main_relationship(
       archive.replace("word/_rels/document.xml.rels", @utf8.encode(updated)),
     )
   } else {
-    archive.add("word/_rels/document.xml.rels", @utf8.encode(updated))
+    archive.insert("word/_rels/document.xml.rels", @utf8.encode(updated))
   }
   try! @mbtzip.write(archive, preserve=true)
 }
@@ -425,7 +425,7 @@ test "archive-backed annotated reads match byte-backed reads" {
     #|</w:document>
   let bytes = fixture_docx(document)
   let from_bytes = @docx.read_docx_annotated(bytes)
-  let archive = try! @mbtzip.read(bytes)
+  let archive = try! @mbtzip.read_all(bytes)
   let from_archive = @docx.read_docx_annotated_archive(archive)
   assert_eq(from_archive.main_story_part(), from_bytes.main_story_part())
   assert_eq(
@@ -451,7 +451,7 @@ test "archive-backed annotated reads share one cumulative XML budget" {
     #|<w:body><w:p><w:r><w:t>bounded archive</w:t></w:r></w:p></w:body>
     #|</w:document>
   let bytes = fixture_docx(document)
-  let archive = try! @mbtzip.read(bytes)
+  let archive = try! @mbtzip.read_all(bytes)
   let budget = @xml.xml_read_budget(
     max_source_units=64 * 1024,
     max_tokens=4096,
@@ -483,7 +483,7 @@ test "global paraId validation preserves XML resource failures" {
   let document =
     #|<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p/></w:body></w:document>
   let bytes = fixture_docx(document)
-  let archive = try! @mbtzip.read(bytes)
+  let archive = try! @mbtzip.read_all(bytes)
   let annotated = @docx.read_docx_annotated(bytes)
   guard archive.get("word/document.xml") is Some(main) else {
     fail("expected word/document.xml")
@@ -513,7 +513,7 @@ test "global paraId validation preserves XML resource failures" {
 test "limited annotated reads are pinned to the validated main part" {
   let document =
     #|<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p/></w:body></w:document>
-  let archive = try! @mbtzip.read(fixture_docx(document))
+  let archive = try! @mbtzip.read_all(fixture_docx(document))
   let budget = @xml.xml_read_budget(
     max_source_units=64 * 1024,
     max_tokens=4096,
@@ -543,7 +543,7 @@ test "annotated story sources distinguish relationships from legacy fallback" {
   let related = @docx.read_docx_annotated(bytes)
   assert_eq(related.main_story_source().part(), "word/document.xml")
   assert_eq(related.main_story_source().authority().name(), "relationship")
-  let archive = try! @mbtzip.read(bytes)
+  let archive = try! @mbtzip.read_all(bytes)
   assert_true(
     archive.replace(
       "_rels/.rels",
@@ -716,7 +716,7 @@ test "section references resolve headers and footers across variants" {
   builder.add_part("word/header2.xml", @utf8.encode(hdr_story))
   builder.add_part("word/footer1.xml", @utf8.encode(ftr_story))
   builder.add_part("word/footer2.xml", @utf8.encode(ftr_story))
-  let archive = try! @mbtzip.read(builder.build())
+  let archive = try! @mbtzip.read_all(builder.build())
   let tolerant = @docx.read_docx_annotated_archive_tolerant_limited(
     archive,
     @xml.xml_read_budget(
@@ -748,7 +748,7 @@ test "section references resolve headers and footers across variants" {
     #|<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
     #|<w:body><w:p><w:pPr><w:sectPr/></w:pPr></w:p><w:p/><w:sectPr/></w:body>
     #|</w:document>
-  let sectioned_archive = try! @mbtzip.read(fixture_docx(sectioned))
+  let sectioned_archive = try! @mbtzip.read_all(fixture_docx(sectioned))
   let sectioned_read = @docx.read_docx_annotated_archive_tolerant_limited(
     sectioned_archive,
     @xml.xml_read_budget(
@@ -767,7 +767,7 @@ test "tolerant annotated reads warn on broken section references while mutation 
     #|<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
     #|<w:body><w:p/><w:sectPr><w:headerReference w:type="default"/><w:footerReference w:type="even"/><w:headerReference w:type="first"/><w:footerReference w:type="default"/></w:sectPr></w:body>
     #|</w:document>
-  let archive = try! @mbtzip.read(fixture_docx(document))
+  let archive = try! @mbtzip.read_all(fixture_docx(document))
   fn budget() -> @xml.XmlReadBudget {
     @xml.xml_read_budget(
       max_source_units=1024 * 1024,
@@ -794,7 +794,7 @@ test "tolerant annotated reads warn on broken section references while mutation 
     #|<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
     #|<w:body><w:p/><w:sectPr><w:footerReference w:type="default"/></w:sectPr></w:body>
     #|</w:document>
-  let footer_archive = try! @mbtzip.read(fixture_docx(footer_document))
+  let footer_archive = try! @mbtzip.read_all(fixture_docx(footer_document))
   let mut footer_failed = false
   try {
     let _ = @docx.read_docx_annotated_archive_limited(footer_archive, budget())
@@ -842,7 +842,7 @@ test "tolerant annotated reads warn on broken section references while mutation 
     "https://example.invalid/header.xml",
     external=true,
   )
-  let external_archive = try! @mbtzip.read(external_bytes)
+  let external_archive = try! @mbtzip.read_all(external_bytes)
   let external_tolerant = @docx.read_docx_annotated_archive_tolerant_limited(
     external_archive,
     budget(),
@@ -870,7 +870,7 @@ test "tolerant annotated reads warn on broken section references while mutation 
     kind : String,
     path : String,
   ) -> Unit raise {
-    let archive = try! @mbtzip.read(source)
+    let archive = try! @mbtzip.read_all(source)
     let tolerant = @docx.read_docx_annotated_archive_tolerant_limited(
       archive,
       budget(),
@@ -903,7 +903,7 @@ test "tolerant annotated reads warn on broken section references while mutation 
     kind : String,
     expected_error : String,
   ) -> Unit raise {
-    let archive = try! @mbtzip.read(source)
+    let archive = try! @mbtzip.read_all(source)
     try @docx.read_docx_annotated_archive_limited(archive, budget()) catch {
       InvalidXml(message~) =>
         if !message.contains(expected_error) {
@@ -921,7 +921,7 @@ test "tolerant annotated reads warn on broken section references while mutation 
   assert_tolerant_story_omission(
     wrong_content_type, "header", "word/header1.xml",
   )
-  let wrong_content_archive = try! @mbtzip.read(wrong_content_type)
+  let wrong_content_archive = try! @mbtzip.read_all(wrong_content_type)
   try
     @docx.read_docx_annotated_archive_limited(wrong_content_archive, budget())
   catch {
@@ -988,7 +988,7 @@ test "mutation-safe reads keep the pre-cutover budget envelope" {
         max_materialized_chars=1 << 24,
         max_token_chars=1 << 16,
       )
-      let archive = try! @mbtzip.read(bytes)
+      let archive = try! @mbtzip.read_all(bytes)
       let ok = try {
         if mutation {
           ignore(@docx.read_docx_annotated_archive_limited(archive, budget))
@@ -1039,14 +1039,14 @@ test "mutation-safe reads refuse a story that tolerant reads quietly narrow" {
     max_materialized_chars=1 << 20,
     max_token_chars=1 << 16,
   )
-  let tolerant_archive = try! @mbtzip.read(bytes)
+  let tolerant_archive = try! @mbtzip.read_all(bytes)
   let tolerant = @docx.read_docx_annotated_archive_tolerant_limited(
     tolerant_archive, budget,
   )
   // the tolerant read narrows: the foreign container's content simply
   // never surfaces, and exactly one footnote remains
   assert_eq(tolerant.footnote_bodies().length(), 1)
-  let mutation_archive = try! @mbtzip.read(bytes)
+  let mutation_archive = try! @mbtzip.read_all(bytes)
   let mut refused = false
   try
     @docx.read_docx_annotated_archive_limited(mutation_archive, budget)
@@ -1082,7 +1082,7 @@ test "tolerant D2 ids distinguish missing attributes from literal undefined" {
   assert_eq(legacy.footnote_bodies().map(pair => pair.0), [
     "undefined", "undefined",
   ])
-  let archive = try! @mbtzip.read(bytes)
+  let archive = try! @mbtzip.read_all(bytes)
   let budget = @xml.xml_read_budget(
     max_source_units=1024 * 1024,
     max_tokens=4096,
@@ -1101,7 +1101,7 @@ test "tolerant D2 ids distinguish missing attributes from literal undefined" {
   assert_eq(tolerant.result().sections, package_read.sections)
   assert_eq(tolerant.comment_bodies().map(pair => pair.0), ["", "undefined"])
   assert_eq(tolerant.footnote_bodies().map(pair => pair.0), ["", "undefined"])
-  let joined_archive = try! @mbtzip.read(bytes)
+  let joined_archive = try! @mbtzip.read_all(bytes)
   let joined_budget = @xml.xml_read_budget(
     max_source_units=1024 * 1024,
     max_tokens=4096,
@@ -1125,7 +1125,7 @@ test "tolerant D2 ids reject a present empty value instead of aliasing absence" 
   // The package reader remains tolerant of the malformed source spelling;
   // only D2 identity derivation rejects the ambiguous value.
   @docx.read_docx_package(bytes) |> ignore
-  let archive = try! @mbtzip.read(bytes)
+  let archive = try! @mbtzip.read_all(bytes)
   let budget = @xml.xml_read_budget(
     max_source_units=1024 * 1024,
     max_tokens=4096,
@@ -1140,7 +1140,7 @@ test "tolerant D2 ids reject a present empty value instead of aliasing absence" 
   } noraise {
     _ => fail("expected a present empty annotation id to be rejected")
   }
-  let joined_archive = try! @mbtzip.read(bytes)
+  let joined_archive = try! @mbtzip.read_all(bytes)
   let joined_budget = @xml.xml_read_budget(
     max_source_units=1024 * 1024,
     max_tokens=4096,
@@ -1165,7 +1165,7 @@ test "tolerant range markers distinguish missing ids from present empty ids" {
     #|<w:comments xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:comment><w:p/></w:comment></w:comments>
   let missing_document =
     #|<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:commentRangeStart/><w:r><w:t>text</w:t></w:r><w:commentRangeEnd/></w:p></w:body></w:document>
-  let missing_archive = try! @mbtzip.read(
+  let missing_archive = try! @mbtzip.read_all(
     fixture_docx(missing_document, comments_xml=Some(comments)),
   )
   let missing_budget = @xml.xml_read_budget(
@@ -1188,7 +1188,7 @@ test "tolerant range markers distinguish missing ids from present empty ids" {
     ),
   ]
   for document in documents {
-    let archive = try! @mbtzip.read(
+    let archive = try! @mbtzip.read_all(
       fixture_docx(document, comments_xml=Some(comments)),
     )
     let budget = @xml.xml_read_budget(
@@ -1212,7 +1212,7 @@ test "tolerant range markers distinguish missing ids from present empty ids" {
 test "mutation-safe reads strictly parse visible story XML before deriving spans" {
   let malformed =
     #|<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p></w:tbl></w:body></w:document>
-  let archive = try! @mbtzip.read(fixture_docx(malformed))
+  let archive = try! @mbtzip.read_all(fixture_docx(malformed))
   let budget = @xml.xml_read_budget(
     max_source_units=1024 * 1024,
     max_tokens=4096,
@@ -1473,7 +1473,7 @@ test "commentsExtended strict parsing consumes the cumulative XML budget" {
     extended.write_string("<w15:commentEx w15:paraId=\"00000000\"/>")
   }
   extended.write_string("</w15:commentsEx>")
-  let archive = try! @mbtzip.read(
+  let archive = try! @mbtzip.read_all(
     fixture_docx(document, comments_extended_xml=Some(extended.to_string())),
   )
   let budget = @xml.xml_read_budget(
@@ -1500,7 +1500,7 @@ test "a second comments parse preserves XML resource failure typing" {
   let comments =
     #|<w:comments xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:comment w:id="0"><w:p/></w:comment></w:comments>
   let bytes = fixture_docx(document, comments_xml=Some(comments))
-  let archive = try! @mbtzip.read(bytes)
+  let archive = try! @mbtzip.read_all(bytes)
   let mut source_limit = 0
   for
     part in [
@@ -1549,7 +1549,7 @@ test "comment resolution matches decoded ids on default-namespaced entries" {
     comment_id="0",
     done=true,
   )
-  let result = @mbtzip.read(@splice.splice_docx(source, plan))
+  let result = @mbtzip.read_all(@splice.splice_docx(source, plan))
   guard result.get("word/commentsExtended.xml") is Some(bytes) else {
     fail("expected commentsExtended.xml")
   }
@@ -1587,7 +1587,7 @@ test "comment reply and resolution reuse paraIds under encoded namespace URIs" {
     done=true,
   )
   let resolved = @splice.splice_docx(source, resolution)
-  let resolved_archive = @mbtzip.read(resolved)
+  let resolved_archive = @mbtzip.read_all(resolved)
   guard resolved_archive.get("word/comments.xml") is Some(resolved_comments) else {
     fail("expected comments.xml")
   }
@@ -1608,7 +1608,7 @@ test "comment reply and resolution reuse paraIds under encoded namespace URIs" {
   )
   inspect(reply_id, content="1")
   let replied = @splice.splice_docx(source, reply_plan)
-  let replied_archive = @mbtzip.read(replied)
+  let replied_archive = @mbtzip.read_all(replied)
   guard replied_archive.get("word/comments.xml") is Some(replied_comments) else {
     fail("expected comments.xml")
   }
@@ -1642,7 +1642,7 @@ test "comment resolution accepts arbitrarily padded numeric references" {
     comment_id="0",
     done=true,
   )
-  let result = @mbtzip.read(@splice.splice_docx(source, plan))
+  let result = @mbtzip.read_all(@splice.splice_docx(source, plan))
   guard result.get("word/commentsExtended.xml") is Some(bytes) else {
     fail("expected commentsExtended.xml")
   }
@@ -1675,7 +1675,7 @@ test "comment resolution skips greater-than signs inside prolog PIs" {
     comment_id="0",
     done=true,
   )
-  let result = @mbtzip.read(@splice.splice_docx(source, plan))
+  let result = @mbtzip.read_all(@splice.splice_docx(source, plan))
   guard result.get("word/commentsExtended.xml") is Some(bytes) else {
     fail("expected commentsExtended.xml")
   }
@@ -1690,7 +1690,7 @@ test "comment resolution chooses an unshadowed namespace and preserves prefixed 
   let w14 = "http://schemas.microsoft.com/office/word/2010/wordml"
   let document = "<w:document xmlns:w=\"\{wml}\"><w:body><w:p/></w:body></w:document>"
   let comments = "<w:comments xmlns:w=\"\{wml}\" xmlns:w14=\"urn:vendor\" xmlns:q=\"http://schemas.microsoft.com/office/word/2010/wordm&#108;\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibilit&#121;/2006\" mc:Ignorable=\"q\"><w:comment w:id=\"0\"><w:p xmlns:q=\"urn:shadow\"><w:r><w:t>unstamped</w:t></w:r></w:p></w:comment></w:comments>"
-  let archive = @mbtzip.read(
+  let archive = @mbtzip.read_all(
     fixture_docx(document, comments_xml=Some(comments)),
   )
   let relationships =
@@ -1711,7 +1711,7 @@ test "comment resolution chooses an unshadowed namespace and preserves prefixed 
     comment_id="0",
     done=true,
   )
-  let result = @mbtzip.read(@splice.splice_docx(source, plan))
+  let result = @mbtzip.read_all(@splice.splice_docx(source, plan))
   guard result.get("word/comments.xml") is Some(comments_bytes) else {
     fail("expected comments.xml")
   }
@@ -1765,7 +1765,7 @@ test "comment mutation preserves Unicode namespace prefixes" {
   let spliced = @splice.splice_docx(source, plan) catch {
     err => fail("Unicode-prefix splice failed: \{repr(err)}")
   }
-  let result = @mbtzip.read(spliced)
+  let result = @mbtzip.read_all(spliced)
   guard result.get("word/commentsExtended.xml") is Some(bytes) else {
     fail("expected commentsExtended.xml")
   }
@@ -1859,7 +1859,7 @@ test "identity-only stories consume the cumulative XML source budget" {
     "application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml",
     large_header.to_string(),
   )
-  let archive = try! @mbtzip.read(bytes)
+  let archive = try! @mbtzip.read_all(bytes)
   let budget = @xml.xml_read_budget(
     max_source_units=16 * 1024,
     max_tokens=1_000_000,
@@ -1887,7 +1887,7 @@ test "tolerant bounded reads preserve header resource failures" {
     "header.xml", "word/header.xml", "application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml",
     large_header,
   )
-  let archive = try! @mbtzip.read(bytes)
+  let archive = try! @mbtzip.read_all(bytes)
   assert_true(
     archive.replace(
       "word/document.xml",
@@ -2188,7 +2188,7 @@ test "distinct commentsExtended relationship targets fail closed" {
     #|<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p/></w:body></w:document>
   let extended =
     #|<w15:commentsEx xmlns:w15="http://schemas.microsoft.com/office/word/2012/wordml"/>
-  let archive = try! @mbtzip.read(
+  let archive = try! @mbtzip.read_all(
     fixture_docx(document, comments_extended_xml=Some(extended)),
   )
   guard archive.get("word/_rels/document.xml.rels") is Some(rels_bytes) else {
@@ -2213,7 +2213,7 @@ test "distinct commentsExtended relationship targets fail closed" {
     ),
   )
   assert_true(archive.replace("[Content_Types].xml", @utf8.encode(types)))
-  archive.add("word/commentsExtended-2.xml", @utf8.encode(extended))
+  archive.insert("word/commentsExtended-2.xml", @utf8.encode(extended))
   let ambiguous = try! @mbtzip.write(archive, preserve=true)
   try @docx.read_docx_annotated(ambiguous) catch {
     Unsupported(message~) =>

@@ -9,7 +9,7 @@ fn fixture_zip(
 ) -> FixedArray[Byte] raise {
   let archive = @zip.Archive::Archive()
   for (name, bytes) in entries {
-    archive.add(name, Bytes::from_array(bytes))
+    archive.insert(name, Bytes::from_array(bytes))
   }
   @zip.write(archive).to_fixedarray()
 }

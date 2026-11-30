@@ -10,7 +10,7 @@ test "flate consumers can read saved package binary payloads" {
   )
   pkg.regenerate_content_types_part()
   let bytes = pkg.to_bytes()
-  let archive = @zip.read(Bytes::from_array(bytes))
+  let archive = @zip.read_all(Bytes::from_array(bytes))
   debug_inspect(
     archive.get("media/data.bin").unwrap().to_owned() ==
     Bytes::from_array(payload),
