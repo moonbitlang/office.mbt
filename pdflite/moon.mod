@@ -1,6 +1,6 @@
 name = "moonbitlang/pdflite"
 
-version = "0.4.2"
+version = "0.4.3"
 
 import {
   "moonbit-community/flate@0.10.0",
