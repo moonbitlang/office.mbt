@@ -1,0 +1,34 @@
+name: Publish Office CLI skill
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Skill version to publish to Mooncakes Skills (e.g. 0.1.0)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install MoonBit
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+      - run: moon update
+      - name: Publish office-cli to Mooncakes Skills
+        env:
+          VERSION: ${{ inputs.version }}
+          SECRET: ${{ secrets.MOONCAKES_MOONBITLANG_TOKEN }}
+        run: |
+          test -n "$SECRET" || { echo "Missing Mooncakes token" >&2; exit 1; }
+          umask 077
+          trap 'rm -f "$HOME/.moon/credentials.json"' EXIT
+          printf '%s\n' "$SECRET" > "$HOME/.moon/credentials.json"
+          moonx moonbit-community/skills --moon-home "$HOME/.moon" \
+            publish ./office-cli-skill --version "$VERSION"
