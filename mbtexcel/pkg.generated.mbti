@@ -2,8 +2,8 @@
 package "moonbitlang/mbtexcel"
 
 import {
-  "moonbitlang/async/io",
   "moonbitlang/core/archive/zip",
+  "moonbitlang/core/async/io",
   "moonbitlang/mbtexcel/xlsx",
   "moonbitlang/x/time",
 }
@@ -35,7 +35,7 @@ pub fn new_workbook(options? : @xlsx.Options) -> @xlsx.Workbook
 
 pub async fn open_file(String, password? : String, options? : @xlsx.Options, limits? : @xlsx.ReadLimits, transcoder? : (String, Bytes) -> String raise @xlsx.XlsxError) -> @xlsx.Workbook
 
-pub async fn[R : @io.Reader] open_reader(R, password? : String, options? : @xlsx.Options, limits? : @xlsx.ReadLimits, transcoder? : (String, Bytes) -> String raise @xlsx.XlsxError) -> @xlsx.Workbook
+pub async fn[R : @io.BinaryReader] open_reader(R, password? : String, options? : @xlsx.Options, limits? : @xlsx.ReadLimits, transcoder? : (String, Bytes) -> String raise @xlsx.XlsxError) -> @xlsx.Workbook
 
 pub fn read(BytesView, options? : @xlsx.Options, limits? : @xlsx.ReadLimits, transcoder? : (String, Bytes) -> String raise @xlsx.XlsxError) -> @xlsx.Workbook raise @xlsx.XlsxError
 
@@ -43,7 +43,7 @@ pub fn read_bounded_archive(@zip.Archive, options? : @xlsx.Options, limits? : @x
 
 pub fn read_with_password(BytesView, String, options? : @xlsx.Options, limits? : @xlsx.ReadLimits, transcoder? : (String, Bytes) -> String raise @xlsx.XlsxError) -> @xlsx.Workbook raise @xlsx.XlsxError
 
-pub async fn[R : @io.Reader] read_zip_reader(R, password? : String, options? : @xlsx.Options, limits? : @xlsx.ReadLimits, transcoder? : (String, Bytes) -> String raise @xlsx.XlsxError) -> @xlsx.Workbook
+pub async fn[R : @io.BinaryReader] read_zip_reader(R, password? : String, options? : @xlsx.Options, limits? : @xlsx.ReadLimits, transcoder? : (String, Bytes) -> String raise @xlsx.XlsxError) -> @xlsx.Workbook
 
 pub fn rgb_to_hsl(Byte, Byte, Byte) -> (Double, Double, Double)
 

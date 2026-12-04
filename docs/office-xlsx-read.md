@@ -10,7 +10,7 @@ moonx moonbitlang/office text book.xlsx --under '/xlsx/sheet[name="Data"]' --jso
 moonx moonbitlang/office query book.xlsx 'cell[type=formula]' --under '/xlsx/sheet[name="Data"]' --json
 ```
 
-The command reads the file once with `moonbitlang/async`, validates the package
+The command reads the file once with `moonbitlang/core/async`, validates the package
 format from its OOXML relationships, and passes the same provenance-checked,
 bounded archive to the XLSX parser. It does not use C stubs. A `.docx` package
 selects the DOCX result contract instead; an extension/content mismatch fails

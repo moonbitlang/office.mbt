@@ -4,33 +4,29 @@
 /// A REAL report from a real transaction, so the record test exercises
 /// the exact object the CLI would emit.
 async fn format_wbtest_report() -> (@office_docx.DocxFormatReport, Bool, Json) {
-  @async.with_task_group() <| group => {
-    let directory = @afs.tmpdir(prefix="office-format-wbtest-")
-    group.add_defer() <| () => {
-      @async.protect_from_cancel(() => @afs.rmdir(directory, recursive=true))
-    }
-    let source_bytes = @afs.read_file(
-      "../docx2html/tests/cram/fixtures/single-paragraph.docx",
-    ).binary()
-    let input = directory + "/in.docx"
-    @afs.write_file(
-      input,
-      source_bytes,
-      create_mode=CreateNew,
-      permission=0o600,
-    )
-    let output = directory + "/out.docx"
-    let result = @office_docx.transact_docx_format(
-      @transaction.transaction_options(input, output_path=output),
-      format=@docx.docx_direct_format(bold=true),
-      text="imported",
-    )
-    (
-      result.report(),
-      result.transaction().changed,
-      result.transaction().to_json(),
-    )
-  }
+  let directory = @afs.tmpdir(prefix="office-format-wbtest-")
+  defer @afs.remove(directory, recursive=true)
+  let source_bytes = @afs.read_binary(
+    "../docx2html/tests/cram/fixtures/single-paragraph.docx",
+  )
+  let input = directory + "/in.docx"
+  @afs.write_binary(
+    input,
+    source_bytes,
+    create_mode=CreateNew,
+    permission=0o600,
+  )
+  let output = directory + "/out.docx"
+  let result = @office_docx.transact_docx_format(
+    @transaction.transaction_options(input, output_path=output),
+    format=@docx.docx_direct_format(bold=true),
+    text="imported",
+  )
+  (
+    result.report(),
+    result.transaction().changed,
+    result.transaction().to_json(),
+  )
 }
 
 ///|

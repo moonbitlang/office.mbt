@@ -85,7 +85,7 @@ pub async fn run_conversion(
   // it. Failing loudly beats a document with a dangling image link.
   for entry in pending_images {
     let (path, data) = entry
-    @afs.write_file(path, data, create_mode=CreateOrTruncate) catch {
+    @afs.write_binary(path, data, create_mode=CreateOrTruncate) catch {
       err =>
         raise CliError(
           "\{program}: could not write image file '\{path}': \{err}",
@@ -94,7 +94,7 @@ pub async fn run_conversion(
   }
   match output_path(options) {
     Some(path) => {
-      @afs.write_file(path, result.value, create_mode=CreateOrTruncate)
+      @afs.write_text(path, result.value, create_mode=CreateOrTruncate)
       // Warnings go to stdout only when the document output went to a file, so
       // they never corrupt output piped to stdout. (Wasm has no stderr.)
       for message in result.messages {
@@ -117,10 +117,10 @@ async fn render_conversion(
   pending~ : Array[(String, Bytes)] = [],
 ) -> @docx.ConversionResult {
   let style_map = match options.style_map_path {
-    Some(path) => @docx.read_style_map_string(@afs.read_file(path).text())
+    Some(path) => @docx.read_style_map_string(@afs.read_text(path))
     None => []
   }
-  let docx = @afs.read_file(options.input_path).binary()
+  let docx = @afs.read_binary(options.input_path)
   let convert_image = match options.output_dir {
     Some(output_dir) => collect_output_dir_images(output_dir, pending)
     None => @docx.data_uri_image_converter

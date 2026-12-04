@@ -23,7 +23,7 @@ async test "font fixture manifest documents optional downloads" {
     Some(current_dir) => current_dir + "/font/external_fixtures/manifest.json"
     None => "font/external_fixtures/manifest.json"
   }
-  let manifest = @fs.read_file(path).text()
+  let manifest = @fs.read_text(path)
   if !manifest.contains("pdfium_bug_1591.pdf") ||
     !manifest.contains("cmp_itext_logo.pdf") {
     fail("expected font fixture manifest entries")

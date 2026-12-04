@@ -9,7 +9,7 @@ async test "moved field end refuses deletion without publishing" {
       "<w:p><w:r><w:t>target</w:t></w:r></w:p>" +
       "<w:p><w:moveToRangeStart w:id=\"6\" w:name=\"move1\" w:author=\"a\"/><w:moveTo w:id=\"7\" w:author=\"a\"><w:r><w:fldChar w:fldCharType=\"end\"/></w:r></w:moveTo><w:moveToRangeEnd w:id=\"6\"/><w:r><w:t>keeper</w:t></w:r>"
     let input = edit_fixture(directory, "moved-field-in.docx", runs)
-    let original = @afs.read_file(input).binary()
+    let original = @afs.read_binary(input)
     for dry_run in [false, true] {
       let output = directory + "/moved-field-\{dry_run}.docx"
       let refused = try {
@@ -32,7 +32,7 @@ async test "moved field end refuses deletion without publishing" {
       }
       assert_true(refused)
       delete_nothing_written(output)
-      assert_true(@afs.read_file(input).binary() == original)
+      assert_true(@afs.read_binary(input) == original)
     }
   })
 }
@@ -67,7 +67,7 @@ async test "delete-paragraph publishes without the deleted identity" {
     assert_eq(result.report().text(), "second")
     assert_eq(result.report().successor_para_id(), Some("00000002"))
     assert_true(result.transaction().changed)
-    let published = @afs.read_file(output).binary()
+    let published = @afs.read_binary(output)
     let reread = @word.read_docx_annotated(published)
     let text = reread.result().document.to_raw_text()
     assert_true(!text.contains("second"))
@@ -321,9 +321,7 @@ async test "a queued deletion closes its story to other edits" {
     )
     let output = directory + "/compose-out.docx"
     let source = @utf8.decode(
-      @zip.read_all(@afs.read_file(input).binary())
-      .get("word/document.xml")
-      .unwrap(),
+      @zip.read_all(@afs.read_binary(input)).get("word/document.xml").unwrap(),
     )
     guard source.find("gamma") is Some(at) else { fail("fixture lost gamma") }
     async fn compose(
@@ -390,9 +388,7 @@ async test "a deletion that empties the body cannot be composed" {
     )
     let output = directory + "/empty-out.docx"
     let source = @utf8.decode(
-      @zip.read_all(@afs.read_file(input).binary())
-      .get("word/document.xml")
-      .unwrap(),
+      @zip.read_all(@afs.read_binary(input)).get("word/document.xml").unwrap(),
     )
     // The whole second paragraph: from the `<w:p>` that opens it to the
     // last paragraph close in the story.
@@ -506,7 +502,7 @@ async test "deleting a middle paragraph publishes and re-anchors" {
     )
     assert_eq(result.report().text(), "beta")
     assert_eq(result.report().successor_text(), Some("gamma"))
-    let published = @word.read_docx_annotated(@afs.read_file(output).binary())
+    let published = @word.read_docx_annotated(@afs.read_binary(output))
     let story = published.main_story_source()
     // `alpha` did not move; `gamma` took the deleted path.
     assert_eq(

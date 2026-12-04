@@ -507,7 +507,7 @@ pub async fn open_file(
 ///
 /// # Returns
 /// Parsed Workbook object
-pub async fn[R : @async/io.Reader] open_reader(
+pub async fn[R : @async/io.BinaryReader] open_reader(
   reader : R,
   password~ : String = "",
   options~ : @xlsx.Options = @xlsx.Options::new(),
@@ -536,7 +536,7 @@ pub async fn[R : @async/io.Reader] open_reader(
 ///
 /// # Returns
 /// Parsed Workbook object
-pub async fn[R : @async/io.Reader] read_zip_reader(
+pub async fn[R : @async/io.BinaryReader] read_zip_reader(
   reader : R,
   password~ : String = "",
   options~ : @xlsx.Options = @xlsx.Options::new(),

@@ -39,6 +39,13 @@ import {
 
 Call the library through its default alias `@mbtexcel` (e.g. `@mbtexcel.new_workbook()`).
 
+### Async I/O
+
+Use the async runtime bundled with MoonBit 1.0 RC1 or later. The
+`open_reader` and `read_zip_reader` APIs accept
+`moonbitlang/core/async/io.BinaryReader`. The workbook's `write` and
+`write_to` methods accept `moonbitlang/core/async/io.BinaryWriter`.
+
 ## Quick Start
 
 ### Creating and Reading Workbooks

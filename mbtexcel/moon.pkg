@@ -2,14 +2,14 @@ import {
   "moonbitlang/mbtexcel/xlsx",
   "moonbitlang/core/archive/zip",
   "moonbitlang/x/time",
-  "moonbitlang/async/io" @async/io,
+  "moonbitlang/core/async/io" @async/io,
 }
 
 import {
   // TODO(upstream): test deps should not impose on main deps  
   // test deps 
   "moonbitlang/mbtexcel/demos",
-  "moonbitlang/async",
+  "moonbitlang/core/async",
   "moonbitlang/core/encoding/utf8" @encoding/utf8,
   "moonbitlang/core/archive/zip",
   "moonbitlang/core/test",

@@ -165,8 +165,8 @@ Validate the OOXML package structure (empty problem list prints "valid"):
   $ xlsx.exe validate book.xlsx
   valid
 
-A failing native operation prints an `error:` line on stderr and exits
-non-zero. Stdout stays empty (async >= 0.21):
+A failing native operation prints an `error:` line on stderr, leaves stdout
+empty, and exits nonzero:
 
   $ xlsx.exe get missing.xlsx Sheet1 A1 > missing.out 2> missing.err; echo "exit=$?"; test ! -s missing.out && test -s missing.err
   exit=1

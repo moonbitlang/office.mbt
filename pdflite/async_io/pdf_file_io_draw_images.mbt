@@ -30,7 +30,7 @@ pub async fn pdf_draw_control_add_jpeg_file(
   let (name, path) = pdf_draw_control_image_file_spec_for_async_io(
     spec, "addjpeg",
   )
-  control.add_jpeg_data(name, @fs.read_file(path).binary())
+  control.add_jpeg_data(name, @fs.read_binary(path))
 }
 
 ///|
@@ -44,7 +44,7 @@ pub async fn pdf_backup_jpeg_dimensions(
   path_to_im~ : String = "",
 ) -> (Int32, Int32) {
   ignore(path_to_im)
-  @codec.pdf_jpeg_backup_dimensions_view(@fs.read_file(filename).binary())
+  @codec.pdf_jpeg_backup_dimensions_view(@fs.read_binary(filename))
 }
 
 ///|
@@ -59,7 +59,7 @@ pub async fn pdf_draw_control_add_png_file(
   let (name, path) = pdf_draw_control_image_file_spec_for_async_io(
     spec, "addpng",
   )
-  control.add_png_data(document, name, @fs.read_file(path).binary())
+  control.add_png_data(document, name, @fs.read_binary(path))
 }
 
 ///|
@@ -74,5 +74,5 @@ pub async fn pdf_draw_control_add_jpeg2000_file(
   let (name, path) = pdf_draw_control_image_file_spec_for_async_io(
     spec, "addjpeg2000",
   )
-  control.add_jpeg2000_data(name, @fs.read_file(path).binary())
+  control.add_jpeg2000_data(name, @fs.read_binary(path))
 }

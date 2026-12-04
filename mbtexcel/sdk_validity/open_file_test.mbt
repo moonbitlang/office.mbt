@@ -1,7 +1,7 @@
 // The two `open_file` wrappers are the only root-package tests that touch the
 // filesystem. They live here rather than beside the rest of the e2e suite
 // because they are native-only, and the package they came from compiles for js
-// as well -- which is what made their `moonbitlang/async/fs` import look
+// as well -- which is what made their `moonbitlang/core/async/fs` import look
 // unused there.
 
 ///|
@@ -13,7 +13,7 @@ async test "mbtexcel open_file wrapper" {
   let bytes = @mbtexcel.write(workbook)
   let stamp = @env.now().to_string()
   let path = "mbtexcel_open_file_\{stamp}.xlsx"
-  @async/fs.write_file(
+  @async/fs.write_binary(
     path,
     bytes,
     create_mode=CreateOrTruncate,
@@ -37,7 +37,7 @@ async test "mbtexcel open_file wrapper with transcoder branch" {
   let bytes = @mbtexcel.write(workbook)
   let stamp = @env.now().to_string()
   let path = "mbtexcel_open_file_transcoder_\{stamp}.xlsx"
-  @async/fs.write_file(
+  @async/fs.write_binary(
     path,
     bytes,
     create_mode=CreateOrTruncate,

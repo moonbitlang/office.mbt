@@ -25,7 +25,6 @@ description = "Native MoonBit DOCX to HTML/Markdown converter ported from Mammot
 
 import {
   "moonbitlang/ooxml@0.1.4",
-  "moonbitlang/async@0.22.9",
 }
 
 preferred_target = "native"

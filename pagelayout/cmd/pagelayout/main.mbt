@@ -100,7 +100,7 @@ async fn main {
   let args = if all_args.is_empty() { all_args[:] } else { all_args[1:] }
   let code = run(args)
   if code != 0 {
-    @sys.exit(code)
+    @env.exit(code)
   }
 }
 
@@ -108,7 +108,7 @@ async fn main {
 async fn run(args : ArrayView[String]) -> Int32 {
   let cmd = parse_args(args) catch {
     err => {
-      @stdio.stderr.write(err.to_string() + "\n")
+      @stdio.stderr.text.write(err.to_string() + "\n")
       return exit_usage_error
     }
   }
@@ -120,7 +120,7 @@ async fn run(args : ArrayView[String]) -> Int32 {
   match result {
     Ok(_) => exit_ok
     Err(message) => {
-      @stdio.stderr.write("pagelayout: " + message + "\n")
+      @stdio.stderr.text.write("pagelayout: " + message + "\n")
       exit_runtime_error
     }
   }
@@ -130,7 +130,7 @@ async fn run(args : ArrayView[String]) -> Int32 {
 async fn read_model(
   input : String,
 ) -> Result[(@pagelayout_ir.PageModel, Array[String]), String] {
-  let bytes = @fs.read_file(input).binary() catch {
+  let bytes = @fs.read_binary(input) catch {
     err => return Err("cannot read '" + input + "': " + err.to_string())
   }
   // read_docx rather than render_docx: the latter drops the frontend's
@@ -177,11 +177,11 @@ async fn render_svg(input : String, output : String) -> Result[Unit, String] {
       let pages = @svg.render_pages(model)
       for index, page in pages {
         let path = page_path(output, index, pages.length())
-        @fs.write_file(path, @utf8.encode(page), create_mode=CreateOrTruncate) catch {
+        @fs.write_binary(path, @utf8.encode(page), create_mode=CreateOrTruncate) catch {
           err => return Err("cannot write '" + path + "': " + err.to_string())
         }
       }
-      @stdio.stdout.write("wrote \{pages.length()} page(s)\n")
+      @stdio.stdout.text.write("wrote \{pages.length()} page(s)\n")
       Ok(())
     }
   }
@@ -199,10 +199,10 @@ async fn render_pdf_file(
       let bytes = @pdf.render_pdf(model) catch {
         err => return Err("cannot build PDF: " + err.to_string())
       }
-      @fs.write_file(output, bytes, create_mode=CreateOrTruncate) catch {
+      @fs.write_binary(output, bytes, create_mode=CreateOrTruncate) catch {
         err => return Err("cannot write '" + output + "': " + err.to_string())
       }
-      @stdio.stdout.write("wrote \{model.pages.length()} page(s)\n")
+      @stdio.stdout.text.write("wrote \{model.pages.length()} page(s)\n")
       Ok(())
     }
   }
@@ -284,32 +284,32 @@ async fn info(input : String, json : Bool) -> Result[Unit, String] {
           "pdf_unembeddable_images": Json(dropped_images),
           "not_laid_out": Json(unsupported.length()),
         }
-        @stdio.stdout.write(report.stringify() + "\n")
+        @stdio.stdout.text.write(report.stringify() + "\n")
       } else {
-        @stdio.stdout.write("pages: \{model.pages.length()}\n")
-        @stdio.stdout.write("page size: \{width} x \{height} pt\n")
-        @stdio.stdout.write("fonts: \{model.fonts.length()}\n")
-        @stdio.stdout.write("runs: \{runs}\n")
-        @stdio.stdout.write("characters: \{characters}\n")
+        @stdio.stdout.text.write("pages: \{model.pages.length()}\n")
+        @stdio.stdout.text.write("page size: \{width} x \{height} pt\n")
+        @stdio.stdout.text.write("fonts: \{model.fonts.length()}\n")
+        @stdio.stdout.text.write("runs: \{runs}\n")
+        @stdio.stdout.text.write("characters: \{characters}\n")
         for entry in uncovered {
           let (codepoint, count) = entry
-          @stdio.stdout.write(
+          @stdio.stdout.text.write(
             "dropped: U+\{codepoint.to_string(radix=16).to_upper()} x\{count} (neither the run's face nor the CJK fallback has this glyph)\n",
           )
         }
         for entry in unembeddable {
           let (reason, count) = entry
-          @stdio.stdout.write(
+          @stdio.stdout.text.write(
             "dropped image (pdf backend): \{reason} x\{count}\n",
           )
         }
         // content the DOCX frontend declined never reaches a backend, so
         // it is invisible to both checks above
         for entry in unsupported {
-          @stdio.stdout.write("not laid out: \{entry}\n")
+          @stdio.stdout.text.write("not laid out: \{entry}\n")
         }
         for violation in violations {
-          @stdio.stdout.write("violation: \{violation}\n")
+          @stdio.stdout.text.write("violation: \{violation}\n")
         }
       }
       Ok(())

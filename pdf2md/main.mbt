@@ -45,10 +45,8 @@ async fn main {
 
 ///|
 async fn pdf2md_convert_file(input_path : String, output_path : String) -> Unit {
-  let markdown = @markdown.pdf_bytes_to_markdown(
-    @fs.read_file(input_path).binary(),
-  )
-  @fs.write_file(
+  let markdown = @markdown.pdf_bytes_to_markdown(@fs.read_binary(input_path))
+  @fs.write_binary(
     output_path,
     @utf8.encode(markdown),
     create_mode=CreateOrTruncate,

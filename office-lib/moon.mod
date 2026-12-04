@@ -17,8 +17,7 @@ import {
   "moonbitlang/ooxml@0.1.4",
   "moonbitlang/mbtexcel@0.4.0",
   "moonbitlang/docx2html@0.8.0",
-  "moonbitlang/async@0.22.9",
-  "moonbitlang/x@0.5.6",
+  "moonbitlang/x@0.5.10",
 }
 
 preferred_target = "native"

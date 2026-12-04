@@ -1,13 +1,13 @@
 ----
 import {
-  "moonbitlang/async@0.22.11",
-  "moonbitlang/async@0.22.11/fs",
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
   "moonbitlang/core/env",
 }
 ----
 
 ///|
-// Generates pdflite/font/standard14/pdf_standard14_kern_pairs.mbt: the
+// Generates pdflite/font/standard14/pdf_standard14_kern_pairs_data.mbt: the
 // kerning pairs of the 14 standard fonts by glyph name, from Adobe's Core 14
 // AFM files (all their KPX pairs, unencoded glyphs included).
 //
@@ -99,7 +99,7 @@ async fn main {
   let dispatch : Array[(String, String?)] = []
   for entry in fonts {
     let (variant, name) = entry
-    let afm = @fs.read_file("\{dir}/\{name}.afm").text()
+    let afm = @fs.read_text("\{dir}/\{name}.afm")
     let table = compact_pairs(afm)
     if table.is_empty() {
       dispatch.push((variant, None))
@@ -130,7 +130,7 @@ async fn main {
     }
   }
   out.write_string("  }\n}\n")
-  @fs.write_file(
+  @fs.write_text(
     "pdflite/font/standard14/pdf_standard14_kern_pairs_data.mbt",
     out.to_string(),
     create_mode=CreateOrTruncate,

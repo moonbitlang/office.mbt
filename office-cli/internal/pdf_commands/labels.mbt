@@ -64,7 +64,7 @@ async fn pdflite_cmd_labels_execute(
       )
     }
     "import" => {
-      let bytes = @fs.read_file(pdflite_cmd_single_value(args, "labels")).binary()
+      let bytes = @fs.read_binary(pdflite_cmd_single_value(args, "labels"))
       let updated = document.add_page_labels_json(
         @json.parse(@utf8.decode(bytes)),
       )

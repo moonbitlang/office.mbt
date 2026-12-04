@@ -16,12 +16,11 @@ import {
   "moonbitlang/pdflite@0.4.4",
   "moonbitlang/ooxml@0.1.4",
   "moonbitlang/office-lib@0.8.0",
-  "moonbitlang/async@0.22.9",
   "moonbitlang/docx2html@0.8.0",
   "moonbitlang/mbtexcel@0.4.0",
   "moonbitlang/pagelayout@0.8.4",
-  "moonbitlang/x@0.5.6",
-  "moonbit-community/unicode@0.6.0",
+  "moonbitlang/x@0.5.10",
+  "moonbit-community/unicode@0.8.1",
 }
 
 preferred_target = "native"

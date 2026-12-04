@@ -2,20 +2,20 @@ import {
   "moonbitlang/office-lib" @office,
   "moonbitlang/ooxml/opc" @opc_zip,
   "moonbitlang/core/archive/zip",
-  "moonbitlang/async",
-  "moonbitlang/async/fs" @afs,
-  "moonbitlang/async/os_error",
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs" @afs,
+  "moonbitlang/core/async/os_error",
   "moonbitlang/core/debug",
   "moonbitlang/core/env",
   "moonbitlang/core/sorted_map",
-  "moonbitlang/x/path",
+  "moonbitlang/core/path",
 }
 
 import {
   "moonbitlang/mbtexcel" @excel,
   "moonbitlang/docx2html/testutil/zip_fixture",
   "moonbitlang/docx2html" @word,
-  "moonbitlang/async",
+  "moonbitlang/core/async",
   "moonbitlang/core/encoding/utf8",
 } for "test"
 
@@ -23,7 +23,7 @@ import {
   "moonbitlang/mbtexcel" @excel,
   "moonbitlang/docx2html" @word,
   "moonbitlang/docx2html/splice",
-  "moonbitlang/async",
+  "moonbitlang/core/async",
   "moonbitlang/core/encoding/utf8",
 } for "wbtest"
 

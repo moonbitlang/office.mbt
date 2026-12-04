@@ -16,8 +16,8 @@ import {
   "moonbitlang/docx2html/core" @docx_core,
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/encoding/utf16",
-  "moonbitlang/async",
-  "moonbitlang/async/fs" @afs,
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs" @afs,
 } for "test"
 
 supported_targets = "native+wasm"

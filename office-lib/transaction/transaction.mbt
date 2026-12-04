@@ -122,7 +122,20 @@ fn no_transaction_faults() -> TransactionFaults {
 
 ///|
 fn path_text(path : @path.Path) -> String {
-  "\{path}"
+  path.to_string()
+}
+
+///|
+#cfg(any(target="wasm", all(target="native", platform="windows")))
+fn resolve_transaction_path(path : String) -> String raise TransactionError {
+  @path.Path(path).resolve().to_string() catch {
+    CurrentDirectoryUnavailable =>
+      raise transaction_error(
+        "office.transaction.invalid_options",
+        "cannot resolve path because the current directory is unavailable",
+        details=Json::object({ "file": Json::string(bounded_text(path, 160)) }),
+      )
+  }
 }
 
 ///|
@@ -194,7 +207,7 @@ fn fully_qualified_windows_path(path : String) -> String raise TransactionError 
         )
     }
   } else {
-    path_text(@path.Path(normalized).resolve())
+    resolve_transaction_path(normalized)
   }
 }
 
@@ -215,8 +228,8 @@ fn filesystem_path(path : String) -> String {
 
 ///|
 #cfg(target="wasm")
-fn filesystem_path(path : String) -> String {
-  path_text(@path.Path(normalize_path_separators(path)).resolve())
+fn filesystem_path(path : String) -> String raise TransactionError {
+  resolve_transaction_path(normalize_path_separators(path))
 }
 
 ///|
@@ -231,9 +244,7 @@ fn reject_ambiguous_platform_path(
   path : String,
   label : String,
 ) -> Unit raise TransactionError {
-  let resolved = path_text(
-    @path.Path(normalize_path_separators(path)).resolve(),
-  )
+  let resolved = filesystem_path(path)
   if resolved.has_prefix("//") {
     raise transaction_error(
       "office.transaction.invalid_options",
@@ -1140,7 +1151,7 @@ async fn publish_candidate(
               }
             None => ()
           }
-          @afs.write_file(
+          @afs.write_binary(
             policy.source_target,
             replacement,
             create_mode=if faults.relocate_parent_to is Some(_) {
@@ -1172,7 +1183,7 @@ async fn publish_candidate(
     if policy.mode is Output || policy.mode is Create {
       match faults.concurrent_destination {
         Some(replacement) =>
-          @afs.write_file(
+          @afs.write_binary(
             policy.destination_target,
             replacement,
             create_mode=CreateNew,
@@ -1204,7 +1215,7 @@ async fn publish_candidate(
     let parent_synced = @async.protect_from_cancel(() => {
       match faults.post_rename_release {
         Some(release) => {
-          @afs.write_file(
+          @afs.write_binary(
             release + ".ready",
             b"ready",
             create_mode=CreateNew,
@@ -1243,7 +1254,7 @@ fn append_platform_warnings(
   if committed {
     warnings.push(
       @office.protocol_warning(
-        "office.transaction.path_based_commit_semantics", "publication uses moonbitlang/async path APIs; atomic rename is guaranteed, but hostile concurrent directory-entry replacement is outside the portable contract",
+        "office.transaction.path_based_commit_semantics", "publication uses moonbitlang/core/async path APIs; atomic rename is guaranteed, but hostile concurrent directory-entry replacement is outside the portable contract",
       ),
     )
   }
@@ -1274,7 +1285,7 @@ fn append_platform_warnings(
   if committed {
     warnings.push(
       @office.protocol_warning(
-        "office.transaction.path_based_commit_semantics", "publication uses moonbitlang/async path APIs; atomic rename is guaranteed, but hostile concurrent directory-entry replacement is outside the portable contract",
+        "office.transaction.path_based_commit_semantics", "publication uses moonbitlang/core/async path APIs; atomic rename is guaranteed, but hostile concurrent directory-entry replacement is outside the portable contract",
       ),
     )
     warnings.push(
@@ -1316,7 +1327,7 @@ async fn transact_with_identifier_and_faults(
   )
   match post_read_release {
     Some(release) => {
-      @afs.write_file(
+      @afs.write_binary(
         release + ".ready",
         b"ready",
         create_mode=CreateNew,

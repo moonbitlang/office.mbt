@@ -123,7 +123,7 @@ async fn pdflite_cmd_metadata_execute(
       pdf_candidate(updated, pdflite_cmd_single_value(args, "output"))
     }
     "import" => {
-      let bytes = @fs.read_file(pdflite_cmd_single_value(args, "xml")).binary()
+      let bytes = @fs.read_binary(pdflite_cmd_single_value(args, "xml"))
       ignore(@pdf.pdf_xmltree_of_bytes(bytes))
       pdf_candidate(
         document.set_metadata_from_bytes(bytes),

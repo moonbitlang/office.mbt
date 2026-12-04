@@ -15,7 +15,7 @@ async test "issues scan reports cached formula error values with locations" {
   @async.with_task_group() <| group => {
     let directory = @afs.tmpdir(prefix="office-validate-scan-")
     group.add_defer() <| () => {
-      @async.protect_from_cancel(() => @afs.rmdir(directory, recursive=true))
+      @async.protect_from_cancel(() => @afs.remove(directory, recursive=true))
     }
     let workbook = @xlsx.Workbook::new()
     let sheet = workbook.add_sheet("Data")
@@ -50,12 +50,12 @@ async test "validate gate findings are empty for a freshly written workbook" {
   @async.with_task_group() <| group => {
     let directory = @afs.tmpdir(prefix="office-validate-gate-")
     group.add_defer() <| () => {
-      @async.protect_from_cancel(() => @afs.rmdir(directory, recursive=true))
+      @async.protect_from_cancel(() => @afs.remove(directory, recursive=true))
     }
     let workbook = @xlsx.Workbook::new()
     ignore(workbook.add_sheet("Sheet1"))
     let path = directory + "/clean.xlsx"
-    @afs.write_file(
+    @afs.write_binary(
       path,
       @xlsx.write(workbook),
       create_mode=CreateNew,
@@ -97,7 +97,7 @@ async fn write_probe_package(
   bytes : Bytes,
 ) -> String {
   let path = directory + "/" + name
-  @afs.write_file(path, bytes, create_mode=CreateNew, permission=0o600)
+  @afs.write_binary(path, bytes, create_mode=CreateNew, permission=0o600)
   path
 }
 
@@ -109,7 +109,7 @@ async test "dangling relationships classify at the detector and the failure enve
   @async.with_task_group() <| group => {
     let directory = @afs.tmpdir(prefix="office-validate-dangling-")
     group.add_defer() <| () => {
-      @async.protect_from_cancel(() => @afs.rmdir(directory, recursive=true))
+      @async.protect_from_cancel(() => @afs.remove(directory, recursive=true))
     }
     let workbook = @xlsx.Workbook::new()
     ignore(workbook.add_sheet("Sheet1"))
@@ -173,7 +173,7 @@ async test "formula scan requires formulas and bounds its report" {
   @async.with_task_group() <| group => {
     let directory = @afs.tmpdir(prefix="office-validate-formula-")
     group.add_defer() <| () => {
-      @async.protect_from_cancel(() => @afs.rmdir(directory, recursive=true))
+      @async.protect_from_cancel(() => @afs.remove(directory, recursive=true))
     }
     let workbook = @xlsx.Workbook::new()
     let sheet = workbook.add_sheet("Data")
@@ -223,7 +223,7 @@ async test "formula scan propagates cancellation" {
   @async.with_task_group() <| group => {
     let directory = @afs.tmpdir(prefix="office-validate-cancel-")
     group.add_defer() <| () => {
-      @async.protect_from_cancel(() => @afs.rmdir(directory, recursive=true))
+      @async.protect_from_cancel(() => @afs.remove(directory, recursive=true))
     }
     let workbook = @xlsx.Workbook::new()
     let sheet = workbook.add_sheet("Data")
@@ -257,7 +257,7 @@ async test "docx issues report annotation warnings" {
   @async.with_task_group() <| group => {
     let directory = @afs.tmpdir(prefix="office-validate-docx-")
     group.add_defer() <| () => {
-      @async.protect_from_cancel(() => @afs.rmdir(directory, recursive=true))
+      @async.protect_from_cancel(() => @afs.remove(directory, recursive=true))
     }
     let tampered = rebuild_package_part(
       @word.new_blank_docx(),

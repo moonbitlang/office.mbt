@@ -17,7 +17,7 @@ async fn run_batch(matches : @argparse.Matches) -> Unit {
       "docx: refusing to write '\{output}': it already exists (batch creates NEW documents only; it cannot preserve parts of an existing file)",
     )
   }
-  let script_text = @afs.read_file(script_path).text()
+  let script_text = @afs.read_text(script_path)
   @batch.check_script_text(script_text) catch {
     BatchError(message) => raise @cli.CliError("error: \{message}")
   }
@@ -31,7 +31,7 @@ async fn run_batch(matches : @argparse.Matches) -> Unit {
   // Image paths resolve relative to the current directory.
   let images : Map[String, Bytes] = Map([])
   for path in script.image_paths() {
-    images[path] = @afs.read_file(path).binary() catch {
+    images[path] = @afs.read_binary(path) catch {
       err => {
         let at = match script.image_reference(path) {
           Some(at) => " (referenced at \{at})"
@@ -246,7 +246,7 @@ async fn write_atomically(output : String, bytes : Bytes) -> Unit {
     let file = @afs.open(temp, mode=WriteOnly, create_mode=CreateNew, sync=Data) catch {
       // Only an existing name (leftover or concurrent temp) is worth the
       // next suffix; EACCES/ENOENT/etc. would fail identically 100 times.
-      @os_error.OSError(_, ..) as os_error if os_error.is_EEXIST() => continue
+      @os_error.OsError(AlreadyExists, ..) => continue
       err =>
         raise @cli.CliError(
           "docx: could not create a temporary file '\{temp}': \{err}",
@@ -264,7 +264,10 @@ async fn write_atomically(output : String, bytes : Bytes) -> Unit {
         }
       }
       file.write(bytes) catch {
-        err => raise @cli.CliError("docx: could not write '\{temp}': \{err}")
+        err =>
+          raise @cli.CliError(
+            "docx: could not write '\{temp}': \{(err : Error).to_string()}",
+          )
       }
     }
     file.close()

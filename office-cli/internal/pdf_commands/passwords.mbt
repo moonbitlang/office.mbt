@@ -14,7 +14,7 @@ async fn pdflite_cmd_password_value(
       @utf8.encode(value)
     })
   }
-  Some(@fs.read_file(path).binary())
+  Some(@fs.read_binary(path))
 }
 
 ///|

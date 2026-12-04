@@ -227,7 +227,7 @@ directory. The transaction then:
 
 Therefore malformed fragments, relationship regressions, main-part changes,
 source races, validation failures, and publication failures leave the input
-unchanged. Native and Wasm use the same `moonbitlang/async` I/O path; this
+unchanged. Native and Wasm use the same `moonbitlang/core/async` I/O path; this
 feature adds no project C stubs. Individually valid packages are also rejected
 before publication when the concurrently retained input and candidate
 materializations would exceed the transaction-wide envelope.

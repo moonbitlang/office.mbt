@@ -3,7 +3,7 @@ async fn with_xlsx_transaction_dir(run : async (String) -> Unit) -> Unit {
   @async.with_task_group() <| group => {
     let directory = @afs.tmpdir(prefix="office-xlsx-transaction-")
     group.add_defer() <| () => {
-      @async.protect_from_cancel(() => @afs.rmdir(directory, recursive=true))
+      @async.protect_from_cancel(() => @afs.remove(directory, recursive=true))
     }
     run(directory)
   }
@@ -19,7 +19,7 @@ fn xlsx_transaction_fixture() -> Bytes raise {
 
 ///|
 async fn write_xlsx_transaction_file(path : String, bytes : Bytes) -> Unit {
-  @afs.write_file(path, bytes, create_mode=CreateNew, permission=0o600)
+  @afs.write_binary(path, bytes, create_mode=CreateNew, permission=0o600)
 }
 
 ///|
@@ -63,7 +63,7 @@ async test "fresh XLSX creation uses complete validation and atomic publication"
     )
     assert_eq(result.transaction.validations[1].name, "office-portable-opc")
     assert_eq(result.transaction.validations[2].name, "office-xlsx-bounded")
-    let reopened = @excel.read(@afs.read_file(output).binary())
+    let reopened = @excel.read(@afs.read_binary(output))
     assert_eq(reopened.get_sheet_list(), ["Data"])
     assert_true(result.transaction.preservation.added.length() > 0)
   })
@@ -114,7 +114,7 @@ async test "XLSX batch applies once and reports full rewrite preservation" {
     let warnings = result.transaction.warning_records()
     assert_true(warnings.length() >= 1)
     assert_eq(warnings[0].code, "office.xlsx.full_rewrite")
-    let reopened = @excel.read(@afs.read_file(input).binary())
+    let reopened = @excel.read(@afs.read_binary(input))
     assert_eq(reopened.get_cell("Data", "A1"), Some("after"))
     assert_eq(reopened.get_cell_formula("Data", "B1"), Some("LEN(A1)"))
     assert_true(reopened.get_cell_style("Data", "A1").unwrap_or(0) > 0)
@@ -141,7 +141,7 @@ async test "XLSX dry-run validates the candidate without publishing" {
     assert_true(result.transaction.dry_run)
     assert_false(result.transaction.committed)
     assert_true(result.transaction.changed)
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
     assert_false(@afs.exists(output))
   })
 }
@@ -166,7 +166,7 @@ async test "XLSX operation failure leaves source and destination untouched" {
       result.transaction
     })
     assert_eq(code, "office.xlsx.batch_operation_failed")
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
     assert_false(@afs.exists(output))
   })
 }
@@ -191,7 +191,7 @@ async test "XML-forbidden batch text cannot publish a candidate" {
       result.transaction
     })
     assert_eq(code, "office.xlsx.serialization_failed")
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
     assert_false(@afs.exists(output))
   })
 }
@@ -216,7 +216,7 @@ async test "XLSX batch rejects projected cell growth before application" {
       result.transaction
     })
     assert_eq(code, "office.transaction.resource_limit_exceeded")
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
     assert_false(@afs.exists(output))
   })
 }
@@ -250,7 +250,7 @@ async test "oversized relationship metadata fails closed before publication" {
       result.transaction
     })
     assert_eq(code, "office.transaction.resource_limit_exceeded")
-    assert_eq(@afs.read_file(input).binary(), hostile)
+    assert_eq(@afs.read_binary(input), hostile)
     assert_false(@afs.exists(output))
   })
 }
@@ -278,7 +278,7 @@ async test "XLSX batch preflights table header synthesis before application" {
       result.transaction
     })
     assert_eq(code, "office.transaction.resource_limit_exceeded")
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
     assert_false(@afs.exists(output))
   })
 }
@@ -300,6 +300,6 @@ async test "zero-op in-place XLSX batch reuses exact source bytes" {
     assert_false(result.transaction.committed)
     assert_true(result.transaction.preservation.whole_file_identical)
     assert_eq(result.transaction.warning_records().length(), 0)
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
   })
 }

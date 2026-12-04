@@ -79,7 +79,7 @@ async test "fresh creation no-replace loses safely to a concurrent destination" 
       )
     })
     assert_eq(code, "office.transaction.output_exists")
-    assert_eq(@afs.read_file(output).binary(), concurrent)
+    assert_eq(@afs.read_binary(output), concurrent)
     wb_assert_no_temp(directory)
   })
 }

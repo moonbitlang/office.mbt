@@ -22,18 +22,24 @@ fn sdk_raw_transaction_mutation(
 
 ///|
 async fn sdk_write_raw(path : String, bytes : Bytes) -> Unit {
-  @afs.write_file(path, bytes, create_mode=CreateNew, permission=0o600)
+  @afs.write_binary(path, bytes, create_mode=CreateNew, permission=0o600)
 }
 
 ///|
 async fn validate_raw_with_sdk(script : String, path : String) -> Unit {
   let command = "../scripts/\{script} \"\{path}\""
-  let (code, stdout, stderr) = @process.collect_output("bash", ["-lc", command])
-  if code != 0 {
-    let out = stdout.text() catch { _ => "<non-UTF-8 stdout>" }
-    let err = stderr.text() catch { _ => "<non-UTF-8 stderr>" }
+  let result = @process.run(
+    "bash",
+    ["-lc", command],
+    stdout=Collect,
+    stderr=Collect,
+    accepted_exit_code=_ => true,
+  )
+  if result.exit_code != 0 {
+    let out = result.stdout_text() catch { _ => "<non-UTF-8 stdout>" }
+    let err = result.stderr_text() catch { _ => "<non-UTF-8 stderr>" }
     fail(
-      "OpenXML SDK validation failed (exit=\{code}) for \{path}\nstdout:\n\{out}\nstderr:\n\{err}",
+      "OpenXML SDK validation failed (exit=\{result.exit_code}) for \{path}\nstdout:\n\{out}\nstderr:\n\{err}",
     )
   }
 }
@@ -43,7 +49,7 @@ async test "raw transaction outputs pass Microsoft OpenXML validation" {
   @async.with_task_group() <| group => {
     let directory = @afs.tmpdir(prefix="office-raw-sdk-")
     group.add_defer() <| () => {
-      @async.protect_from_cancel(() => @afs.rmdir(directory, recursive=true))
+      @async.protect_from_cancel(() => @afs.remove(directory, recursive=true))
     }
 
     let docx_input = "\{directory}/input.docx"
@@ -75,11 +81,7 @@ async test "raw transaction outputs pass Microsoft OpenXML validation" {
     )
     assert_true(docx_report.committed)
     assert_true(
-      @raw.raw_read(
-        docx_output,
-        @afs.read_file(docx_output).binary(),
-        "/document",
-      )
+      @raw.raw_read(docx_output, @afs.read_binary(docx_output), "/document")
       .xml_text()
       .contains("raw sdk docx"),
     )
@@ -109,11 +111,7 @@ async test "raw transaction outputs pass Microsoft OpenXML validation" {
     )
     assert_true(xlsx_report.committed)
     assert_true(
-      @raw.raw_read(
-        xlsx_output,
-        @afs.read_file(xlsx_output).binary(),
-        "/sheet[1]",
-      )
+      @raw.raw_read(xlsx_output, @afs.read_binary(xlsx_output), "/sheet[1]")
       .xml_text()
       .contains("raw sdk xlsx"),
     )

@@ -567,22 +567,22 @@ moon run --target native -c $'#cfg(target="native")\nfn target_name() -> String 
 MoonBit async has no `await` keyword — async functions call other async functions directly.
 
 - Keep CPU-bound pure transformations over `Bytes` synchronous.
-- Make filesystem/network entry points async when they touch `moonbitlang/async`.
+- Make filesystem/network entry points async when they touch `moonbitlang/core/async`.
 - Prefer async wrappers that load file contents into `Bytes`, then call the synchronous core. This avoids making every recursive helper async.
-- Async entry points and async tests need `moonbitlang/async` in the relevant `moon.pkg`; syntax alone is not enough.
+- Async entry points and async tests need `moonbitlang/core/async` in the relevant `moon.pkg`; syntax alone is not enough.
 - Async functions can raise by default. Do not add `raise` to async functions just to propagate errors; add `noraise` only when the async function must reject unhandled errors.
 
 ```sh
 moon run --target native -c 'async fn main { println("async ok") }'
-# Error: Cannot use `async fn main`: package moonbitlang/async is not imported.
+# Error: Cannot use `async fn main`: package moonbitlang/core/async is not imported.
 ```
 
 ```sh
-moon run --target native -c $'import {\n  "moonbitlang/async",\n  "moonbitlang/async/fs" @fs,\n}\nasync fn main {\n  try @fs.read_file("/tmp/definitely-missing-fixture") catch {\n    _ => println(true)\n  } noraise {\n    _ => println(false)\n  }\n}'
+moon run --target native -c=$'----\nimport {\n  "moonbitlang/core/async",\n  "moonbitlang/core/async/fs" @fs,\n}\n----\nasync fn main {\n  try @fs.read_binary("/tmp/definitely-missing-fixture") catch {\n    _ => println(true)\n  } noraise {\n    _ => println(false)\n  }\n}'
 # true
 ```
 
-If a port should keep its pure core available on non-native targets, put async/file-system wrappers in a native-only package rather than importing async into the core. Imports are package-level; `supported_targets = "+native"` controls backend inclusion. A single test file can be target-gated with `options(targets: { "file_test.mbt": [ "native" ] })`, but imports remain package-level and may report unused on non-native checks.
+If a port should keep its pure core available on non-native targets, put async/file-system wrappers in a native-only package rather than importing async into the core. Imports are package-level; `supported_targets = "+native"` controls backend inclusion. A single test file can be target-gated with `options(targets: { "file_test.mbt": [ "native" ] })`, and `#cfg(target="native")` on the corresponding import block keeps it out of other builds.
 
 ## Testing
 

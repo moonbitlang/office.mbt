@@ -1,11 +1,11 @@
 import {
   "moonbitlang/office-lib/transaction",
   "moonbitlang/docx2html" @word,
-  "moonbitlang/async",
-  "moonbitlang/async/fs" @afs,
-  "moonbitlang/async/process",
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs" @afs,
+  "moonbitlang/core/async/process",
   "moonbitlang/core/env",
-  "moonbitlang/x/path",
+  "moonbitlang/core/path",
 } for "test"
 
 supported_targets = "native"

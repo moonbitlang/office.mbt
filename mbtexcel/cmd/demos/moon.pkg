@@ -1,7 +1,7 @@
 import {
   "moonbitlang/mbtexcel/demos" @demo_api,
   "moonbitlang/mbtexcel/xlsx",
-  "moonbitlang/async/fs" @async/fs,
+  "moonbitlang/core/async/fs" @async/fs,
   "moonbitlang/core/env",
 }
 

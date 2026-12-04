@@ -129,7 +129,7 @@ async fn run_import_csv(m : @argparse.Matches) -> Unit {
   let input = arg(m, "input")
   let output = arg(m, "output")
   let sheet = arg(m, "sheet")
-  let text = @encoding/utf8.decode(@async/fs.read_file(input).binary())
+  let text = @encoding/utf8.decode(@async/fs.read_binary(input))
   let rows = parse_csv(text)
   let workbook = @lib.new_workbook()
   ignore(workbook.add_sheet(sheet))
@@ -163,7 +163,7 @@ async fn run_view(m : @argparse.Matches) -> Unit {
 async fn run_validate(m : @argparse.Matches) -> Unit {
   // Validate the file's own bytes, not a re-serialized copy: opening and
   // rewriting would hide input-package defects the reader tolerates.
-  let bytes = @async/fs.read_file(arg(m, "file")).binary()
+  let bytes = @async/fs.read_binary(arg(m, "file"))
   let problems = @xl.validate_ooxml_package(bytes)
   if problems.length() == 0 {
     println("valid")
@@ -176,7 +176,7 @@ async fn run_validate(m : @argparse.Matches) -> Unit {
 
 ///|
 async fn write_file(path : String, bytes : Bytes) -> Unit {
-  @async/fs.write_file(
+  @async/fs.write_binary(
     path,
     bytes,
     create_mode=CreateOrTruncate,

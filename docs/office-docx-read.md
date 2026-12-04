@@ -174,7 +174,7 @@ but remains discoverable through an exact `--id` query.
 
 ## Limits
 
-The implementation uses `moonbitlang/async` for bounded file I/O and has no C
+The implementation uses `moonbitlang/core/async` for bounded file I/O and has no C
 stub. Default and hard user-facing limits are:
 
 | resource | default | hard limit |

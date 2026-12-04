@@ -28,7 +28,7 @@ async test "image fixture manifest documents optional downloads" {
     Some(current_dir) => current_dir + "/image/external_fixtures/manifest.json"
     None => "image/external_fixtures/manifest.json"
   }
-  let manifest = @fs.read_file(path).text()
+  let manifest = @fs.read_text(path)
   if !manifest.contains("pdflatex-image.pdf") ||
     !manifest.contains("imagemagick-CCITTFaxDecode.pdf") {
     fail("expected image fixture manifest entries")

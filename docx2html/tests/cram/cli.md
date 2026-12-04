@@ -59,8 +59,8 @@ image-written
 
 ## Error Output Stream
 
-With async >= 0.21, a native CLI failure writes its diagnostic to stderr,
-leaves stdout empty, and exits nonzero.
+A native CLI failure writes its diagnostic to stderr, leaves stdout empty,
+and exits nonzero.
 
 ```mooncram
 $ docx2html.exe no-such-file.docx > missing.out 2> missing.err; echo "exit=$?"; test ! -s missing.out && test -s missing.err

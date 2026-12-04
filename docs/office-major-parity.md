@@ -711,7 +711,7 @@ X1 changes the SDK boundary only and introduces no C stubs.
 The unified CLI now advertises XLSX support for `outline`, `get`, `text`, and
 `query` only after their end-to-end implementations are present:
 
-- one `moonbitlang/async` bounded file read, validated format dispatch, and one
+- one `moonbitlang/core/async` bounded file read, validated format dispatch, and one
   limited ZIP snapshot feed the provenance-checked archive-backed XLSX parser;
 - workbook, name-keyed sheet, cell, and normalized range selectors resolve to
   canonical `/xlsx/...` paths; positional sheet input is canonicalized to a

@@ -3,7 +3,7 @@ async test "PPTX creation publishes atomically and respects dry-run and overwrit
   @async.with_task_group() <| group => {
     let directory = @afs.tmpdir(prefix="office-pptx-")
     group.add_defer() <| () => {
-      @async.protect_from_cancel(() => @afs.rmdir(directory, recursive=true))
+      @async.protect_from_cancel(() => @afs.remove(directory, recursive=true))
     }
     let path = directory + "/deck.pptx"
     let dry = @pptx.create_presentation(
@@ -19,7 +19,7 @@ async test "PPTX creation publishes atomically and respects dry-run and overwrit
       title="Hello 世界",
     )
     debug_inspect(created.committed, content="true")
-    let original = @afs.read_file(path).binary()
+    let original = @afs.read_binary(path)
     debug_inspect(
       @pptx.read_presentation(original).slides[0].text,
       content="\"Hello 世界\"",
@@ -37,14 +37,14 @@ async test "PPTX creation publishes atomically and respects dry-run and overwrit
       },
       content="true",
     )
-    debug_inspect(@afs.read_file(path).binary() == original, content="true")
+    debug_inspect(@afs.read_binary(path) == original, content="true")
     let replacement = @pptx.create_presentation(
       @transaction.create_transaction_options(path, overwrite=true),
       title="Replace",
     )
     debug_inspect(replacement.committed, content="true")
     debug_inspect(
-      @pptx.read_presentation(@afs.read_file(path).binary()).slides[0].text,
+      @pptx.read_presentation(@afs.read_binary(path)).slides[0].text,
       content="\"Replace\"",
     )
     let invalid = directory + "/invalid.pptx"

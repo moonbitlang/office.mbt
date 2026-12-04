@@ -26,7 +26,7 @@ async fn run_annotate_add(matches : @argparse.Matches) -> Unit {
   let to_flag = first_value(matches, "to")
   // Branch-exclusive comment source.
   let spec = comment_spec_from_flags(matches)
-  let original = @afs.read_file(input).binary()
+  let original = @afs.read_binary(input)
   let annotated = @docx2html.read_docx_annotated(original) catch {
     err =>
       raise @cli.CliError(
@@ -331,7 +331,7 @@ async fn comment_spec_from_flags(
           "error: --author/--initials/--date are rejected with --json (the envelope owns all metadata)",
         )
       }
-      let envelope_text = @afs.read_file(envelope_path).text()
+      let envelope_text = @afs.read_text(envelope_path)
       @batch.check_script_text(envelope_text) catch {
         BatchError(message) => raise @cli.CliError("error: \{message}")
       }
@@ -376,7 +376,7 @@ async fn run_annotate_reply(matches : @argparse.Matches) -> Unit {
   }
   let parent_id = required_value(matches, "comment")
   let spec = comment_spec_from_flags(matches)
-  let original = @afs.read_file(input).binary()
+  let original = @afs.read_binary(input)
   let annotated = @docx2html.read_docx_annotated(original) catch {
     err =>
       raise @cli.CliError(
@@ -440,7 +440,7 @@ async fn run_annotate_resolution(
     )
   }
   let comment_id = required_value(matches, "comment")
-  let original = @afs.read_file(input).binary()
+  let original = @afs.read_binary(input)
   let annotated = @docx2html.read_docx_annotated(original) catch {
     err =>
       raise @cli.CliError(

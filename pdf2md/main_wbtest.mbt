@@ -119,7 +119,7 @@ async test "pdf2md converts a checked-in PDF fixture to a Markdown file" {
   pdf2md_ensure_output_dir_for_test()
   pdf2md_remove_if_exists_for_test(output)
   pdf2md_convert_file(input, output)
-  let text = @utf8.decode_lossy(@fs.read_file(output).binary())
+  let text = @utf8.decode_lossy(@fs.read_binary(output))
   pdf2md_assert_contains_for_test(text, "Hello from Pandoc.")
   pdf2md_remove_if_exists_for_test(output)
 }

@@ -5,7 +5,7 @@
 // run on js or wasm.
 //
 // Keeping them in their own `supported_targets = "native"` package is what lets
-// `moonbitlang/async/fs`, `moonbitlang/async/process` and
+// `moonbitlang/core/async/fs`, `moonbitlang/core/async/process` and
 // `moonbitlang/mbtexcel/batch` be declared where they are actually used -- in the
 // root package, which also compiles for js, they were reported
 // `unused_package` there because js compiles none of these files.
@@ -18,9 +18,9 @@ import {
   "moonbitlang/mbtexcel/xlsx",
   "moonbitlang/mbtexcel/demos",
   "moonbitlang/mbtexcel/batch",
-  "moonbitlang/async",
-  "moonbitlang/async/fs" @async/fs,
-  "moonbitlang/async/process",
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs" @async/fs,
+  "moonbitlang/core/async/process",
   "moonbitlang/core/env",
   "moonbitlang/core/json",
   "moonbitlang/core/encoding/utf8" @encoding/utf8,

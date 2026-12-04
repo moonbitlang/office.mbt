@@ -5,7 +5,7 @@
 /// tiers gate its output in tests.
 async fn run_create(matches : @argparse.Matches) -> Unit {
   let output = required_value(matches, "output")
-  @afs.write_file(
+  @afs.write_binary(
     output,
     @docx2html.new_blank_docx(),
     create_mode=CreateOrTruncate,

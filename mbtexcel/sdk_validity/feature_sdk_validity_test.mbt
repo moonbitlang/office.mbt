@@ -5,7 +5,7 @@
 #cfg(target="native")
 async fn validate_via_sdk(dir : String, name : String, bytes : Bytes) -> Unit {
   let path = "\{dir}/\{name}.xlsx"
-  @async/fs.write_file(
+  @async/fs.write_binary(
     path,
     bytes,
     create_mode=CreateOrTruncate,
@@ -13,15 +13,18 @@ async fn validate_via_sdk(dir : String, name : String, bytes : Bytes) -> Unit {
   ) catch {
     err => fail("write \{name} failed: \{err}")
   }
-  let (code, stdout, stderr) = @process.collect_output("bash", [
-    "-lc",
-    "../scripts/validate_xlsx.sh \"\{path}\"",
-  ])
-  if code != 0 {
-    let out = stdout.text() catch { _ => "<non-utf8 stdout>" }
-    let err = stderr.text() catch { _ => "<non-utf8 stderr>" }
+  let result = @process.run(
+    "bash",
+    ["-lc", "../scripts/validate_xlsx.sh \"\{path}\""],
+    stdout=Collect,
+    stderr=Collect,
+    accepted_exit_code=_ => true,
+  )
+  if result.exit_code != 0 {
+    let out = result.stdout_text() catch { _ => "<non-utf8 stdout>" }
+    let err = result.stderr_text() catch { _ => "<non-utf8 stderr>" }
     fail(
-      "OpenXML SDK validation failed for \{name} (exit=\{code})\nstdout:\n\{out}\nstderr:\n\{err}",
+      "OpenXML SDK validation failed for \{name} (exit=\{result.exit_code})\nstdout:\n\{out}\nstderr:\n\{err}",
     )
   }
   @async/fs.remove(path) catch {
@@ -101,5 +104,5 @@ async test "feature matrix is Microsoft OpenXML schema-valid" {
   ])
   styled.set_defined_name(@xlsx.DefinedName::new("Total", "Sheet1!$A$1"))
   validate_via_sdk(dir, "styles_richtext", @xlsx.write(styled))
-  @async/fs.rmdir(dir, recursive=true)
+  @async/fs.remove(dir, recursive=true)
 }

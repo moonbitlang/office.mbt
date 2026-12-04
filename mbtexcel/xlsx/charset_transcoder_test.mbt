@@ -68,16 +68,16 @@ async test "workbook read_zip_reader uses charset_transcoder" {
   }
 
   let builder = @xlsx.Workbook::new().charset_transcoder(transcode)
-  let (reader, writer) = @async/io.pipe()
-  let parsed = @async.with_task_group(group => {
+  let (reader, writer) = @async/io.memory_pipe()
+  @async.with_task_group(group => {
     group.spawn_bg(() => {
       defer writer.close()
       writer.write(bytes)
     })
-    builder.read_zip_reader(reader)
+    let parsed = builder.read_zip_reader(reader)
+    guard called.val else { fail("transcoder not called") }
+    debug_inspect(parsed.get_cell("Sheet1", "A1"), content="Some(\"alpha\")")
   })
-  guard called.val else { fail("transcoder not called") }
-  debug_inspect(parsed.get_cell("Sheet1", "A1"), content="Some(\"alpha\")")
 }
 
 ///|

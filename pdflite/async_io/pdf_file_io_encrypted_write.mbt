@@ -10,7 +10,7 @@ pub async fn pdf_write_encrypted_40bit_document_to_file(
   file_id~ : BytesView = [],
   permission~ : Int32 = 0o644,
 ) -> Unit {
-  @fs.write_file(
+  @fs.write_binary(
     path,
     @pdflite.pdf_write_encrypted_40bit_document(
       document,
@@ -49,7 +49,7 @@ pub async fn pdf_write_encrypted_128bit_document_to_file(
   file_id~ : BytesView = [],
   permission~ : Int32 = 0o644,
 ) -> Unit {
-  @fs.write_file(
+  @fs.write_binary(
     path,
     @pdflite.pdf_write_encrypted_128bit_document(
       document,
@@ -79,7 +79,7 @@ pub async fn pdf_write_encrypted_128bit_r4_document_to_file(
   file_id~ : BytesView = [],
   permission~ : Int32 = 0o644,
 ) -> Unit {
-  @fs.write_file(
+  @fs.write_binary(
     path,
     @pdflite.pdf_write_encrypted_128bit_r4_document(
       document,
@@ -109,7 +109,7 @@ pub async fn pdf_write_encrypted_aesv2_document_to_file_with_iv_provider(
   file_id~ : BytesView = [],
   permission~ : Int32 = 0o644,
 ) -> Unit {
-  @fs.write_file(
+  @fs.write_binary(
     path,
     @pdflite.pdf_write_encrypted_aesv2_document_with_iv_provider(
       document,
@@ -141,7 +141,7 @@ pub async fn pdf_write_encrypted_aesv2_document_to_file(
   file_id~ : BytesView = [],
   permission~ : Int32 = 0o644,
 ) -> Unit {
-  @fs.write_file(
+  @fs.write_binary(
     path,
     @pdflite.pdf_write_encrypted_aesv2_document(
       document,
@@ -176,7 +176,7 @@ pub async fn pdf_write_encrypted_aesv3_document_to_file_with_providers(
   file_id~ : BytesView = [],
   permission~ : Int32 = 0o644,
 ) -> Unit {
-  @fs.write_file(
+  @fs.write_binary(
     path,
     @pdflite.pdf_write_encrypted_aesv3_document_with_providers(
       document,
@@ -211,7 +211,7 @@ pub async fn pdf_write_encrypted_aesv3_document_to_file(
   file_id~ : BytesView = [],
   permission~ : Int32 = 0o644,
 ) -> Unit {
-  @fs.write_file(
+  @fs.write_binary(
     path,
     @pdflite.pdf_write_encrypted_aesv3_document(
       document,
@@ -243,7 +243,7 @@ pub async fn pdf_write_encrypted_aesv3_iso_document_to_file_with_providers(
   file_id~ : BytesView = [],
   permission~ : Int32 = 0o644,
 ) -> Unit {
-  @fs.write_file(
+  @fs.write_binary(
     path,
     @pdflite.pdf_write_encrypted_aesv3_iso_document_with_providers(
       document,
@@ -274,7 +274,7 @@ pub async fn pdf_write_encrypted_aesv3_iso_document_to_file(
   file_id~ : BytesView = [],
   permission~ : Int32 = 0o644,
 ) -> Unit {
-  @fs.write_file(
+  @fs.write_binary(
     path,
     @pdflite.pdf_write_encrypted_aesv3_iso_document(
       document,

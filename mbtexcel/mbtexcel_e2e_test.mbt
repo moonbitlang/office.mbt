@@ -33,15 +33,15 @@ async test "mbtexcel open_reader wrapper" {
   ignore(workbook.add_sheet("Sheet1"))
   workbook.set_cell("Sheet1", "A1", "reader")
   let bytes = @mbtexcel.write(workbook)
-  let (reader, writer) = @async/io.pipe()
-  let parsed = @async.with_task_group(group => {
+  let (reader, writer) = @async/io.memory_pipe()
+  @async.with_task_group(group => {
     group.spawn_bg(() => {
       defer writer.close()
       writer.write(bytes)
     })
-    @mbtexcel.open_reader(reader)
+    let parsed = @mbtexcel.open_reader(reader)
+    debug_inspect(parsed.get_cell("Sheet1", "A1"), content="Some(\"reader\")")
   })
-  debug_inspect(parsed.get_cell("Sheet1", "A1"), content="Some(\"reader\")")
 }
 
 ///|
@@ -50,13 +50,13 @@ async test "mbtexcel open_reader wrapper with transcoder branch" {
   ignore(workbook.add_sheet("Sheet1"))
   workbook.set_cell("Sheet1", "A1", "reader")
   let bytes = @mbtexcel.write(workbook)
-  let (reader, writer) = @async/io.pipe()
-  let parsed = @async.with_task_group(group => {
+  let (reader, writer) = @async/io.memory_pipe()
+  @async.with_task_group(group => {
     group.spawn_bg(() => {
       defer writer.close()
       writer.write(bytes)
     })
-    @mbtexcel.open_reader(reader, transcoder=fn(
+    let parsed = @mbtexcel.open_reader(reader, transcoder=fn(
       _charset : String,
       b : Bytes,
     ) -> String {
@@ -64,8 +64,8 @@ async test "mbtexcel open_reader wrapper with transcoder branch" {
         _ => ""
       }
     })
+    debug_inspect(parsed.get_cell("Sheet1", "A1"), content="Some(\"reader\")")
   })
-  debug_inspect(parsed.get_cell("Sheet1", "A1"), content="Some(\"reader\")")
 }
 
 ///|
@@ -74,15 +74,15 @@ async test "mbtexcel read_zip_reader wrapper" {
   ignore(workbook.add_sheet("Sheet1"))
   workbook.set_cell("Sheet1", "B2", "zip")
   let bytes = @mbtexcel.write(workbook)
-  let (reader, writer) = @async/io.pipe()
-  let parsed = @async.with_task_group(group => {
+  let (reader, writer) = @async/io.memory_pipe()
+  @async.with_task_group(group => {
     group.spawn_bg(() => {
       defer writer.close()
       writer.write(bytes)
     })
-    @mbtexcel.read_zip_reader(reader)
+    let parsed = @mbtexcel.read_zip_reader(reader)
+    debug_inspect(parsed.get_cell("Sheet1", "B2"), content="Some(\"zip\")")
   })
-  debug_inspect(parsed.get_cell("Sheet1", "B2"), content="Some(\"zip\")")
 }
 
 ///|
@@ -91,13 +91,13 @@ async test "mbtexcel read_zip_reader wrapper with transcoder branch" {
   ignore(workbook.add_sheet("Sheet1"))
   workbook.set_cell("Sheet1", "B2", "zip")
   let bytes = @mbtexcel.write(workbook)
-  let (reader, writer) = @async/io.pipe()
-  let parsed = @async.with_task_group(group => {
+  let (reader, writer) = @async/io.memory_pipe()
+  @async.with_task_group(group => {
     group.spawn_bg(() => {
       defer writer.close()
       writer.write(bytes)
     })
-    @mbtexcel.read_zip_reader(reader, transcoder=fn(
+    let parsed = @mbtexcel.read_zip_reader(reader, transcoder=fn(
       _charset : String,
       b : Bytes,
     ) -> String {
@@ -105,8 +105,8 @@ async test "mbtexcel read_zip_reader wrapper with transcoder branch" {
         _ => ""
       }
     })
+    debug_inspect(parsed.get_cell("Sheet1", "B2"), content="Some(\"zip\")")
   })
-  debug_inspect(parsed.get_cell("Sheet1", "B2"), content="Some(\"zip\")")
 }
 
 ///|

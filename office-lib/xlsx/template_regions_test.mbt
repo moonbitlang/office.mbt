@@ -9,7 +9,7 @@ async fn with_region_dir(run : async (String) -> Unit) -> Unit {
   @async.with_task_group() <| group => {
     let directory = @afs.tmpdir(prefix="office-xlsx-regions-")
     group.add_defer() <| () => {
-      @async.protect_from_cancel(() => @afs.rmdir(directory, recursive=true))
+      @async.protect_from_cancel(() => @afs.remove(directory, recursive=true))
     }
     run(directory)
   }
@@ -44,7 +44,7 @@ fn region_data(records : String) -> @template.TemplateData raise {
 async test "region merge clones, fills, and shifts the footer" {
   with_region_dir() <| directory => {
     let input = directory + "/tpl.xlsx"
-    @afs.write_file(
+    @afs.write_binary(
       input,
       region_fixture(),
       create_mode=CreateNew,
@@ -72,7 +72,7 @@ async test "region merge clones, fills, and shifts the footer" {
     assert_true(result.scalar_cells_skipped >= 2)
     assert_true(result.report.changed)
     // read the published workbook back
-    let published = @engine.read(@afs.read_file(output).binary())
+    let published = @engine.read(@afs.read_binary(output))
     guard published.sheet("Items") is Some(sheet) else {
       fail("published sheet missing")
     }
@@ -110,7 +110,7 @@ async test "two regions report final coordinates after upper insertions" {
     sheet.set_cell_value("A2", String("{{a}}"))
     sheet.set_cell_value("A6", String("{{b}}"))
     let input = directory + "/two.xlsx"
-    @afs.write_file(
+    @afs.write_binary(
       input,
       @engine.write(workbook),
       create_mode=CreateNew,
@@ -135,7 +135,7 @@ async test "two regions report final coordinates after upper insertions" {
     assert_eq(result.regions[1].name, "lower")
     assert_eq(result.regions[1].output_rows_start, 8)
     assert_eq(result.regions[1].output_rows_count, 2)
-    let published = @engine.read(@afs.read_file(output).binary())
+    let published = @engine.read(@afs.read_binary(output))
     match published.get_cell_value_raw("Data", "A8") {
       Some(Numeric(value)) => assert_eq(value, 10)
       other =>
@@ -152,7 +152,7 @@ async fn expect_region_refusal(
   expected_detail_fragment : String,
 ) -> Unit {
   let input = directory + "/refuse.xlsx"
-  @afs.write_file(input, fixture, create_mode=CreateNew, permission=0o600)
+  @afs.write_binary(input, fixture, create_mode=CreateNew, permission=0o600)
   let output = directory + "/refuse-out.xlsx"
   let data = @template.parse_template_document(data_text)
   try
@@ -283,7 +283,7 @@ async test "region refusal matrix" {
 async test "missing record keys refuse strictly and publish under allow-missing" {
   with_region_dir() <| directory => {
     let input = directory + "/missing.xlsx"
-    @afs.write_file(
+    @afs.write_binary(
       input,
       region_fixture(),
       create_mode=CreateNew,
@@ -325,7 +325,7 @@ async test "missing record keys refuse strictly and publish under allow-missing"
     )
     assert_eq(relaxed.report.missing_total, 1)
     assert_true(relaxed.report.changed)
-    let published = @engine.read(@afs.read_file(output).binary())
+    let published = @engine.read(@afs.read_binary(output))
     match published.get_cell_value_raw("Items", "B3") {
       Some(String(text)) => assert_eq(text, "{{qty}}")
       other => fail("expected the literal placeholder, got \{repr(other)}")
@@ -337,7 +337,7 @@ async test "missing record keys refuse strictly and publish under allow-missing"
 async test "single-record regions fill in place without inserting" {
   with_region_dir() <| directory => {
     let input = directory + "/one.xlsx"
-    @afs.write_file(
+    @afs.write_binary(
       input,
       region_fixture(),
       create_mode=CreateNew,
@@ -350,7 +350,7 @@ async test "single-record regions fill in place without inserting" {
       allow_missing=false,
     )
     assert_eq(result.regions[0].output_rows_count, 1)
-    let published = @engine.read(@afs.read_file(output).binary())
+    let published = @engine.read(@afs.read_binary(output))
     match published.get_cell_value_raw("Items", "A3") {
       Some(String(text)) => assert_eq(text, "footer")
       other =>
@@ -368,7 +368,7 @@ async test "scalar-only documents behave exactly like transact_template" {
     let sheet = workbook.add_sheet("Data")
     sheet.set_cell_value("A1", String("Hello {{who}}"))
     let input = directory + "/scalar.xlsx"
-    @afs.write_file(
+    @afs.write_binary(
       input,
       @engine.write(workbook),
       create_mode=CreateNew,
@@ -386,7 +386,7 @@ async test "scalar-only documents behave exactly like transact_template" {
     assert_eq(result.regions.length(), 0)
     assert_eq(result.scalar_cells_skipped, 0)
     assert_eq(result.report.replaced, 1)
-    let published = @engine.read(@afs.read_file(output).binary())
+    let published = @engine.read(@afs.read_binary(output))
     match published.get_cell_value_raw("Data", "A1") {
       Some(String(text)) => assert_eq(text, "Hello world")
       other => fail("expected the scalar substitution, got \{repr(other)}")
@@ -403,7 +403,7 @@ async test "values keys used only inside regions are not reported unused" {
     // cell references it
     sheet.set_cell_value("A2", String("{{item}} ({{unit_label}})"))
     let input = directory + "/regiononly.xlsx"
-    @afs.write_file(
+    @afs.write_binary(
       input,
       @engine.write(workbook),
       create_mode=CreateNew,
@@ -423,7 +423,7 @@ async test "values keys used only inside regions are not reported unused" {
     )
     assert_eq(result.report.unused_total, 0)
     assert_eq(result.report.unused.length(), 0)
-    let published = @engine.read(@afs.read_file(output).binary())
+    let published = @engine.read(@afs.read_binary(output))
     match published.get_cell_value_raw("Data", "A3") {
       Some(String(text)) => assert_eq(text, "Gadget (pcs)")
       other =>
@@ -452,7 +452,7 @@ async test "formula-free CF and literal-list DV publish; formula criteria refuse
       @engine.write(workbook)
     }
     let input = directory + "/clean.xlsx"
-    @afs.write_file(input, clean, create_mode=CreateNew, permission=0o600)
+    @afs.write_binary(input, clean, create_mode=CreateNew, permission=0o600)
     let output = directory + "/clean-out.xlsx"
     let data = @template.parse_template_document(
       "{\"schema\": \"office.template.data/1\", \"values\": {}, " +
@@ -504,7 +504,7 @@ async test "a malformed region template row counts once" {
     let sheet = workbook.add_sheet("Items")
     sheet.set_cell_value("A2", String("{{bad key}}"))
     let input = directory + "/malformed.xlsx"
-    @afs.write_file(
+    @afs.write_binary(
       input,
       @engine.write(workbook),
       create_mode=CreateNew,
@@ -621,7 +621,12 @@ async test "two-operand comparisons and concatenated list sources refuse" {
       @engine.write(workbook)
     }
     let input = directory + "/ok.xlsx"
-    @afs.write_file(input, between_ok, create_mode=CreateNew, permission=0o600)
+    @afs.write_binary(
+      input,
+      between_ok,
+      create_mode=CreateNew,
+      permission=0o600,
+    )
     let output = directory + "/ok-out.xlsx"
     let result = @xlsx.transact_template_document(
       @transaction.transaction_options(input, output_path=output),
@@ -649,7 +654,7 @@ async test "escaped-quote list literals publish on the raw proof" {
     empty.set_sqref("B2")
     workbook.add_data_validation("Meta", empty)
     let input = directory + "/quotes.xlsx"
-    @afs.write_file(
+    @afs.write_binary(
       input,
       @engine.write(workbook),
       create_mode=CreateNew,

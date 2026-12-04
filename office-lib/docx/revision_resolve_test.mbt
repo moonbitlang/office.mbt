@@ -60,7 +60,7 @@ async fn resolve_fixture(
     allow_unmatched=false,
   )
   let document = published_document(output)
-  @async.protect_from_cancel(() => @afs.rmdir(directory, recursive=true))
+  @async.protect_from_cancel(() => @afs.remove(directory, recursive=true))
   (result, document)
 }
 
@@ -278,10 +278,10 @@ async test "a dry-run resolution leaves the input byte-identical" {
   @async.with_task_group() <| group => {
     let directory = @afs.tmpdir(prefix="office-docx-revision-dry-run-")
     group.add_defer() <| () => {
-      @async.protect_from_cancel(() => @afs.rmdir(directory, recursive=true))
+      @async.protect_from_cancel(() => @afs.remove(directory, recursive=true))
     }
     let input = edit_fixture(directory, "in.docx", REVENUE_RUNS)
-    let before = @afs.read_file(input).binary()
+    let before = @afs.read_binary(input)
     let result = @docx.transact_docx_edit(
       @transaction.transaction_options(
         input,
@@ -294,7 +294,7 @@ async test "a dry-run resolution leaves the input byte-identical" {
     assert_eq(result.report.revisions_resolved, 2)
     assert_true(result.transaction.dry_run)
     assert_false(result.transaction.committed)
-    let after = @afs.read_file(input).binary()
+    let after = @afs.read_binary(input)
     assert_eq(before, after)
     assert_false(@afs.exists(directory + "/out.docx"))
   }
@@ -307,7 +307,7 @@ async test "a selector matching nothing refuses" {
   @async.with_task_group() <| group => {
     let directory = @afs.tmpdir(prefix="office-docx-revision-unmatched-")
     group.add_defer() <| () => {
-      @async.protect_from_cancel(() => @afs.rmdir(directory, recursive=true))
+      @async.protect_from_cancel(() => @afs.remove(directory, recursive=true))
     }
     let input = edit_fixture(directory, "in.docx", REVENUE_RUNS)
     let output = directory + "/out.docx"
@@ -343,7 +343,7 @@ async test "a paragraph-mark property revision refuses instead of being skipped"
   @async.with_task_group() <| group => {
     let directory = @afs.tmpdir(prefix="office-docx-revision-para-mark-")
     group.add_defer() <| () => {
-      @async.protect_from_cancel(() => @afs.rmdir(directory, recursive=true))
+      @async.protect_from_cancel(() => @afs.remove(directory, recursive=true))
     }
     let input = edit_fixture(
       directory,
@@ -383,7 +383,7 @@ async test "a tracked move refuses instead of being resolved as a deletion" {
   @async.with_task_group() <| group => {
     let directory = @afs.tmpdir(prefix="office-docx-revision-move-")
     group.add_defer() <| () => {
-      @async.protect_from_cancel(() => @afs.rmdir(directory, recursive=true))
+      @async.protect_from_cancel(() => @afs.remove(directory, recursive=true))
     }
     let input = edit_fixture(
       directory, "in.docx", "<w:moveFrom w:id=\"5\" w:author=\"Reviewer\"><w:r><w:t>moved</w:t></w:r></w:moveFrom>",
@@ -418,7 +418,7 @@ async test "a formatting property change refuses" {
   @async.with_task_group() <| group => {
     let directory = @afs.tmpdir(prefix="office-docx-revision-rprchange-")
     group.add_defer() <| () => {
-      @async.protect_from_cancel(() => @afs.rmdir(directory, recursive=true))
+      @async.protect_from_cancel(() => @afs.remove(directory, recursive=true))
     }
     let input = edit_fixture(
       directory, "in.docx", "<w:r><w:rPr><w:b/><w:rPrChange w:id=\"5\" w:author=\"Reviewer\"><w:rPr/></w:rPrChange></w:rPr><w:t>bold now</w:t></w:r>",
@@ -455,7 +455,7 @@ async test "a revision nested inside another revision refuses" {
   @async.with_task_group() <| group => {
     let directory = @afs.tmpdir(prefix="office-docx-revision-nested-")
     group.add_defer() <| () => {
-      @async.protect_from_cancel(() => @afs.rmdir(directory, recursive=true))
+      @async.protect_from_cancel(() => @afs.remove(directory, recursive=true))
     }
     let input = edit_fixture(
       directory, "in.docx", "<w:ins w:id=\"1\" w:author=\"Ada\"><w:del w:id=\"2\" w:author=\"Bob\"><w:r><w:delText>both</w:delText></w:r></w:del></w:ins>",
@@ -513,7 +513,7 @@ async test "accept and reject selecting one revision refuses" {
   @async.with_task_group() <| group => {
     let directory = @afs.tmpdir(prefix="office-docx-revision-disagree-")
     group.add_defer() <| () => {
-      @async.protect_from_cancel(() => @afs.rmdir(directory, recursive=true))
+      @async.protect_from_cancel(() => @afs.remove(directory, recursive=true))
     }
     let input = edit_fixture(directory, "in.docx", REVENUE_RUNS)
     let output = directory + "/out.docx"
@@ -585,7 +585,7 @@ async test "unwrapping a revision that binds its content's prefix refuses" {
   @async.with_task_group() <| group => {
     let directory = @afs.tmpdir(prefix="office-docx-revision-prefix-unwrap-")
     group.add_defer() <| () => {
-      @async.protect_from_cancel(() => @afs.rmdir(directory, recursive=true))
+      @async.protect_from_cancel(() => @afs.remove(directory, recursive=true))
     }
     let input = edit_fixture(
       directory, "in.docx", "<x:del xmlns:x=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" x:id=\"9\" x:author=\"Reviewer\"><x:r><x:delText>back</x:delText></x:r></x:del>",

@@ -8,7 +8,7 @@ async fn run() -> Unit {
   }
   let registry = @fonts.FontRegistry::new()
   let font_fallbacks : Map[String, Array[String]] = Map([])
-  let manifest = @json.parse(@fs.read_file(args[3]).text())
+  let manifest = @json.parse(@fs.read_text(args[3]))
   guard manifest is Array(entries) else {
     fail("font manifest must be an array")
   }
@@ -27,7 +27,7 @@ async fn run() -> Unit {
     }
     registry.register(
       family,
-      @fs.read_file(path).binary(),
+      @fs.read_binary(path),
       bold=bold is True,
       italic=italic is True,
     )
@@ -45,7 +45,7 @@ async fn run() -> Unit {
     }
   }
   let layout = @pptx.layout_presentation(
-    @fs.read_file(args[1]).binary(),
+    @fs.read_binary(args[1]),
     fonts=registry,
     font_fallbacks~,
   )
@@ -53,13 +53,13 @@ async fn run() -> Unit {
   guard violations.is_empty() else { fail(violations.join("\n")) }
   let pages = @svg.render_pages(layout.model, fonts=layout.fonts)
   for index, page in pages {
-    @fs.write_file(
+    @fs.write_binary(
       "\{args[2]}-\{index + 1}.svg",
       @utf8.encode(page),
       create_mode=CreateOrTruncate,
     )
   }
-  @fs.write_file(
+  @fs.write_binary(
     "\{args[2]}-model.json",
     @utf8.encode(ToJson::to_json(layout.model).stringify()),
     create_mode=CreateOrTruncate,
@@ -72,7 +72,7 @@ async fn main {
   run() catch {
     error => {
       println("\{error}")
-      @sys.exit(1)
+      @env.exit(1)
     }
   }
 }

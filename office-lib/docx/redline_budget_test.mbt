@@ -65,7 +65,7 @@ async test "annotate accepts a heavily redlined DOCX (#338)" {
   @async.with_task_group() <| group => {
     let directory = @afs.tmpdir(prefix="office-docx-redline-budget-")
     group.add_defer() <| () => {
-      @async.protect_from_cancel(() => @afs.rmdir(directory, recursive=true))
+      @async.protect_from_cancel(() => @afs.remove(directory, recursive=true))
     }
     let input = edit_fixture(directory, "redline.docx", redline_runs(2000))
     let output = directory + "/annotated.docx"
@@ -104,7 +104,7 @@ async test "annotate still refuses a package past the XML budget (#338)" {
   @async.with_task_group() <| group => {
     let directory = @afs.tmpdir(prefix="office-docx-redline-over-")
     group.add_defer() <| () => {
-      @async.protect_from_cancel(() => @afs.rmdir(directory, recursive=true))
+      @async.protect_from_cancel(() => @afs.remove(directory, recursive=true))
     }
     let input = edit_fixture(directory, "huge.docx", redline_runs(30000))
     let output = directory + "/never.docx"

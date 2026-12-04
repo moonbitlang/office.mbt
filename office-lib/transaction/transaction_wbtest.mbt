@@ -153,7 +153,7 @@ async fn wb_with_transaction_dir(run : async (String) -> Unit) -> Unit {
   @async.with_task_group() <| group => {
     let directory = @afs.tmpdir(prefix="office-transaction-wb-")
     group.add_defer() <| () => {
-      @async.protect_from_cancel(() => @afs.rmdir(directory, recursive=true))
+      @async.protect_from_cancel(() => @afs.remove(directory, recursive=true))
     }
     run(directory)
   }
@@ -161,7 +161,7 @@ async fn wb_with_transaction_dir(run : async (String) -> Unit) -> Unit {
 
 ///|
 async fn wb_write(path : String, bytes : Bytes) -> Unit {
-  @afs.write_file(path, bytes, create_mode=CreateNew, permission=0o600)
+  @afs.write_binary(path, bytes, create_mode=CreateNew, permission=0o600)
 }
 
 ///|
@@ -425,7 +425,7 @@ async test "atomic new output is exact and create-new" {
     let output = "\{directory}/payload.bin"
     let payload = b"exact raw payload"
     atomic_write_new(output, payload)
-    assert_eq(@afs.read_file(output).binary(), payload)
+    assert_eq(@afs.read_binary(output), payload)
     let code = try {
       atomic_write_new(output, b"replacement")
       fail("expected existing output to fail")
@@ -434,7 +434,7 @@ async test "atomic new output is exact and create-new" {
       error => fail("expected TransactionError, received \{error}")
     }
     assert_eq(code, "office.transaction.output_exists")
-    assert_eq(@afs.read_file(output).binary(), payload)
+    assert_eq(@afs.read_binary(output), payload)
     wb_assert_no_temp(directory)
   })
 }
@@ -543,7 +543,7 @@ async test "atomic new output returns success after observed rename" {
       wb_write(release, b"release")
       task.wait()
     }
-    assert_eq(@afs.read_file(output).binary(), payload)
+    assert_eq(@afs.read_binary(output), payload)
     wb_assert_no_temp(directory)
   })
 }
@@ -577,7 +577,7 @@ async test "rename failure restores restrictive staging access for cleanup" {
     })
     assert_eq(code, "office.transaction.output_exists")
     @afs.chmod(output, 0o600)
-    assert_eq(@afs.read_file(output).binary(), original)
+    assert_eq(@afs.read_binary(output), original)
     wb_assert_no_temp(directory)
   })
 }
@@ -641,7 +641,7 @@ async test "injected write and rename failures clean temporary artifacts" {
       })
     })
     assert_eq(write_code, "office.transaction.write_failed")
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
     wb_assert_no_temp(directory)
     let partial_code = wb_error_code(() => {
       transact_with_faults(
@@ -667,7 +667,7 @@ async test "injected write and rename failures clean temporary artifacts" {
       )
     })
     assert_eq(partial_code, "office.transaction.write_failed")
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
     wb_assert_no_temp(directory)
     wb_write(output, original)
     let rename_code = wb_error_code(() => {
@@ -690,8 +690,8 @@ async test "injected write and rename failures clean temporary artifacts" {
       )
     })
     assert_eq(rename_code, "office.transaction.commit_failed")
-    assert_eq(@afs.read_file(input).binary(), original)
-    assert_eq(@afs.read_file(output).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
+    assert_eq(@afs.read_binary(output), original)
     wb_assert_no_temp(directory)
   })
 }
@@ -768,7 +768,7 @@ async test "task cancellation waits for temporary-file cleanup" {
       }
       assert_true(propagated)
     }
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
     wb_assert_no_temp(directory)
   })
 }
@@ -815,7 +815,7 @@ async test "cancellation during ordinary-failure cleanup is re-observed" {
       }
       assert_true(propagated)
     }
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
     assert_false(@afs.exists(output))
     wb_assert_no_temp(directory)
   })
@@ -864,8 +864,8 @@ async test "post-rename cancellation still returns a committed report" {
       assert_true(report.committed)
       assert_true(report.changed)
     }
-    assert_eq(@afs.read_file(input).binary(), original)
-    assert_eq(@afs.read_file(output).binary(), candidate)
+    assert_eq(@afs.read_binary(input), original)
+    assert_eq(@afs.read_binary(output), candidate)
     wb_assert_no_temp(directory)
   })
 }
@@ -902,7 +902,7 @@ async test "concurrent in-place source change is never overwritten" {
       )
     })
     assert_eq(code, "office.transaction.source_changed")
-    assert_eq(@afs.read_file(input).binary(), concurrent)
+    assert_eq(@afs.read_binary(input), concurrent)
     wb_assert_no_temp(directory)
   })
 }
@@ -940,8 +940,8 @@ async test "concurrent no-replace destination wins the race" {
       )
     })
     assert_eq(code, "office.transaction.output_exists")
-    assert_eq(@afs.read_file(input).binary(), original)
-    assert_eq(@afs.read_file(output).binary(), concurrent)
+    assert_eq(@afs.read_binary(input), original)
+    assert_eq(@afs.read_binary(output), concurrent)
     wb_assert_no_temp(directory)
   })
 }
@@ -991,7 +991,7 @@ async test "async publication fails closed when parent relocation is attempted" 
       assert_false(@afs.exists(destination_directory))
     }
     assert_false(@afs.exists(output))
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
   })
 }
 
@@ -1034,11 +1034,11 @@ async test "async in-place recheck fails closed on source-parent relocation" {
       // staging child is open, so no replacement source is created.
       assert_eq(code, "office.transaction.commit_failed")
       assert_false(@afs.exists(relocated_input))
-      assert_eq(@afs.read_file(input).binary(), original)
+      assert_eq(@afs.read_binary(input), original)
     } else {
       assert_eq(code, "office.transaction.cleanup_failed")
-      assert_eq(@afs.read_file(relocated_input).binary(), original)
-      assert_eq(@afs.read_file(input).binary(), decoy)
+      assert_eq(@afs.read_binary(relocated_input), original)
+      assert_eq(@afs.read_binary(input), decoy)
     }
     wb_assert_no_temp(source_directory)
   })
@@ -1084,7 +1084,7 @@ async test "temporary substitution is never published or silently cleaned" {
       }
     }
     assert_false(@afs.exists(output))
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
     wb_assert_no_temp(destination_directory)
   })
 }
@@ -1280,7 +1280,7 @@ async test "near-envelope transaction validates a near-limit transformed DOCX ed
       ),
     )
     assert_true(splice_completed.val)
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
     wb_assert_no_temp(directory)
   })
 }
@@ -1372,7 +1372,7 @@ async test "aggregate materialization budget rejects candidate without publicati
         }
       }
     }
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
     assert_false(@afs.exists(output))
     wb_assert_no_temp(directory)
   })
@@ -1461,7 +1461,7 @@ async test "source-near-envelope budget rejects during ZIP planning" {
         )
       }
     }
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
     assert_false(@afs.exists(output))
     wb_assert_no_temp(directory)
   })
@@ -1535,7 +1535,7 @@ async test "post-return backstop rejects callbacks that ignore candidate budget"
         )
       }
     }
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
     assert_false(@afs.exists(output))
     wb_assert_no_temp(directory)
   })

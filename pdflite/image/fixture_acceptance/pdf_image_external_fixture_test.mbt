@@ -16,14 +16,14 @@ async fn image_external_fixture_document_for_test(
   path : String,
 ) -> @pdflite.PdfDocument? {
   let read_result = try
-    @fs.read_file(image_external_fixture_path_for_test(path))
+    @fs.read_binary(image_external_fixture_path_for_test(path))
   catch {
     err => Err(err)
   } noraise {
     value => Ok(value)
   }
   match read_result {
-    Ok(data) => Some(@pdflite.pdf_read_document_from_bytes(data.binary()))
+    Ok(data) => Some(@pdflite.pdf_read_document_from_bytes(data))
     Err(_) => None
   }
 }
@@ -31,14 +31,14 @@ async fn image_external_fixture_document_for_test(
 ///|
 async fn image_external_fixture_bytes_for_test(path : String) -> Bytes? {
   let read_result = try
-    @fs.read_file(image_external_fixture_path_for_test(path))
+    @fs.read_binary(image_external_fixture_path_for_test(path))
   catch {
     err => Err(err)
   } noraise {
     value => Ok(value)
   }
   match read_result {
-    Ok(data) => Some(data.binary())
+    Ok(data) => Some(data)
     Err(_) => None
   }
 }

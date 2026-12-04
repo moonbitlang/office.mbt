@@ -3,7 +3,7 @@ async fn with_permission_contract_dir(run : async (String) -> Unit) -> Unit {
   @async.with_task_group() <| group => {
     let directory = @afs.tmpdir(prefix="office-permission-contract-")
     group.add_defer() <| () => {
-      @async.protect_from_cancel(() => @afs.rmdir(directory, recursive=true))
+      @async.protect_from_cancel(() => @afs.remove(directory, recursive=true))
     }
     run(directory)
   }
@@ -18,7 +18,7 @@ async test "POSIX final permission is exact despite a restrictive umask" {
     Some(directory) => {
       let input = "\{directory}/input.docx"
       let output = "\{directory}/output.docx"
-      @afs.write_file(
+      @afs.write_binary(
         input,
         @word.new_blank_docx(),
         create_mode=CreateNew,
@@ -59,17 +59,20 @@ async test "POSIX final permission is exact despite a restrictive umask" {
           #|  exit 1
           #|fi
 
-        let (code, stdout, stderr) = @process.collect_output(
+        let result = @process.run(
           "/bin/sh",
           ["-c", script, "office-permission-probe", directory],
           extra_env={ "OFFICE_TRANSACTION_PERMISSION_PROBE": directory },
           inherit_env=true,
+          stdout=Collect,
+          stderr=Collect,
+          accepted_exit_code=_ => true,
         )
-        if code != 0 {
-          let out = stdout.text() catch { _ => "<non-UTF-8 stdout>" }
-          let err = stderr.text() catch { _ => "<non-UTF-8 stderr>" }
+        if result.exit_code != 0 {
+          let out = result.stdout_text() catch { _ => "<non-UTF-8 stdout>" }
+          let err = result.stderr_text() catch { _ => "<non-UTF-8 stderr>" }
           fail(
-            "restrictive-umask subprocess failed (exit=\{code})\nstdout:\n\{out}\nstderr:\n\{err}",
+            "restrictive-umask subprocess failed (exit=\{result.exit_code})\nstdout:\n\{out}\nstderr:\n\{err}",
           )
         }
       })

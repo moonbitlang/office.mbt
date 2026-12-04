@@ -34,8 +34,8 @@ async fn replace_probe(
   }
   let mut bytes : Bytes? = None
   try {
-    let file = @afs.read_file(output)
-    bytes = Some(file.binary())
+    let file = @afs.read_binary(output)
+    bytes = Some(file)
   } catch {
     _ => ()
   }
@@ -246,7 +246,7 @@ async test "replace preflight refusal publishes nothing" {
     )
     let mut published = false
     try {
-      ignore(@afs.read_file(output))
+      ignore(@afs.read_binary(output))
       published = true
     } catch {
       _ => ()
@@ -303,7 +303,7 @@ async test "replace resolves a stable scope and reports both spellings" {
     )
     assert_eq(result.report().replaced(), 1)
     assert_eq(result.report().resolved_within(), Some("p[2]"))
-    let text = @word.read_docx_annotated(@afs.read_file(output).binary()).result().document.to_raw_text()
+    let text = @word.read_docx_annotated(@afs.read_binary(output)).result().document.to_raw_text()
     // Only the scoped paragraph changed; the first alpha survives.
     assert_true(text.contains("alpha"))
     assert_true(text.contains("gamma beta"))
@@ -340,7 +340,7 @@ async test "replace near-miss stable scope refuses instead of matching nothing" 
     )
     let mut published = false
     try {
-      ignore(@afs.read_file(output))
+      ignore(@afs.read_binary(output))
       published = true
     } catch {
       _ => ()
@@ -385,7 +385,7 @@ async test "replace preflight cannot sabotage the readback capture" {
   @async.with_task_group() <| group => {
     let directory = @afs.tmpdir(prefix="office-docx-replace-sabotage-")
     group.add_defer() <| () => {
-      @async.protect_from_cancel(() => @afs.rmdir(directory, recursive=true))
+      @async.protect_from_cancel(() => @afs.remove(directory, recursive=true))
     }
     let input = edit_fixture(
       directory, "sabotage.docx", "<w:r><w:t>Hello world</w:t></w:r>",
@@ -406,7 +406,7 @@ async test "replace preflight cannot sabotage the readback capture" {
     )
     assert_eq(result.report.replaced(), 1)
     assert_eq(result.report.affected().length(), 1)
-    let published = @zip.read_all(@afs.read_file(output).binary())
+    let published = @zip.read_all(@afs.read_binary(output))
     guard published.get("word/document.xml") is Some(payload) else {
       fail("no document part")
     }

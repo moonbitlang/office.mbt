@@ -3,8 +3,7 @@ name = "moonbitlang/mbtexcel"
 version = "0.4.0"
 
 import {
-  "moonbitlang/async@0.22.9",
-  "moonbitlang/x@0.5.6",
+  "moonbitlang/x@0.5.10",
   "moonbitlang/ooxml@0.1.4",
 }
 

@@ -8,7 +8,7 @@ async fn with_docx_region_dir(run : async (String) -> Unit) -> Unit {
   @async.with_task_group() <| group => {
     let directory = @afs.tmpdir(prefix="office-docx-regions-")
     group.add_defer() <| () => {
-      @async.protect_from_cancel(() => @afs.rmdir(directory, recursive=true))
+      @async.protect_from_cancel(() => @afs.remove(directory, recursive=true))
     }
     run(directory)
   }
@@ -65,7 +65,7 @@ fn docx_region_data(records : String) -> @template.TemplateData raise {
 
 ///|
 async fn published_document_xml(path : String) -> String {
-  let bytes = @afs.read_file(path).binary()
+  let bytes = @afs.read_binary(path)
   let archive = @zip.read_all(bytes)
   guard archive.get("word/document.xml") is Some(part) else {
     fail("published document.xml missing")
@@ -110,7 +110,7 @@ fn docx_region_fixture_with(
 async test "docx region merge clones the row and keeps everything else" {
   with_docx_region_dir() <| directory => {
     let input = directory + "/tpl.docx"
-    @afs.write_file(
+    @afs.write_binary(
       input,
       docx_region_fixture(),
       create_mode=CreateNew,
@@ -179,7 +179,7 @@ async test "docx region strips paraId from every clone" {
       "<w:p><w:r><w:t>{{item}}</w:t></w:r></w:p>", "<w:p xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" w14:paraId=\"11111111\" w14:textId=\"22222222\"><w:r><w:t>{{item}}</w:t></w:r></w:p>",
     )
     let input = directory + "/para.docx"
-    @afs.write_file(input, tampered, create_mode=CreateNew, permission=0o600)
+    @afs.write_binary(input, tampered, create_mode=CreateNew, permission=0o600)
     let output = directory + "/para-out.docx"
     let result = @docx.transact_docx_template_document(
       @transaction.transaction_options(input, output_path=output),
@@ -206,7 +206,7 @@ async test "docx region refusal matrix" {
       "<w:p><w:r><w:t>{{item}}</w:t></w:r></w:p>", "<w:p><w:bookmarkStart w:id=\"0\" w:name=\"a\"/><w:bookmarkEnd w:id=\"0\"/><w:r><w:t>{{item}}</w:t></w:r></w:p>",
     )
     let bookmark_input = directory + "/bookmark.docx"
-    @afs.write_file(
+    @afs.write_binary(
       bookmark_input,
       tampered,
       create_mode=CreateNew,
@@ -250,7 +250,7 @@ async test "docx region refusal matrix" {
       let (path, fragment) = case
       refusal_case += 1
       let input = directory + "/refuse-\{refusal_case}.docx"
-      @afs.write_file(
+      @afs.write_binary(
         input,
         docx_region_fixture(),
         create_mode=CreateNew,
@@ -293,7 +293,7 @@ async test "docx region refusal matrix" {
 async test "docx region missing keys carry record ordinals" {
   with_docx_region_dir() <| directory => {
     let input = directory + "/missing.docx"
-    @afs.write_file(
+    @afs.write_binary(
       input,
       docx_region_fixture(),
       create_mode=CreateNew,
@@ -343,7 +343,7 @@ async test "docx region missing keys carry record ordinals" {
 async test "docx scalar-only documents match transact_docx_template" {
   with_docx_region_dir() <| directory => {
     let input = directory + "/scalar.docx"
-    @afs.write_file(
+    @afs.write_binary(
       input,
       docx_region_fixture(),
       create_mode=CreateNew,
@@ -397,7 +397,7 @@ async test "docx region unused keys attribute per region, not globally" {
       @zip.write(rebuilt, preserve=true)
     }
     let input = directory + "/two-region.docx"
-    @afs.write_file(input, two_row, create_mode=CreateNew, permission=0o600)
+    @afs.write_binary(input, two_row, create_mode=CreateNew, permission=0o600)
     let output = directory + "/two-region-out.docx"
     // region A (tr[2]) provides shared as an UNUSED record key; region B
     // (tr[3]) consumes it
@@ -426,7 +426,7 @@ async test "docx region unused keys attribute per region, not globally" {
 async test "docx region clone bytes are bounded before allocation" {
   with_docx_region_dir() <| directory => {
     let input = directory + "/huge.docx"
-    @afs.write_file(
+    @afs.write_binary(
       input,
       docx_region_fixture(),
       create_mode=CreateNew,

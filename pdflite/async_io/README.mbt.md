@@ -1,7 +1,7 @@
 # pdflite/async_io
 
 `moonbitlang/pdflite/async_io` connects the root PDF reader and writer to
-`moonbitlang/async/fs`. It is native-only and keeps filesystem concerns out of
+`moonbitlang/core/async/fs`. It is native-only and keeps filesystem concerns out of
 the pure document package.
 
 ```mermaid
@@ -48,7 +48,7 @@ test "file helpers typecheck in an async round trip" {
 
 - This package owns filesystem IO glue only. PDF parsing, writing, repair, and
   encryption behavior must stay in `moonbitlang/pdflite`.
-- The package is native-only because it depends on `moonbitlang/async/fs`.
+- The package is native-only because it depends on `moonbitlang/core/async/fs`.
   Default wasm-gc tests are not the right verification target.
 - Public functions read the entire file before passing bytes to the root reader.
   They do not provide streaming parse semantics.

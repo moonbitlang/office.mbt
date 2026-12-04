@@ -6,7 +6,7 @@ async test "set sheet background from file" {
   let stamp = @env.now().to_string()
   let path = "mbtexcel_sheet_bg_\{stamp}.png"
   let bytes = Bytes::from_array([0x89, 0x50, 0x4e, 0x47])
-  @async/fs.write_file(
+  @async/fs.write_binary(
     path,
     bytes,
     create_mode=CreateOrTruncate,

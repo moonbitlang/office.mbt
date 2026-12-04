@@ -49,7 +49,7 @@ pub async fn pdf_extract_single_image_to_files(
   let files = document.extract_single_image_files(object_number, stem_text)
   let paths : Array[String] = []
   for file in files {
-    @fs.write_file(
+    @fs.write_binary(
       file.path,
       file.data,
       create_mode=CreateOrTruncate,
@@ -124,7 +124,7 @@ pub async fn pdf_extract_images_to_files(
   )
   let paths : Array[String] = []
   for file in files {
-    @fs.write_file(
+    @fs.write_binary(
       file.path,
       file.data,
       create_mode=CreateOrTruncate,

@@ -13,7 +13,7 @@ import {
   "moonbitlang/core/encoding/ascii",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/json",
-  "moonbitlang/async/fs",
+  "moonbitlang/core/async/fs",
 }
 
 import {
@@ -32,8 +32,8 @@ import {
   "moonbitlang/core/test",
   "moonbitlang/core/encoding/ascii",
   "moonbitlang/core/env",
-  "moonbitlang/async",
-  "moonbitlang/async/fs",
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
 } for "wbtest"
 
 supported_targets = "+native"

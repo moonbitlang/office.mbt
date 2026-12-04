@@ -8,7 +8,7 @@ async fn with_annotation_dir(run : async (String) -> Unit) -> Unit {
   @async.with_task_group() <| group => {
     let directory = @afs.tmpdir(prefix="office-docx-annotate-")
     group.add_defer() <| () => {
-      @async.protect_from_cancel(() => @afs.rmdir(directory, recursive=true))
+      @async.protect_from_cancel(() => @afs.remove(directory, recursive=true))
     }
     run(directory)
   }
@@ -28,7 +28,7 @@ fn annotation_fixture() -> Bytes raise {
 
 ///|
 async fn published_part(path : String, part : String) -> String? {
-  let bytes = @afs.read_file(path).binary()
+  let bytes = @afs.read_binary(path)
   let archive = @zip.read_all(bytes)
   match archive.get(part) {
     Some(payload) => Some(@utf8.decode(payload))
@@ -40,7 +40,7 @@ async fn published_part(path : String, part : String) -> String? {
 async test "annotation batch folds add, reply, and resolve in one script" {
   with_annotation_dir() <| directory => {
     let input = directory + "/base.docx"
-    @afs.write_file(
+    @afs.write_binary(
       input,
       annotation_fixture(),
       create_mode=CreateNew,
@@ -196,7 +196,7 @@ test "annotation batch parser refusals" {
 async test "annotation range comment_add surfaces two valid selectors" {
   with_annotation_dir() <| directory => {
     let input = directory + "/base.docx"
-    @afs.write_file(
+    @afs.write_binary(
       input,
       annotation_fixture(),
       create_mode=CreateNew,
@@ -226,7 +226,7 @@ async test "annotation batch with no ops republishes the source bytes exactly" {
   with_annotation_dir() <| directory => {
     let input = directory + "/base.docx"
     let source = annotation_fixture()
-    @afs.write_file(input, source, create_mode=CreateNew, permission=0o600)
+    @afs.write_binary(input, source, create_mode=CreateNew, permission=0o600)
     let output = directory + "/noop.docx"
     let batch = @docx.parse_annotation_batch(
       "{\"schema\": \"docx.annotation-batch/1\", \"ops\": []}",
@@ -239,7 +239,7 @@ async test "annotation batch with no ops republishes the source bytes exactly" {
     assert_false(result.report.changed)
     assert_eq(result.report.changed_parts.length(), 0)
     // the published bytes are byte-for-byte the source (reuse-original)
-    let published = @afs.read_file(output).binary()
+    let published = @afs.read_binary(output)
     assert_eq(published, source)
   }
 }
@@ -248,7 +248,7 @@ async test "annotation batch with no ops republishes the source bytes exactly" {
 async test "annotation reply to a missing comment id refuses, nothing published" {
   with_annotation_dir() <| directory => {
     let input = directory + "/base.docx"
-    @afs.write_file(
+    @afs.write_binary(
       input,
       annotation_fixture(),
       create_mode=CreateNew,

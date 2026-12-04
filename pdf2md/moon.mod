@@ -4,7 +4,6 @@ version = "0.1.6"
 
 import {
   "moonbitlang/pdflite@0.4.4",
-  "moonbitlang/async@0.22.9",
 }
 
 readme = "README.md"
