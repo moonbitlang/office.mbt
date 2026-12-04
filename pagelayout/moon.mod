@@ -16,7 +16,7 @@ import {
   "moonbitlang/pptx@0.1.4",
   "moonbitlang/ooxml@0.1.4",
   "moonbitlang/async@0.22.9",
-  "moonbitlang/x@0.5.6",
+  "moonbitlang/x@0.5.10",
   "moonbitlang/docx2html@0.8.0",
   "moonbitlang/pdflite@0.4.4",
 }

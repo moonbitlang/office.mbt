@@ -5,7 +5,7 @@ import {
   "moonbitlang/async/fs" @afs,
   "moonbitlang/async/process",
   "moonbitlang/core/env",
-  "moonbitlang/x/path",
+  "moonbitlang/core/path",
 } for "test"
 
 supported_targets = "native"

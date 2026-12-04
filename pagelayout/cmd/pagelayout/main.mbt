@@ -100,7 +100,7 @@ async fn main {
   let args = if all_args.is_empty() { all_args[:] } else { all_args[1:] }
   let code = run(args)
   if code != 0 {
-    @sys.exit(code)
+    @env.exit(code)
   }
 }
 

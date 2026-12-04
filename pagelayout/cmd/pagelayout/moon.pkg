@@ -5,13 +5,11 @@ import {
   "moonbitlang/pagelayout/paginate",
   "moonbitlang/pagelayout/pdf",
   "moonbitlang/pagelayout/svg",
-  "moonbitlang/async",
   "moonbitlang/async/fs",
   "moonbitlang/async/stdio",
   "moonbitlang/core/argparse",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/env",
-  "moonbitlang/x/sys",
 }
 
 supported_targets = "+native"

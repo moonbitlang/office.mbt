@@ -122,7 +122,20 @@ fn no_transaction_faults() -> TransactionFaults {
 
 ///|
 fn path_text(path : @path.Path) -> String {
-  "\{path}"
+  path.to_string()
+}
+
+///|
+#cfg(any(target="wasm", all(target="native", platform="windows")))
+fn resolve_transaction_path(path : String) -> String raise TransactionError {
+  @path.Path(path).resolve().to_string() catch {
+    CurrentDirectoryUnavailable =>
+      raise transaction_error(
+        "office.transaction.invalid_options",
+        "cannot resolve path because the current directory is unavailable",
+        details=Json::object({ "file": Json::string(bounded_text(path, 160)) }),
+      )
+  }
 }
 
 ///|
@@ -194,7 +207,7 @@ fn fully_qualified_windows_path(path : String) -> String raise TransactionError 
         )
     }
   } else {
-    path_text(@path.Path(normalized).resolve())
+    resolve_transaction_path(normalized)
   }
 }
 
@@ -215,8 +228,8 @@ fn filesystem_path(path : String) -> String {
 
 ///|
 #cfg(target="wasm")
-fn filesystem_path(path : String) -> String {
-  path_text(@path.Path(normalize_path_separators(path)).resolve())
+fn filesystem_path(path : String) -> String raise TransactionError {
+  resolve_transaction_path(normalize_path_separators(path))
 }
 
 ///|
@@ -231,9 +244,7 @@ fn reject_ambiguous_platform_path(
   path : String,
   label : String,
 ) -> Unit raise TransactionError {
-  let resolved = path_text(
-    @path.Path(normalize_path_separators(path)).resolve(),
-  )
+  let resolved = filesystem_path(path)
   if resolved.has_prefix("//") {
     raise transaction_error(
       "office.transaction.invalid_options",

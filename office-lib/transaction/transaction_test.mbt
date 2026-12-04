@@ -154,7 +154,9 @@ async fn write_test_file(path : String, bytes : Bytes) -> Unit {
 }
 
 ///|
-fn transaction_test_filesystem_path(path : String) -> String {
+fn transaction_test_filesystem_path(
+  path : String,
+) -> String raise @path.ResolveError {
   if @path.sep == '\\' {
     let normalized = path.replace_all(old="/", new="\\")
     let resolved = "\{@path.Path(normalized).resolve()}"

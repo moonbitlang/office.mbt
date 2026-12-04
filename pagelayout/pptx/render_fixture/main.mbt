@@ -72,7 +72,7 @@ async fn main {
   run() catch {
     error => {
       println("\{error}")
-      @sys.exit(1)
+      @env.exit(1)
     }
   }
 }
