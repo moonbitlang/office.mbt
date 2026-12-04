@@ -61,7 +61,7 @@ image-written
 ## Errors Exit Non-Zero With A Diagnostic On Stderr
 
 These native CLI tests require errors on stderr, empty stdout, and a nonzero
-exit status (async >= 0.21). The Wasm runtime still reports errors on stdout.
+exit status with `moonbitlang/core/async`.
 
 An unknown subcommand is an argument error:
 
@@ -77,7 +77,7 @@ The OS error's human-readable tail is locale/platform-dependent, so the
 assertion pins only the stable prefix and path:
 
 ```mooncram
-$ docx.exe convert no-such-file.docx > missing.out 2> missing.txt; echo "exit=$?"; test ! -s missing.out && grep -Fc 'docx: OSError("@fs.open(): \"no-such-file.docx\"' missing.txt
+$ docx.exe convert no-such-file.docx > missing.out 2> missing.txt; echo "exit=$?"; test ! -s missing.out && grep -Fc 'docx: @fs.open(): "no-such-file.docx"' missing.txt
 exit=1
 1
 ```
