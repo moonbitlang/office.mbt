@@ -42,8 +42,8 @@ async fn format_probe(
   }
   let mut bytes : Bytes? = None
   try {
-    let file = @afs.read_file(output)
-    bytes = Some(file.binary())
+    let file = @afs.read_binary(output)
+    bytes = Some(file)
   } catch {
     _ => ()
   }
@@ -247,7 +247,7 @@ async test "format transaction refuses a revision-tracking document" {
       directory, "tracked-in.docx", "<w:r><w:t>Hello world</w:t></w:r>",
     )
     // Rewrite the fixture's settings to record revisions.
-    let archive = @zip.read_all(@afs.read_file(input).binary())
+    let archive = @zip.read_all(@afs.read_binary(input))
     let rebuilt = @zip.Archive()
     let mut settings_seen = false
     for entry in archive.entries() {
@@ -271,7 +271,7 @@ async test "format transaction refuses a revision-tracking document" {
     }
     assert_true(settings_seen, msg="the fixture has no settings part")
     let tracked = directory + "/tracked.docx"
-    @afs.write_file(
+    @afs.write_binary(
       tracked,
       @zip.write(rebuilt, preserve=true),
       create_mode=CreateNew,
@@ -310,7 +310,7 @@ async fn preflight_fixture(
   runs~ : String = "<w:r><w:t>Hello world</w:t></w:r>",
 ) -> String {
   let source = edit_fixture(directory, name + "-source.docx", runs)
-  let archive = @zip.read_all(@afs.read_file(source).binary())
+  let archive = @zip.read_all(@afs.read_binary(source))
   let rebuilt = @zip.Archive()
   for entry in archive.entries() {
     let entry_name = entry.name()
@@ -345,7 +345,7 @@ async fn preflight_fixture(
     rebuilt.insert(pair.0, @utf8.encode(pair.1))
   }
   let path = directory + "/" + name + ".docx"
-  @afs.write_file(
+  @afs.write_binary(
     path,
     @zip.write(rebuilt, preserve=true),
     create_mode=CreateNew,
@@ -370,7 +370,7 @@ async fn format_input_probe(input : String, output : String) -> (String?, Bool) 
   }
   let mut published = false
   try {
-    @afs.read_file(output) |> ignore
+    @afs.read_binary(output) |> ignore
     published = true
   } catch {
     _ => ()
@@ -752,7 +752,7 @@ async fn repackaged_fixture(
   runs~ : String = "<w:r><w:t>Hello world</w:t></w:r>",
 ) -> String {
   let source = edit_fixture(directory, name + "-source.docx", runs)
-  let archive = @zip.read_all(@afs.read_file(source).binary())
+  let archive = @zip.read_all(@afs.read_binary(source))
   let rebuilt = @zip.Archive()
   for entry in archive.entries() {
     let old_name = entry.name()
@@ -785,7 +785,7 @@ async fn repackaged_fixture(
     rebuilt.insert(addition.0, @utf8.encode(addition.1))
   }
   let path = directory + "/" + name + ".docx"
-  @afs.write_file(
+  @afs.write_binary(
     path,
     @zip.write(rebuilt, preserve=true),
     create_mode=CreateNew,
@@ -985,7 +985,7 @@ async test "the preflight lets a tracked document resolve its own revisions" {
       allow_unmatched=false,
     )
     assert_true(result.report.revisions_resolved > 0)
-    let published = @zip.read_all(@afs.read_file(accepted).binary())
+    let published = @zip.read_all(@afs.read_binary(accepted))
     guard published.get("word/document.xml") is Some(payload) else {
       fail("no document part")
     }

@@ -40,41 +40,35 @@ test "bounded file-size telemetry saturates instead of truncating" {
 }
 
 ///|
-async fn[R : @async/io.Reader] read_all_bytes(
+async fn[R : @async/io.BinaryReader] read_all_bytes(
   reader : R,
   maximum~ : Int32 = default_max_package_bytes,
   resource~ : String = "file_bytes",
 ) -> Bytes {
   let output : Array[Byte] = []
+  // Read through one fixed window so unusually large producer chunks still
+  // respect the workbook's resource limit.
+  let buffer = FixedArray::make(64 * 1024, b'\x00')
   while true {
-    // Keep one fixed bounded read window so a pipe producer can complete its
-    // current write before a limit error tears down the surrounding task group.
-    let chunk = reader.read_some(max_len=64 * 1024) catch {
+    let count = reader.read_into(buffer.mut_view()) catch {
       error if @async.is_being_cancelled() => raise error
       error =>
         raise InvalidSheetOperation(
-          msg="reader failed: \{bounded_xlsx_error_text(error.to_string())}",
+          msg="reader failed: \{bounded_xlsx_error_text((error : Error).to_string())}",
         )
     }
-    match chunk {
-      Some(bytes) => {
-        if bytes.length() == 0 {
-          raise InvalidSheetOperation(
-            msg="reader returned an empty non-EOF chunk",
-          )
-        }
-        if bytes.length() > maximum - output.length() {
-          raise ResourceLimitExceeded(
-            kind=resource,
-            limit=maximum,
-            actual=bounded_actual_above_limit(maximum),
-          )
-        }
-        for byte in bytes {
-          output.push(byte)
-        }
-      }
-      None => break
+    if count == 0 {
+      break
+    }
+    if count > maximum - output.length() {
+      raise ResourceLimitExceeded(
+        kind=resource,
+        limit=maximum,
+        actual=bounded_actual_above_limit(maximum),
+      )
+    }
+    for byte in buffer[:count] {
+      output.push(byte)
     }
   }
   Bytes::from_array(output)
@@ -131,16 +125,11 @@ async fn read_bounded_package_file(
   let buffer = FixedArray::make(length, b'\x00')
   let mut offset = 0
   while offset < length {
-    let count = file.read_at(
-      buffer,
-      position=offset.to_int64(),
-      offset~,
-      len=length - offset,
-    ) catch {
+    let count = file.read_into(buffer.mut_view(start=offset)) catch {
       error if @async.is_being_cancelled() => raise error
       error =>
         raise InvalidSheetOperation(
-          msg="read file failed: \{bounded_xlsx_error_text(error.to_string())}",
+          msg="read file failed: \{bounded_xlsx_error_text((error : Error).to_string())}",
         )
     }
     if count <= 0 || count > length - offset {
@@ -165,13 +154,12 @@ async fn read_bounded_package_file(
 ///|
 #cfg(target="native")
 async fn read_file_bytes(path : String) -> Bytes raise XlsxError {
-  let data = @async/fs.read_file(path) catch {
+  @async/fs.read_binary(path) catch {
     error =>
       raise InvalidSheetOperation(
         msg="read file failed: \{bounded_xlsx_error_text(error.to_string())}",
       )
   }
-  data.binary()
 }
 
 ///|
@@ -297,7 +285,7 @@ fn read_workbook_from_bytes(
 /// Reads an XLSX package asynchronously from a reader, stopping before the
 /// configured compressed package limit is exceeded. Reader I/O is cancellable;
 /// the subsequent resource-bounded semantic parse is currently synchronous.
-pub async fn[R : @async/io.Reader] open_reader(
+pub async fn[R : @async/io.BinaryReader] open_reader(
   reader : R,
   password~ : String = "",
   options~ : Options = Options::new(),
@@ -323,7 +311,7 @@ pub async fn[R : @async/io.Reader] open_reader(
 
 ///|
 /// Alias for `open_reader`, retained as the streaming XLSX read entry point.
-pub async fn[R : @async/io.Reader] read_zip_reader(
+pub async fn[R : @async/io.BinaryReader] read_zip_reader(
   reader : R,
   password~ : String = "",
   options~ : Options = Options::new(),
@@ -340,7 +328,7 @@ pub async fn[R : @async/io.Reader] read_zip_reader(
 ///|
 /// Replaces this workbook with one read asynchronously from a reader while
 /// preserving its read options and transcoder when no overrides are supplied.
-pub async fn[R : @async/io.Reader] Workbook::read_zip_reader(
+pub async fn[R : @async/io.BinaryReader] Workbook::read_zip_reader(
   self : Workbook,
   reader : R,
   password~ : String = "",
@@ -449,7 +437,7 @@ pub async fn Workbook::save_as(
     raise InvalidSheetOperation(msg="unsupported workbook file format")
   }
   let bytes = write_bytes_with_io(self, options, Some(path))
-  @async/fs.write_file(
+  @async/fs.write_binary(
     path,
     bytes,
     create_mode=CreateOrTruncate,
@@ -471,7 +459,7 @@ pub fn Workbook::write_to_buffer(
 }
 
 ///|
-pub async fn[W : @async/io.Writer] Workbook::write(
+pub async fn[W : @async/io.BinaryWriter] Workbook::write(
   self : Workbook,
   writer : W,
   options? : Options,
@@ -483,14 +471,17 @@ pub async fn[W : @async/io.Writer] Workbook::write(
 }
 
 ///|
-pub async fn[W : @async/io.Writer] Workbook::write_to(
+pub async fn[W : @async/io.BinaryWriter] Workbook::write_to(
   self : Workbook,
   writer : W,
   options? : Options,
 ) -> Int32 raise XlsxError {
   let bytes = write_bytes(self, options)
   writer.write(bytes) catch {
-    err => raise InvalidSheetOperation(msg="writer failed: \{err}")
+    err =>
+      raise InvalidSheetOperation(
+        msg="writer failed: \{(err : Error).to_string()}",
+      )
   }
   bytes.length()
 }

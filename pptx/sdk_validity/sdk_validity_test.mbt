@@ -3,7 +3,7 @@ async fn with_sdk_directory(run : async (String) -> Unit) -> Unit {
   @async.with_task_group() <| group => {
     let directory = @afs.tmpdir(prefix="office-pptx-sdk-")
     group.add_defer() <| () => {
-      @async.protect_from_cancel(() => @afs.rmdir(directory, recursive=true))
+      @async.protect_from_cancel(() => @afs.remove(directory, recursive=true))
     }
     run(directory)
   }
@@ -11,17 +11,21 @@ async fn with_sdk_directory(run : async (String) -> Unit) -> Unit {
 
 ///|
 async fn validate_pptx(path : String) -> (Int32, String) {
-  let (code, _, stderr) = @process.collect_output("bash", [
-    "../scripts/validate_pptx.sh", path,
-  ])
-  (code, stderr.text())
+  let result = @process.run(
+    "bash",
+    ["../scripts/validate_pptx.sh", path],
+    stdout=Collect,
+    stderr=Collect,
+    accepted_exit_code=_ => true,
+  )
+  (result.exit_code, result.stderr_text())
 }
 
 ///|
 async test "demo and Apache POI corpus pass the shared OpenXML SDK gate" {
   with_sdk_directory() <| directory => {
     let path = "\{directory}/demo.pptx"
-    @afs.write_file(
+    @afs.write_binary(
       path,
       Bytes::from_array(@demos.build_sample_deck()),
       create_mode=CreateNew,
@@ -58,7 +62,7 @@ async test "SmartArt baseline does not hide unrelated presentation schema errors
       content="true",
     )
     let path = "\{directory}/invalid.pptx"
-    @afs.write_file(
+    @afs.write_binary(
       path,
       Bytes::from_array(archive.to_bytes()),
       create_mode=CreateNew,

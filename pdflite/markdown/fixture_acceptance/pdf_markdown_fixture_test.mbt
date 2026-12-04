@@ -9,21 +9,21 @@ fn markdown_fixture_path_for_test(path : String) -> String {
 ///|
 async fn markdown_fixture_markdown_for_test(path : String) -> String {
   @markdown.pdf_bytes_to_markdown(
-    @fs.read_file(markdown_fixture_path_for_test(path)).binary(),
+    @fs.read_binary(markdown_fixture_path_for_test(path)),
   )
 }
 
 ///|
 async fn markdown_optional_fixture_markdown_for_test(path : String) -> String? {
   let read_result = try
-    @fs.read_file(markdown_fixture_path_for_test(path))
+    @fs.read_binary(markdown_fixture_path_for_test(path))
   catch {
     err => Err(err)
   } noraise {
     value => Ok(value)
   }
   match read_result {
-    Ok(data) => Some(@markdown.pdf_bytes_to_markdown(data.binary()))
+    Ok(data) => Some(@markdown.pdf_bytes_to_markdown(data))
     Err(_) => None
   }
 }
@@ -31,14 +31,14 @@ async fn markdown_optional_fixture_markdown_for_test(path : String) -> String? {
 ///|
 async fn markdown_optional_fixture_bytes_for_test(path : String) -> Bytes? {
   let read_result = try
-    @fs.read_file(markdown_fixture_path_for_test(path))
+    @fs.read_binary(markdown_fixture_path_for_test(path))
   catch {
     err => Err(err)
   } noraise {
     value => Ok(value)
   }
   match read_result {
-    Ok(data) => Some(data.binary())
+    Ok(data) => Some(data)
     Err(_) => None
   }
 }
@@ -1005,11 +1005,11 @@ async test "pdf_bytes_to_markdown extracts checked-in CamlPDF introduction fixtu
 
 ///|
 async test "pdf_bytes_to_markdown reconstructs checked-in CamlPDF introduction fixture with bad startxref" {
-  let bytes = @fs.read_file(
+  let bytes = @fs.read_binary(
     markdown_fixture_path_for_test(
       "fixtures/camlpdf/introduction_to_camlpdf.pdf",
     ),
-  ).binary()
+  )
   let markdown = @markdown.pdf_bytes_to_markdown(
     markdown_fixture_corrupt_startxref_pointer_for_test(bytes),
   )

@@ -35,7 +35,7 @@ async test "checked-in PDF fixtures are present" {
     markdown_root + "pandoc_cjk.pdf",
   ]
   for path in fixtures {
-    if @fs.read_file(path).binary().length() == 0 {
+    if @fs.read_binary(path).length() == 0 {
       fail("expected non-empty checked-in PDF fixture")
     }
   }

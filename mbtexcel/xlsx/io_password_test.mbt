@@ -7,7 +7,7 @@ async test "open file and reader with password" {
   let bytes = @xlsx.write_with_password(workbook, "pass")
   let stamp = @env.now().to_string()
   let path = "mbtexcel_password_\{stamp}.xlsx"
-  @async/fs.write_file(
+  @async/fs.write_binary(
     path,
     bytes,
     create_mode=CreateOrTruncate,

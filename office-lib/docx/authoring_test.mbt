@@ -60,7 +60,7 @@ async test "author_document folds a rich script and round-trips" {
 async test "create refuses an existing destination without overwrite" {
   with_annotation_dir() <| directory => {
     let output = directory + "/exists.docx"
-    @afs.write_file(
+    @afs.write_binary(
       output,
       b"sentinel",
       create_mode=CreateNew,
@@ -75,7 +75,7 @@ async test "create refuses an existing destination without overwrite" {
     }
     assert_true(failed)
     // the pre-existing file is preserved byte-for-byte
-    assert_eq(@afs.read_file(output).binary(), b"sentinel")
+    assert_eq(@afs.read_binary(output), b"sentinel")
   }
 }
 

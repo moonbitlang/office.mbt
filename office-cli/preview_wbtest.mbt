@@ -31,7 +31,7 @@ async test "xlsx preview renders charts inline and reports truthful stats" {
   @async.with_task_group() <| group => {
     let directory = @afs.tmpdir(prefix="office-preview-xlsx-")
     group.add_defer() <| () => {
-      @async.protect_from_cancel(() => @afs.rmdir(directory, recursive=true))
+      @async.protect_from_cancel(() => @afs.remove(directory, recursive=true))
     }
     let workbook = @xlsx.Workbook::new()
     ignore(workbook.add_sheet("Data"))
@@ -77,7 +77,7 @@ async test "xlsx preview resolves batch chart refs with quoted sheet punctuation
   @async.with_task_group() <| group => {
     let directory = @afs.tmpdir(prefix="office-preview-xlsx-bang-")
     group.add_defer() <| () => {
-      @async.protect_from_cancel(() => @afs.rmdir(directory, recursive=true))
+      @async.protect_from_cancel(() => @afs.remove(directory, recursive=true))
     }
     let workbook = @xlsx.Workbook::new()
     ignore(workbook.add_sheet("Data"))
@@ -112,7 +112,7 @@ async test "xlsx preview names sheets exceeding the render window as truncated" 
   @async.with_task_group() <| group => {
     let directory = @afs.tmpdir(prefix="office-preview-trunc-")
     group.add_defer() <| () => {
-      @async.protect_from_cancel(() => @afs.rmdir(directory, recursive=true))
+      @async.protect_from_cancel(() => @afs.remove(directory, recursive=true))
     }
     let workbook = @xlsx.Workbook::new()
     ignore(workbook.add_sheet("Wide"))
@@ -139,7 +139,7 @@ async test "merge-extended sheets count as truncated like the page says" {
   @async.with_task_group() <| group => {
     let directory = @afs.tmpdir(prefix="office-preview-merge-")
     group.add_defer() <| () => {
-      @async.protect_from_cancel(() => @afs.rmdir(directory, recursive=true))
+      @async.protect_from_cancel(() => @afs.remove(directory, recursive=true))
     }
     let workbook = @xlsx.Workbook::new()
     ignore(workbook.add_sheet("Merged"))
@@ -162,7 +162,7 @@ async test "docx preview embeds bounded images and escapes hostile text" {
   @async.with_task_group() <| group => {
     let directory = @afs.tmpdir(prefix="office-preview-docx-")
     group.add_defer() <| () => {
-      @async.protect_from_cancel(() => @afs.rmdir(directory, recursive=true))
+      @async.protect_from_cancel(() => @afs.remove(directory, recursive=true))
     }
     let bytes = @word.write_docx([
       @word.paragraph([
@@ -203,7 +203,7 @@ async test "docx preview omits images beyond the per-image allowance" {
   @async.with_task_group() <| group => {
     let directory = @afs.tmpdir(prefix="office-preview-big-")
     group.add_defer() <| () => {
-      @async.protect_from_cancel(() => @afs.rmdir(directory, recursive=true))
+      @async.protect_from_cancel(() => @afs.remove(directory, recursive=true))
     }
     // a real PNG header followed by padding: dimensions parse, but the
     // payload exceeds the per-image preview allowance

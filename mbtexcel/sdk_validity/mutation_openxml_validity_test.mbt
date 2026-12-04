@@ -58,7 +58,7 @@ async test "mbtexcel mutation-heavy workbook remains OpenXML-valid" {
 
   let out_dir = @async/fs.tmpdir(prefix="mbtexcel-xlsx_validate_mutations-")
   let path = "\{out_dir}/mutations_openxml_valid.xlsx"
-  @async/fs.write_file(
+  @async/fs.write_binary(
     path,
     bytes,
     create_mode=CreateOrTruncate,
@@ -66,19 +66,22 @@ async test "mbtexcel mutation-heavy workbook remains OpenXML-valid" {
   ) catch {
     err => fail("write xlsx failed: \{err}")
   }
-  let (code, stdout, stderr) = @process.collect_output("bash", [
-    "-lc",
-    "../scripts/validate_xlsx.sh \"\{path}\"",
-  ])
-  if code != 0 {
-    let out = stdout.text() catch { _ => "<non-utf8 stdout>" }
-    let err = stderr.text() catch { _ => "<non-utf8 stderr>" }
+  let result = @process.run(
+    "bash",
+    ["-lc", "../scripts/validate_xlsx.sh \"\{path}\""],
+    stdout=Collect,
+    stderr=Collect,
+    accepted_exit_code=_ => true,
+  )
+  if result.exit_code != 0 {
+    let out = result.stdout_text() catch { _ => "<non-utf8 stdout>" }
+    let err = result.stderr_text() catch { _ => "<non-utf8 stderr>" }
     fail(
-      "OpenXML validation failed (exit=\{code}) for \{path}\nstdout:\n\{out}\nstderr:\n\{err}",
+      "OpenXML validation failed (exit=\{result.exit_code}) for \{path}\nstdout:\n\{out}\nstderr:\n\{err}",
     )
   }
   @async/fs.remove(path) catch {
     _ => ()
   }
-  @async/fs.rmdir(out_dir, recursive=true)
+  @async/fs.remove(out_dir, recursive=true)
 }

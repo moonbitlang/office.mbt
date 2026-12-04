@@ -5,7 +5,7 @@
 pub async fn pdf_read_document_from_file(
   path : StringView,
 ) -> @pdflite.PdfDocument {
-  @pdflite.pdf_read_document_from_bytes(@fs.read_file(path).binary())
+  @pdflite.pdf_read_document_from_bytes(@fs.read_binary(path))
 }
 
 ///|
@@ -18,7 +18,7 @@ pub async fn pdf_read_document_revision_from_file(
   revision : Int32,
 ) -> @pdflite.PdfDocument {
   @pdflite.pdf_read_document_revision_from_bytes(
-    @fs.read_file(path).binary(),
+    @fs.read_binary(path),
     revision,
   )
 }
@@ -26,7 +26,7 @@ pub async fn pdf_read_document_revision_from_file(
 ///|
 /// Count revisions in a PDF file.
 pub async fn pdf_revisions_from_file(path : StringView) -> Int32 {
-  @pdflite.pdf_revisions_from_bytes(@fs.read_file(path).binary())
+  @pdflite.pdf_revisions_from_bytes(@fs.read_binary(path))
 }
 
 ///|
@@ -34,13 +34,13 @@ pub async fn pdf_revisions_from_file(path : StringView) -> Int32 {
 ///
 /// The same header-probe rules as `@reader.pdf_read_header_from_bytes` apply.
 pub async fn pdf_read_header_from_file(path : StringView) -> @reader.PdfVersion {
-  @reader.pdf_read_header_from_bytes(@fs.read_file(path).binary())
+  @reader.pdf_read_header_from_bytes(@fs.read_binary(path))
 }
 
 ///|
 /// Return true if a file appears to be linearized.
 pub async fn pdf_is_linearized_file(path : StringView) -> Bool {
-  @pdflite.pdf_is_linearized(@fs.read_file(path).binary())
+  @pdflite.pdf_is_linearized(@fs.read_binary(path))
 }
 
 ///|
@@ -52,7 +52,7 @@ pub async fn pdf_replace_stream(
   objspec : String,
   filename : StringView,
 ) -> Unit {
-  document.replace_stream_by_spec(objspec, @fs.read_file(filename).binary())
+  document.replace_stream_by_spec(objspec, @fs.read_binary(filename))
 }
 
 ///|
@@ -61,7 +61,7 @@ pub async fn pdf_ocg_replace(
   filename : StringView,
   document : @pdflite.PdfDocument,
 ) -> @pdflite.PdfDocument {
-  let text = @utf8.decode(@fs.read_file(filename).binary()) catch {
+  let text = @utf8.decode(@fs.read_binary(filename)) catch {
     _ => raise @core.PdfError::SoftError("ocg_replace: malformed JSON")
   }
   let json = @json.parse(text) catch {
@@ -82,7 +82,7 @@ pub async fn pdf_read_document_from_file_with_passwords(
   owner_password~ : BytesView? = None,
 ) -> @pdflite.PdfDecryptionResult? {
   @pdflite.pdf_read_document_from_bytes_with_passwords(
-    @fs.read_file(path).binary(),
+    @fs.read_binary(path),
     user_password~,
     owner_password~,
   )
@@ -100,7 +100,7 @@ pub async fn pdf_read_document_revision_from_file_with_passwords(
   owner_password~ : BytesView? = None,
 ) -> @pdflite.PdfDecryptionResult? {
   @pdflite.pdf_read_document_revision_from_bytes_with_passwords(
-    @fs.read_file(path).binary(),
+    @fs.read_binary(path),
     revision,
     user_password~,
     owner_password~,

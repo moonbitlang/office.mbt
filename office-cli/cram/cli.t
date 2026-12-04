@@ -122,7 +122,7 @@ all pass.
   $ office.exe batch x3-created.xlsx x3-batch.json --out x3-human.xlsx
   committed: 3 operations, 4 touched cells -> x3-human.xlsx
   warning [office.xlsx.full_rewrite]: XLSX batch mutation performs a full workbook serialization; the transaction preservation report is authoritative for changed, added, removed, and unchanged part payloads
-  warning [office.transaction.path_based_commit_semantics]: publication uses moonbitlang/async path APIs; atomic rename is guaranteed, but hostile concurrent directory-entry replacement is outside the portable contract
+  warning [office.transaction.path_based_commit_semantics]: publication uses moonbitlang/core/async path APIs; atomic rename is guaranteed, but hostile concurrent directory-entry replacement is outside the portable contract
 
   $ office.exe get x3-batched.xlsx '/xlsx/sheet[name="Data"]/range[A1:B1]' --json | jq -c '{refs:[.data.cells[].reference],raw:[.data.cells[].raw],formulas:[.data.cells[]|(.formula // null)]}'
   {"refs":["A1","B1"],"raw":[{"type":"string","value":"one"},null],"formulas":[null,"LEN(A1)"]}
@@ -193,7 +193,7 @@ explicit overwrite opt-in.
 
   $ office.exe create xlsx x3-created.xlsx --sheet Replaced --overwrite
   committed: created XLSX sheet "Replaced" -> x3-created.xlsx
-  warning [office.transaction.path_based_commit_semantics]: publication uses moonbitlang/async path APIs; atomic rename is guaranteed, but hostile concurrent directory-entry replacement is outside the portable contract
+  warning [office.transaction.path_based_commit_semantics]: publication uses moonbitlang/core/async path APIs; atomic rename is guaranteed, but hostile concurrent directory-entry replacement is outside the portable contract
 
 Fresh DOCX creation (blank) and fresh authoring (a docx.batch/2 script) publish
 through the same validated create transaction. DOCX is fresh-only — there is no
@@ -411,7 +411,7 @@ a CLI dry run behave; refusals publish nothing.
 
   $ office.exe delete-paragraph dp-in.docx dp-out.docx --at 'p[1]' --expect-text ephemeral
   delete-paragraph: deleted p[1] ("ephemeral") -> dp-out.docx
-  warning [office.transaction.path_based_commit_semantics]: publication uses moonbitlang/async path APIs; atomic rename is guaranteed, but hostile concurrent directory-entry replacement is outside the portable contract
+  warning [office.transaction.path_based_commit_semantics]: publication uses moonbitlang/core/async path APIs; atomic rename is guaranteed, but hostile concurrent directory-entry replacement is outside the portable contract
 
   $ unzip -p dp-out.docx word/document.xml > dp-out-doc.xml
   $ unzip -p "$TESTDIR/../../docx2html/tests/cram/fixtures/duplicate-para-id.docx" word/document.xml > dp-base-doc.xml

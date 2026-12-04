@@ -5,9 +5,9 @@ async fn format_readback_fixture(
   name : String,
   runs : String,
 ) -> String {
-  let source_bytes = @afs.read_file(
+  let source_bytes = @afs.read_binary(
     "../docx2html/tests/cram/fixtures/single-paragraph.docx",
-  ).binary()
+  )
   let archive = @zip.read_all(source_bytes)
   let rebuilt = @zip.Archive()
   for entry in archive.entries() {
@@ -27,7 +27,7 @@ async fn format_readback_fixture(
     rebuilt.insert(entry_name, replaced)
   }
   let path = directory + "/" + name
-  @afs.write_file(
+  @afs.write_binary(
     path,
     @zip.write(rebuilt, preserve=true),
     create_mode=CreateNew,
@@ -41,7 +41,7 @@ async fn with_format_readback_dir(run : async (String) -> Unit) -> Unit {
   @async.with_task_group() <| group => {
     let directory = @afs.tmpdir(prefix="office-docx-readback-")
     group.add_defer() <| () => {
-      @async.protect_from_cancel(() => @afs.rmdir(directory, recursive=true))
+      @async.protect_from_cancel(() => @afs.remove(directory, recursive=true))
     }
     run(directory)
   }
@@ -99,12 +99,10 @@ async test "the format readback refuses candidates that its three checks catch" 
       text="world",
     )
     |> ignore
-    let candidate = @zip.read_all(
-      @afs.read_file(directory + "/out.docx").binary(),
-    )
+    let candidate = @zip.read_all(@afs.read_binary(directory + "/out.docx"))
     // The snapshot the transaction would have captured: the same plan,
     // against the same source.
-    let before_archive = @zip.read_all(@afs.read_file(source).binary())
+    let before_archive = @zip.read_all(@afs.read_binary(source))
     let before = @word.read_docx_annotated_archive_limited(
       before_archive,
       candidate_xml_budget(),
@@ -253,7 +251,7 @@ async test "one request formats hundreds of paragraphs" {
     )
     assert_eq(result.report().spans().length(), paragraphs)
     assert_eq(result.report().affected().length(), paragraphs)
-    let published = @zip.read_all(@afs.read_file(output).binary())
+    let published = @zip.read_all(@afs.read_binary(output))
     guard published.get("word/document.xml") is Some(payload) else {
       fail("no document part")
     }
@@ -288,8 +286,8 @@ async test "the readback tells apart properties a digest cannot" {
       text="world",
     )
     |> ignore
-    let candidate = @zip.read_all(@afs.read_file(output).binary())
-    let before_archive = @zip.read_all(@afs.read_file(source).binary())
+    let candidate = @zip.read_all(@afs.read_binary(output))
+    let before_archive = @zip.read_all(@afs.read_binary(source))
     let before = @word.read_docx_annotated_archive_limited(
       before_archive,
       candidate_xml_budget(),
@@ -344,8 +342,8 @@ async test "the readback tells a runless unit from a formatted one" {
       text="world",
     )
     |> ignore
-    let candidate = @zip.read_all(@afs.read_file(output).binary())
-    let before_archive = @zip.read_all(@afs.read_file(source).binary())
+    let candidate = @zip.read_all(@afs.read_binary(output))
+    let before_archive = @zip.read_all(@afs.read_binary(source))
     let before = @word.read_docx_annotated_archive_limited(
       before_archive,
       candidate_xml_budget(),
@@ -401,8 +399,8 @@ async test "the readback sees a rebound prefix behind unchanged bytes" {
       text="world",
     )
     |> ignore
-    let candidate = @zip.read_all(@afs.read_file(output).binary())
-    let before_archive = @zip.read_all(@afs.read_file(source).binary())
+    let candidate = @zip.read_all(@afs.read_binary(output))
+    let before_archive = @zip.read_all(@afs.read_binary(source))
     let before = @word.read_docx_annotated_archive_limited(
       before_archive,
       candidate_xml_budget(),
@@ -465,8 +463,8 @@ async test "the readback sees rebinding behind compatibility directives" {
       text="world",
     )
     |> ignore
-    let candidate = @zip.read_all(@afs.read_file(output).binary())
-    let before_archive = @zip.read_all(@afs.read_file(source).binary())
+    let candidate = @zip.read_all(@afs.read_binary(output))
+    let before_archive = @zip.read_all(@afs.read_binary(source))
     let before = @word.read_docx_annotated_archive_limited(
       before_archive,
       candidate_xml_budget(),
@@ -543,7 +541,7 @@ async test "one huge paragraph formats without per-unit tables" {
       text="world",
     )
     assert_eq(result.report().spans().length(), 1)
-    let published = @zip.read_all(@afs.read_file(output).binary())
+    let published = @zip.read_all(@afs.read_binary(output))
     guard published.get("word/document.xml") is Some(payload) else {
       fail("no document part")
     }

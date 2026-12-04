@@ -1151,7 +1151,7 @@ async fn publish_candidate(
               }
             None => ()
           }
-          @afs.write_file(
+          @afs.write_binary(
             policy.source_target,
             replacement,
             create_mode=if faults.relocate_parent_to is Some(_) {
@@ -1183,7 +1183,7 @@ async fn publish_candidate(
     if policy.mode is Output || policy.mode is Create {
       match faults.concurrent_destination {
         Some(replacement) =>
-          @afs.write_file(
+          @afs.write_binary(
             policy.destination_target,
             replacement,
             create_mode=CreateNew,
@@ -1215,7 +1215,7 @@ async fn publish_candidate(
     let parent_synced = @async.protect_from_cancel(() => {
       match faults.post_rename_release {
         Some(release) => {
-          @afs.write_file(
+          @afs.write_binary(
             release + ".ready",
             b"ready",
             create_mode=CreateNew,
@@ -1254,7 +1254,7 @@ fn append_platform_warnings(
   if committed {
     warnings.push(
       @office.protocol_warning(
-        "office.transaction.path_based_commit_semantics", "publication uses moonbitlang/async path APIs; atomic rename is guaranteed, but hostile concurrent directory-entry replacement is outside the portable contract",
+        "office.transaction.path_based_commit_semantics", "publication uses moonbitlang/core/async path APIs; atomic rename is guaranteed, but hostile concurrent directory-entry replacement is outside the portable contract",
       ),
     )
   }
@@ -1285,7 +1285,7 @@ fn append_platform_warnings(
   if committed {
     warnings.push(
       @office.protocol_warning(
-        "office.transaction.path_based_commit_semantics", "publication uses moonbitlang/async path APIs; atomic rename is guaranteed, but hostile concurrent directory-entry replacement is outside the portable contract",
+        "office.transaction.path_based_commit_semantics", "publication uses moonbitlang/core/async path APIs; atomic rename is guaranteed, but hostile concurrent directory-entry replacement is outside the portable contract",
       ),
     )
     warnings.push(
@@ -1327,7 +1327,7 @@ async fn transact_with_identifier_and_faults(
   )
   match post_read_release {
     Some(release) => {
-      @afs.write_file(
+      @afs.write_binary(
         release + ".ready",
         b"ready",
         create_mode=CreateNew,

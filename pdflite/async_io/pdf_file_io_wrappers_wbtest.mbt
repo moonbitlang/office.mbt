@@ -23,14 +23,19 @@ async test "async draw control image file wrappers read path specs" {
   let jpeg = pdf_async_io_jpeg_for_test()
   let (png, png_idat) = pdf_async_io_png_rgb_for_test()
   let jpeg2000 = pdf_async_io_jpeg2000_for_test()
-  @fs.write_file(
+  @fs.write_binary(
     jpeg_path,
     jpeg,
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
-  @fs.write_file(png_path, png, create_mode=CreateOrTruncate, permission=0o644)
-  @fs.write_file(
+  @fs.write_binary(
+    png_path,
+    png,
+    create_mode=CreateOrTruncate,
+    permission=0o644,
+  )
+  @fs.write_binary(
     jpeg2000_path,
     jpeg2000,
     create_mode=CreateOrTruncate,
@@ -104,7 +109,7 @@ async test "async draw control image file wrappers read path specs" {
 async test "async cpdfjpeg backup dimensions reads progressive JPEG files" {
   let path = pdf_async_io_test_path_for_test("backup_jpeg_dimensions")
   pdf_async_io_remove_if_exists_for_test(path)
-  @fs.write_file(
+  @fs.write_binary(
     path,
     pdf_async_io_progressive_jpeg_for_test(),
     create_mode=CreateOrTruncate,
@@ -126,13 +131,13 @@ async test "async file wrappers load Standard 14 substitute font files" {
   pdf_async_io_remove_if_exists_for_test(times_path)
   let helvetica_bytes = b"fake helvetica substitute"
   let times_bytes = b"fake times substitute"
-  @fs.write_file(
+  @fs.write_binary(
     helvetica_path,
     helvetica_bytes,
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
-  @fs.write_file(
+  @fs.write_binary(
     times_path,
     times_bytes,
     create_mode=CreateOrTruncate,
@@ -169,8 +174,8 @@ async test "async file wrappers extract embedded font files" {
 
   try! pdf_extract_fontfile_to_file(document, 1, "/F1", output_path)
   try! pdf_extract_fontfile(1, "/F1", alias_path, document)
-  @test.assert_eq(@fs.read_file(output_path).binary(), b"embedded-font")
-  @test.assert_eq(@fs.read_file(alias_path).binary(), b"embedded-font")
+  @test.assert_eq(@fs.read_binary(output_path), b"embedded-font")
+  @test.assert_eq(@fs.read_binary(alias_path), b"embedded-font")
   let missing : Result[Unit, Error] = try
     pdf_extract_fontfile_to_file(document, 1, "/FNo", missing_path)
   catch {
@@ -243,17 +248,14 @@ async test "async file wrappers extract single image files" {
 
   let paths = try! pdf_extract_single_image_to_files(document, 10, stem)
   @test.assert_eq(paths, [image_path, mask_path])
-  @test.assert_eq(@fs.read_file(image_path).binary(), b"jpg")
+  @test.assert_eq(@fs.read_binary(image_path), b"jpg")
   let expected_mask : Array[Byte] = []
   pdf_async_io_append_bytes_for_test(expected_mask, b"P6 1 1 255\n")
   pdf_async_io_append_bytes_for_test(
     expected_mask,
     pdf_async_io_bytes_for_test([64, 64, 64]),
   )
-  @test.assert_eq(
-    @fs.read_file(mask_path).binary(),
-    Bytes::from_array(expected_mask),
-  )
+  @test.assert_eq(@fs.read_binary(mask_path), Bytes::from_array(expected_mask))
 
   try! pdf_extract_single_image(
     false,
@@ -262,7 +264,7 @@ async test "async file wrappers extract single image files" {
     10,
     alias_stem,
   )
-  @test.assert_eq(@fs.read_file(alias_path).binary(), b"jpg")
+  @test.assert_eq(@fs.read_binary(alias_path), b"jpg")
   @test.assert_eq(@fs.exists(alias_mask_path), true)
 
   let merge : Result[Array[String], Error] = try
@@ -370,17 +372,14 @@ async test "async file wrappers extract page image files" {
 
   let paths = try! pdf_extract_images_to_files(document, [1], stem)
   @test.assert_eq(paths, [image_path, mask_path])
-  @test.assert_eq(@fs.read_file(image_path).binary(), b"jpg")
+  @test.assert_eq(@fs.read_binary(image_path), b"jpg")
   let expected_mask : Array[Byte] = []
   pdf_async_io_append_bytes_for_test(expected_mask, b"P6 1 1 255\n")
   pdf_async_io_append_bytes_for_test(
     expected_mask,
     pdf_async_io_bytes_for_test([64, 64, 64]),
   )
-  @test.assert_eq(
-    @fs.read_file(mask_path).binary(),
-    Bytes::from_array(expected_mask),
-  )
+  @test.assert_eq(@fs.read_binary(mask_path), Bytes::from_array(expected_mask))
 
   try! pdf_extract_images(
     false,
@@ -392,7 +391,7 @@ async test "async file wrappers extract page image files" {
     [1],
     alias_stem,
   )
-  @test.assert_eq(@fs.read_file(alias_path).binary(), b"jpg")
+  @test.assert_eq(@fs.read_binary(alias_path), b"jpg")
   @test.assert_eq(@fs.exists(alias_mask_path), true)
 
   let merge : Result[Array[String], Error] = try
@@ -464,13 +463,13 @@ async test "async file wrappers build portfolios from file paths" {
   let second_path = pdf_async_io_test_path_for_test("portfolio_second")
   pdf_async_io_remove_if_exists_for_test(first_path)
   pdf_async_io_remove_if_exists_for_test(second_path)
-  @fs.write_file(
+  @fs.write_binary(
     first_path,
     b"alpha",
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
-  @fs.write_file(
+  @fs.write_binary(
     second_path,
     b"beta",
     create_mode=CreateOrTruncate,
@@ -544,7 +543,7 @@ async test "async file wrappers build portfolios from file paths" {
 async test "async file wrappers attach files from paths" {
   let path = pdf_async_io_test_path_for_test("attached_source")
   pdf_async_io_remove_if_exists_for_test(path)
-  @fs.write_file(
+  @fs.write_binary(
     path,
     b"attached bytes",
     create_mode=CreateOrTruncate,
@@ -706,8 +705,8 @@ async test "async file wrappers attach and portfolio cpdf source files" {
   if @fs.exists(hello_path) &&
     @fs.exists(readme_path) &&
     @fs.exists(changes_path) {
-    let readme_payload = @fs.read_file(readme_path).binary()
-    let changes_payload = @fs.read_file(changes_path).binary()
+    let readme_payload = @fs.read_binary(readme_path)
+    let changes_payload = @fs.read_binary(changes_path)
     let base = pdf_read_document_from_file(hello_path)
     @test.assert_eq(try! base.endpage(), 1)
     @test.assert_eq(
@@ -749,7 +748,7 @@ async test "async file wrappers attach and portfolio cpdf source files" {
       attached_reparsed,
       pdf_async_io_build_dir_for_test(),
     )
-    @test.assert_eq(@fs.read_file(dumped_path).binary(), readme_payload)
+    @test.assert_eq(@fs.read_binary(dumped_path), readme_payload)
     pdf_async_io_remove_if_exists_for_test(dumped_path)
 
     let mod_date = b"D:20240102030405"
@@ -784,10 +783,10 @@ async test "async file wrappers attach and portfolio cpdf source files" {
       portfolio_reparsed, readme_path, readme_payload, changes_path, changes_payload,
       mod_date,
     )
-    @fs.write_file(
+    @fs.write_binary(
       recovered_path,
       pdf_async_io_corrupt_final_startxref_pointer_for_test(
-        @fs.read_file(portfolio_path).binary(),
+        @fs.read_binary(portfolio_path),
       ),
       create_mode=CreateOrTruncate,
       permission=0o644,
@@ -817,19 +816,13 @@ async test "async file wrappers dump attached files to a directory" {
     page_number=Some(1),
   )
   pdf_dump_attached_files_to_directory(with_both, directory)
-  @test.assert_eq(
-    @fs.read_file(document_output).binary(),
-    b"document attachment",
-  )
-  @test.assert_eq(@fs.read_file(page_output).binary(), b"page attachment")
+  @test.assert_eq(@fs.read_binary(document_output), b"document attachment")
+  @test.assert_eq(@fs.read_binary(page_output), b"page attachment")
   pdf_async_io_remove_if_exists_for_test(document_output)
   pdf_async_io_remove_if_exists_for_test(page_output)
   pdf_dump_attached_files(with_both, directory)
-  @test.assert_eq(
-    @fs.read_file(document_output).binary(),
-    b"document attachment",
-  )
-  @test.assert_eq(@fs.read_file(page_output).binary(), b"page attachment")
+  @test.assert_eq(@fs.read_binary(document_output), b"document attachment")
+  @test.assert_eq(@fs.read_binary(page_output), b"page attachment")
   pdf_async_io_remove_if_exists_for_test(document_output)
   pdf_async_io_remove_if_exists_for_test(page_output)
 }
@@ -844,7 +837,7 @@ async test "async cpdfocg replace reads optional-content JSON files" {
   let source = try! pdf_async_io_ocg_catalog_for_test().write_optional_content_groups(
     content,
   )
-  @fs.write_file(
+  @fs.write_binary(
     path,
     try! source.ocg_list_json_blob(),
     create_mode=CreateOrTruncate,
@@ -853,7 +846,7 @@ async test "async cpdfocg replace reads optional-content JSON files" {
   let replaced = try! pdf_ocg_replace(path, pdf_async_io_ocg_catalog_for_test())
   @test.assert_eq(try! replaced.read_optional_content_groups(), Some(content))
 
-  @fs.write_file(
+  @fs.write_binary(
     null_path,
     b"null",
     create_mode=CreateOrTruncate,
@@ -876,7 +869,7 @@ async test "async metadata file wrappers set write and extract XML metadata" {
   pdf_async_io_remove_if_exists_for_test(input_path)
   pdf_async_io_remove_if_exists_for_test(output_path)
   pdf_async_io_remove_if_exists_for_test(main_path)
-  @fs.write_file(
+  @fs.write_binary(
     input_path,
     payload,
     create_mode=CreateOrTruncate,
@@ -896,7 +889,7 @@ async test "async metadata file wrappers set write and extract XML metadata" {
   @test.assert_eq(try! source_named.metadata(), Some(payload))
   @test.assert_eq(document.version(), (1, 4))
   pdf_write_metadata_to_file(document, output_path)
-  @test.assert_eq(@fs.read_file(output_path).binary(), payload)
+  @test.assert_eq(@fs.read_binary(output_path), payload)
 
   let with_stray = document.copy()
   let encoded = @flate.pdf_flate_encode(stray_payload)
@@ -919,13 +912,13 @@ async test "async metadata file wrappers set write and extract XML metadata" {
   let stray_path = directory + "/obj" + stray_number.to_string() + ".xml"
   pdf_async_io_remove_if_exists_for_test(stray_path)
   pdf_extract_all_metadata_to_directory(with_stray, directory)
-  @test.assert_eq(@fs.read_file(main_path).binary(), payload)
-  @test.assert_eq(@fs.read_file(stray_path).binary(), stray_payload)
+  @test.assert_eq(@fs.read_binary(main_path), payload)
+  @test.assert_eq(@fs.read_binary(stray_path), stray_payload)
   pdf_async_io_remove_if_exists_for_test(main_path)
   pdf_async_io_remove_if_exists_for_test(stray_path)
   pdf_extract_all_metadata(with_stray, directory)
-  @test.assert_eq(@fs.read_file(main_path).binary(), payload)
-  @test.assert_eq(@fs.read_file(stray_path).binary(), stray_payload)
+  @test.assert_eq(@fs.read_binary(main_path), payload)
+  @test.assert_eq(@fs.read_binary(stray_path), stray_payload)
   pdf_async_io_remove_if_exists_for_test(input_path)
   pdf_async_io_remove_if_exists_for_test(output_path)
   pdf_async_io_remove_if_exists_for_test(main_path)
@@ -937,7 +930,12 @@ async test "async cpdftweak replace_stream reads replacement files" {
   let path = pdf_async_io_test_path_for_test("replace_stream_payload")
   pdf_async_io_remove_if_exists_for_test(path)
   let payload = b"new stream bytes"
-  @fs.write_file(path, payload, create_mode=CreateOrTruncate, permission=0o644)
+  @fs.write_binary(
+    path,
+    payload,
+    create_mode=CreateOrTruncate,
+    permission=0o644,
+  )
   let key_length = pdf_async_io_name_for_test("/Length")
   let key_filter = pdf_async_io_name_for_test("/Filter")
   let filter_name = pdf_async_io_name_for_test("/Dummy")
@@ -1048,7 +1046,7 @@ async test "async file wrappers can incrementally write generated trailer IDs" {
     path,
     mode=PdfWriteCompressedXRefStream,
   )
-  let rendered = @fs.read_file(path).binary()
+  let rendered = @fs.read_binary(path)
   let loaded = pdf_read_document_from_file(path)
   pdf_async_io_remove_if_exists_for_test(original_path)
   pdf_async_io_remove_if_exists_for_test(path)
@@ -1200,9 +1198,9 @@ async test "async file wrappers reconstruct malformed incremental CamlPDF intro 
   pdf_async_io_assert_intro_fixture_text_for_test(older)
 
   let corrupted = pdf_async_io_corrupt_final_startxref_pointer_for_test(
-    @fs.read_file(updated_path).binary(),
+    @fs.read_binary(updated_path),
   )
-  @fs.write_file(
+  @fs.write_binary(
     corrupted_path,
     corrupted,
     create_mode=CreateOrTruncate,
@@ -1247,9 +1245,9 @@ async test "async file wrappers reconstruct checked-in CamlPDF logo fixture with
   pdf_async_io_remove_if_exists_for_test(repaired_path)
 
   let corrupted = pdf_async_io_corrupt_startxref_pointer_for_test(
-    @fs.read_file(logo_path).binary(),
+    @fs.read_binary(logo_path),
   )
-  @fs.write_file(
+  @fs.write_binary(
     corrupted_path,
     corrupted,
     create_mode=CreateOrTruncate,
@@ -1286,9 +1284,9 @@ async test "async file wrappers reconstruct checked-in CamlPDF intro fixture wit
   pdf_async_io_remove_if_exists_for_test(repaired_path)
 
   let corrupted = pdf_async_io_corrupt_startxref_pointer_for_test(
-    @fs.read_file(intro_path).binary(),
+    @fs.read_binary(intro_path),
   )
-  @fs.write_file(
+  @fs.write_binary(
     corrupted_path,
     corrupted,
     create_mode=CreateOrTruncate,
@@ -1353,7 +1351,7 @@ async test "async file wrappers reconstruct physical page trees when object-stre
   )
   pdf_async_io_remove_if_exists_for_test(malformed_path)
   let malformed = pdf_async_io_bad_first_object_stream_physical_page_tree_pdf_for_test()
-  @fs.write_file(
+  @fs.write_binary(
     malformed_path,
     malformed,
     create_mode=CreateOrTruncate,
@@ -1361,7 +1359,7 @@ async test "async file wrappers reconstruct physical page trees when object-stre
   )
   let strict : Result[@pdflite.PdfDocument, Error] = try
     @pdflite.pdf_read_classic_document_from_bytes(
-      @fs.read_file(malformed_path).binary(),
+      @fs.read_binary(malformed_path),
     )
   catch {
     err => Err(err)
@@ -1385,7 +1383,7 @@ async test "async file wrappers do not reconstruct mismatched object-stream root
     "mismatched_objstm_root_physical_catalog",
   )
   pdf_async_io_remove_if_exists_for_test(path)
-  @fs.write_file(
+  @fs.write_binary(
     path,
     pdf_async_io_mismatched_object_stream_root_physical_catalog_for_test(),
     create_mode=CreateOrTruncate,
@@ -1393,7 +1391,7 @@ async test "async file wrappers do not reconstruct mismatched object-stream root
   )
   @test.assert_eq(pdf_read_header_from_file(path), { major: 1, minor: 5, })
   let strict : Result[@pdflite.PdfDocument, Error] = try
-    @pdflite.pdf_read_classic_document_from_bytes(@fs.read_file(path).binary())
+    @pdflite.pdf_read_classic_document_from_bytes(@fs.read_binary(path))
   catch {
     err => Err(err)
   } noraise {
@@ -1419,7 +1417,7 @@ async test "async file wrappers do not reconstruct mismatched object-stream root
 async test "async file wrappers reject invalid object-stream data slices" {
   let path = pdf_async_io_test_path_for_test("bad_objstm_first_payload")
   pdf_async_io_remove_if_exists_for_test(path)
-  @fs.write_file(
+  @fs.write_binary(
     path,
     pdf_async_io_bad_first_object_stream_payload_for_test(),
     create_mode=CreateOrTruncate,
@@ -1456,13 +1454,13 @@ async test "async file wrappers reject non-xref startxref objects" {
   pdf_async_io_remove_if_exists_for_test(explicit_wrong_type_path)
   pdf_async_io_remove_if_exists_for_test(non_name_type_path)
 
-  @fs.write_file(
+  @fs.write_binary(
     non_stream_path,
     pdf_async_io_startxref_object_pdf_for_test("7"),
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
-  @fs.write_file(
+  @fs.write_binary(
     wrong_stream_type_path,
     pdf_async_io_startxref_object_pdf_for_test(
       "<< /Length 0 >>\nstream\n\nendstream",
@@ -1470,13 +1468,13 @@ async test "async file wrappers reject non-xref startxref objects" {
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
-  @fs.write_file(
+  @fs.write_binary(
     explicit_wrong_type_path,
     pdf_async_io_xref_stream_with_type_for_test("/Catalog"),
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
-  @fs.write_file(
+  @fs.write_binary(
     non_name_type_path,
     pdf_async_io_xref_stream_with_type_for_test("99"),
     create_mode=CreateOrTruncate,
@@ -1544,25 +1542,25 @@ async test "async file wrappers preserve linearized first-object markers" {
   pdf_async_io_remove_if_exists_for_test(real_path)
   pdf_async_io_remove_if_exists_for_test(non_numeric_path)
   pdf_async_io_remove_if_exists_for_test(prev_path)
-  @fs.write_file(
+  @fs.write_binary(
     integer_path,
     pdf_async_io_linearized_classic_pdf_for_test("1"),
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
-  @fs.write_file(
+  @fs.write_binary(
     real_path,
     pdf_async_io_linearized_classic_pdf_for_test("1.0"),
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
-  @fs.write_file(
+  @fs.write_binary(
     non_numeric_path,
     pdf_async_io_linearized_classic_pdf_for_test("/Name"),
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
-  @fs.write_file(
+  @fs.write_binary(
     prev_path,
     pdf_async_io_linearized_classic_pdf_with_prev_xref_for_test(),
     create_mode=CreateOrTruncate,
@@ -1599,25 +1597,25 @@ async test "async file wrappers reconstruct hybrid XRefStm trailers" {
   pdf_async_io_remove_if_exists_for_test(bad_path)
   pdf_async_io_remove_if_exists_for_test(compressed_path)
   pdf_async_io_remove_if_exists_for_test(compressed_bad_path)
-  @fs.write_file(
+  @fs.write_binary(
     valid_path,
     pdf_async_io_hybrid_xref_stream_pdf_for_test(None, false),
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
-  @fs.write_file(
+  @fs.write_binary(
     bad_path,
     pdf_async_io_hybrid_xref_stream_pdf_for_test(Some(0), false),
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
-  @fs.write_file(
+  @fs.write_binary(
     compressed_path,
     pdf_async_io_hybrid_xref_stream_pdf_for_test(None, true),
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
-  @fs.write_file(
+  @fs.write_binary(
     compressed_bad_path,
     pdf_async_io_hybrid_xref_stream_pdf_for_test(Some(0), true),
     create_mode=CreateOrTruncate,
@@ -1626,9 +1624,7 @@ async test "async file wrappers reconstruct hybrid XRefStm trailers" {
   let valid = pdf_read_document_from_file(valid_path)
   let compressed = pdf_read_document_from_file(compressed_path)
   let strict_bad : Result[@pdflite.PdfDocument, Error] = try
-    @pdflite.pdf_read_classic_document_from_bytes(
-      @fs.read_file(bad_path).binary(),
-    )
+    @pdflite.pdf_read_classic_document_from_bytes(@fs.read_binary(bad_path))
   catch {
     err => Err(err)
   } noraise {
@@ -1636,7 +1632,7 @@ async test "async file wrappers reconstruct hybrid XRefStm trailers" {
   }
   let strict_compressed_bad : Result[@pdflite.PdfDocument, Error] = try
     @pdflite.pdf_read_classic_document_from_bytes(
-      @fs.read_file(compressed_bad_path).binary(),
+      @fs.read_binary(compressed_bad_path),
     )
   catch {
     err => Err(err)
@@ -1694,7 +1690,7 @@ async test "async file wrappers reconstruct hybrid XRefStm trailers" {
 async test "async file wrappers reject truncated xref stream data" {
   let path = pdf_async_io_test_path_for_test("truncated_xref_stream_data")
   pdf_async_io_remove_if_exists_for_test(path)
-  @fs.write_file(
+  @fs.write_binary(
     path,
     pdf_async_io_xref_stream_pdf_with_short_entry_data_for_test(),
     create_mode=CreateOrTruncate,
@@ -1722,7 +1718,7 @@ async test "async file wrappers reconstruct missing startxref PDFs" {
   )
   pdf_async_io_remove_if_exists_for_test(path)
   pdf_async_io_remove_if_exists_for_test(repaired_path)
-  @fs.write_file(
+  @fs.write_binary(
     path,
     pdf_async_io_malformed_pdf_without_startxref_for_test(),
     create_mode=CreateOrTruncate,
@@ -1730,7 +1726,7 @@ async test "async file wrappers reconstruct missing startxref PDFs" {
   )
   @test.assert_eq(pdf_read_header_from_file(path), { major: 1, minor: 4, })
   let strict : Result[@pdflite.PdfDocument, Error] = try
-    @pdflite.pdf_read_classic_document_from_bytes(@fs.read_file(path).binary())
+    @pdflite.pdf_read_classic_document_from_bytes(@fs.read_binary(path))
   catch {
     err => Err(err)
   } noraise {
@@ -1780,7 +1776,7 @@ async test "async file wrappers reconstruct missing startxref PDFs" {
 async test "async file wrappers reconstruct literal endobj text in strings" {
   let path = pdf_async_io_test_path_for_test("literal_endobj_text")
   pdf_async_io_remove_if_exists_for_test(path)
-  @fs.write_file(
+  @fs.write_binary(
     path,
     pdf_async_io_malformed_pdf_with_endobj_text_in_string_for_test(),
     create_mode=CreateOrTruncate,
@@ -1788,7 +1784,7 @@ async test "async file wrappers reconstruct literal endobj text in strings" {
   )
   @test.assert_eq(pdf_read_header_from_file(path), { major: 1, minor: 4, })
   let strict : Result[@pdflite.PdfDocument, Error] = try
-    @pdflite.pdf_read_classic_document_from_bytes(@fs.read_file(path).binary())
+    @pdflite.pdf_read_classic_document_from_bytes(@fs.read_binary(path))
   catch {
     err => Err(err)
   } noraise {
@@ -1814,14 +1810,14 @@ async test "async file wrappers reconstruct literal endobj text in strings" {
 async test "async file wrappers reconstruct glued trailer markers" {
   let path = pdf_async_io_test_path_for_test("glued_reconstruction_trailers")
   pdf_async_io_remove_if_exists_for_test(path)
-  @fs.write_file(
+  @fs.write_binary(
     path,
     pdf_async_io_malformed_pdf_with_glued_reconstruction_trailers_for_test(),
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
   let strict : Result[@pdflite.PdfDocument, Error] = try
-    @pdflite.pdf_read_classic_document_from_bytes(@fs.read_file(path).binary())
+    @pdflite.pdf_read_classic_document_from_bytes(@fs.read_binary(path))
   catch {
     err => Err(err)
   } noraise {
@@ -1849,20 +1845,20 @@ async test "async file wrappers reconstruct classic objects missing from xref" {
   )
   pdf_async_io_remove_if_exists_for_test(pages_path)
   pdf_async_io_remove_if_exists_for_test(catalog_path)
-  @fs.write_file(
+  @fs.write_binary(
     pages_path,
     pdf_async_io_classic_pdf_with_page_tree_missing_from_xref_for_test(),
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
-  @fs.write_file(
+  @fs.write_binary(
     catalog_path,
     pdf_async_io_classic_pdf_with_catalog_missing_from_xref_for_test(),
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
   let strict_pages = @pdflite.pdf_read_classic_document_from_bytes(
-    @fs.read_file(pages_path).binary(),
+    @fs.read_binary(pages_path),
   )
   @test.assert_eq(strict_pages.root(), 1)
   @test.assert_eq(strict_pages.object_numbers(), [1])
@@ -1877,7 +1873,7 @@ async test "async file wrappers reconstruct classic objects missing from xref" {
     fail("expected strict missing page tree to fail")
   }
   let strict_catalog = @pdflite.pdf_read_classic_document_from_bytes(
-    @fs.read_file(catalog_path).binary(),
+    @fs.read_binary(catalog_path),
   )
   @test.assert_eq(strict_catalog.root(), 1)
   @test.assert_eq(strict_catalog.object_numbers(), [])
@@ -1918,13 +1914,13 @@ async test "async file wrappers report malformed revision metadata" {
   pdf_async_io_remove_if_exists_for_test(malformed_prev_path)
   pdf_async_io_remove_if_exists_for_test(cyclic_prev_path)
 
-  @fs.write_file(
+  @fs.write_binary(
     missing_startxref_path,
     b"%PDF-1.4\nxref\n0 1\n0000000000 65535 f \n%%EOF\n",
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
-  @fs.write_file(
+  @fs.write_binary(
     malformed_prev_path,
     pdf_async_io_classic_pdf_with_xref_body_for_test(
       "0 1\n0000000000 65535 f \n", "<< /Root 1 0 R /Size 1 /Prev /Bad >>",
@@ -1932,7 +1928,7 @@ async test "async file wrappers report malformed revision metadata" {
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
-  @fs.write_file(
+  @fs.write_binary(
     cyclic_prev_path,
     pdf_async_io_classic_pdf_with_self_prev_xref_for_test(),
     create_mode=CreateOrTruncate,
@@ -1979,7 +1975,7 @@ async test "async file wrappers report malformed revision metadata" {
 async test "async file wrappers stop cyclic Prev chains" {
   let path = pdf_async_io_test_path_for_test("cyclic_prev")
   pdf_async_io_remove_if_exists_for_test(path)
-  @fs.write_file(
+  @fs.write_binary(
     path,
     pdf_async_io_classic_pdf_with_self_prev_xref_for_test(),
     create_mode=CreateOrTruncate,
@@ -2003,7 +1999,7 @@ async test "async file wrappers stop cyclic Prev chains" {
 async test "async file wrappers read classic Prev revisions" {
   let path = pdf_async_io_test_path_for_test("classic_prev_revisions")
   pdf_async_io_remove_if_exists_for_test(path)
-  @fs.write_file(
+  @fs.write_binary(
     path,
     pdf_async_io_classic_pdf_with_prev_xref_for_test(),
     create_mode=CreateOrTruncate,
@@ -2051,13 +2047,13 @@ async test "async file wrappers read xref stream Prev revisions" {
   let deleted_path = pdf_async_io_test_path_for_test("xref_stream_prev_deleted")
   pdf_async_io_remove_if_exists_for_test(updated_path)
   pdf_async_io_remove_if_exists_for_test(deleted_path)
-  @fs.write_file(
+  @fs.write_binary(
     updated_path,
     pdf_async_io_xref_stream_pdf_with_prev_update_for_test(),
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
-  @fs.write_file(
+  @fs.write_binary(
     deleted_path,
     pdf_async_io_xref_stream_pdf_with_prev_deleted_for_test(),
     create_mode=CreateOrTruncate,
@@ -2100,13 +2096,13 @@ async test "async file wrappers read compressed xref stream Prev revisions" {
   )
   pdf_async_io_remove_if_exists_for_test(path)
   pdf_async_io_remove_if_exists_for_test(bad_startxref_path)
-  @fs.write_file(
+  @fs.write_binary(
     path,
     pdf_async_io_compressed_xref_stream_pdf_with_prev_update_for_test(),
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
-  @fs.write_file(
+  @fs.write_binary(
     bad_startxref_path,
     pdf_async_io_compressed_xref_stream_pdf_with_prev_update_bad_startxref_for_test(),
     create_mode=CreateOrTruncate,
@@ -2118,7 +2114,7 @@ async test "async file wrappers read compressed xref stream Prev revisions" {
   let older = pdf_read_document_revision_from_file(path, 2)
   let strict_bad_startxref : Result[@pdflite.PdfDocument, Error] = try
     @pdflite.pdf_read_classic_document_from_bytes(
-      @fs.read_file(bad_startxref_path).binary(),
+      @fs.read_binary(bad_startxref_path),
     )
   catch {
     err => Err(err)
@@ -2165,7 +2161,7 @@ async test "async file wrappers read compressed xref stream Prev revisions" {
 async test "async file wrappers report bad revision numbers" {
   let path = pdf_async_io_test_path_for_test("classic_prev_bad_revisions")
   pdf_async_io_remove_if_exists_for_test(path)
-  @fs.write_file(
+  @fs.write_binary(
     path,
     pdf_async_io_classic_pdf_with_prev_xref_for_test(),
     create_mode=CreateOrTruncate,
@@ -2231,7 +2227,7 @@ async test "async file wrappers accept classic xref row variants" {
   pdf_async_io_remove_if_exists_for_test(zero_offset_path)
   pdf_async_io_remove_if_exists_for_test(marker_suffix_path)
   pdf_async_io_remove_if_exists_for_test(repeated_marker_path)
-  @fs.write_file(
+  @fs.write_binary(
     blank_path,
     pdf_async_io_classic_pdf_with_xref_body_for_test(
       "0 1\n\n0000000000 65535 f \n", "<< /Root 1 0 R /Size 1 >>",
@@ -2239,7 +2235,7 @@ async test "async file wrappers accept classic xref row variants" {
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
-  @fs.write_file(
+  @fs.write_binary(
     zero_offset_path,
     pdf_async_io_classic_pdf_with_xref_body_for_test(
       "0 1\n0000000000 abcde n \n", "<< /Root 1 0 R /Size 1 >>",
@@ -2247,7 +2243,7 @@ async test "async file wrappers accept classic xref row variants" {
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
-  @fs.write_file(
+  @fs.write_binary(
     marker_suffix_path,
     pdf_async_io_classic_pdf_with_xref_body_for_test(
       "0 1\n0000000000 abcde nJunk\n", "<< /Root 1 0 R /Size 1 >>",
@@ -2255,7 +2251,7 @@ async test "async file wrappers accept classic xref row variants" {
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
-  @fs.write_file(
+  @fs.write_binary(
     repeated_marker_path,
     pdf_async_io_classic_pdf_with_xref_body_for_test(
       "xref\nxref 0 1\n0000000000 65535 f \n", "<< /Root 1 0 R /Size 1 >>",
@@ -2306,13 +2302,13 @@ async test "async file wrappers accept classic xref layout variants" {
   pdf_async_io_remove_if_exists_for_test(tokenized_free_path)
   pdf_async_io_remove_if_exists_for_test(inline_header_path)
   pdf_async_io_remove_if_exists_for_test(glued_trailer_path)
-  @fs.write_file(
+  @fs.write_binary(
     fixed_path,
     pdf_async_io_classic_pdf_with_fixed_width_xref_for_test(),
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
-  @fs.write_file(
+  @fs.write_binary(
     cr_only_path,
     pdf_async_io_cr_line_endings_for_test(
       pdf_async_io_classic_pdf_with_fixed_width_xref_for_test(),
@@ -2320,7 +2316,7 @@ async test "async file wrappers accept classic xref layout variants" {
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
-  @fs.write_file(
+  @fs.write_binary(
     mixed_first_path,
     pdf_async_io_classic_pdf_with_xref_body_for_test(
       "0 1\n0000000000_65535 f \n", "<< /Root 1 0 R /Size 1 >>",
@@ -2328,7 +2324,7 @@ async test "async file wrappers accept classic xref layout variants" {
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
-  @fs.write_file(
+  @fs.write_binary(
     mixed_second_path,
     pdf_async_io_classic_pdf_with_xref_body_for_test(
       "0 1\n0000000000 65535_f \n", "<< /Root 1 0 R /Size 1 >>",
@@ -2336,13 +2332,13 @@ async test "async file wrappers accept classic xref layout variants" {
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
-  @fs.write_file(
+  @fs.write_binary(
     tokenized_path,
     pdf_async_io_classic_pdf_with_unpadded_xref_for_test(),
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
-  @fs.write_file(
+  @fs.write_binary(
     tokenized_free_path,
     pdf_async_io_classic_pdf_with_xref_body_for_test(
       "0 1\n0 0 f\n", "<< /Root 1 0 R /Size 1 >>",
@@ -2350,13 +2346,13 @@ async test "async file wrappers accept classic xref layout variants" {
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
-  @fs.write_file(
+  @fs.write_binary(
     inline_header_path,
     pdf_async_io_classic_pdf_with_inline_xref_header_for_test(),
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
-  @fs.write_file(
+  @fs.write_binary(
     glued_trailer_path,
     pdf_async_io_classic_pdf_with_glued_trailer_for_test(),
     create_mode=CreateOrTruncate,
@@ -2398,14 +2394,14 @@ async test "async file wrappers accept classic xref layout variants" {
 async test "async file wrappers accept missing plain endobj" {
   let path = pdf_async_io_test_path_for_test("classic_missing_plain_endobj")
   pdf_async_io_remove_if_exists_for_test(path)
-  @fs.write_file(
+  @fs.write_binary(
     path,
     pdf_async_io_classic_pdf_with_missing_endobj_catalog_for_test(),
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
   let strict = try! @pdflite.pdf_read_classic_document_from_bytes(
-    @fs.read_file(path).binary(),
+    @fs.read_binary(path),
   )
   let parsed = pdf_read_document_from_file(path)
   pdf_async_io_remove_if_exists_for_test(path)
@@ -2426,14 +2422,14 @@ async test "async file wrappers continue after missing plain endobj" {
     "classic_missing_plain_endobj_continuation",
   )
   pdf_async_io_remove_if_exists_for_test(path)
-  @fs.write_file(
+  @fs.write_binary(
     path,
     pdf_async_io_classic_pdf_with_missing_endobj_before_object_for_test(),
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
   let strict = try! @pdflite.pdf_read_classic_document_from_bytes(
-    @fs.read_file(path).binary(),
+    @fs.read_binary(path),
   )
   let parsed = pdf_read_document_from_file(path)
   pdf_async_io_remove_if_exists_for_test(path)
@@ -2455,14 +2451,14 @@ async test "async file wrappers keep direct streams from swallowing following ob
     "classic_direct_stream_before_object",
   )
   pdf_async_io_remove_if_exists_for_test(path)
-  @fs.write_file(
+  @fs.write_binary(
     path,
     pdf_async_io_classic_pdf_with_direct_stream_before_object_for_test(),
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
   let strict = try! @pdflite.pdf_read_classic_document_from_bytes(
-    @fs.read_file(path).binary(),
+    @fs.read_binary(path),
   )
   let parsed = pdf_read_document_from_file(path)
   pdf_async_io_remove_if_exists_for_test(path)
@@ -2501,7 +2497,7 @@ async test "async file wrappers accept direct stream line breaks and padding" {
   pdf_async_io_remove_if_exists_for_test(crlf_path)
   pdf_async_io_remove_if_exists_for_test(padded_path)
   pdf_async_io_remove_if_exists_for_test(inline_padding_path)
-  @fs.write_file(
+  @fs.write_binary(
     cr_path,
     pdf_async_io_classic_pdf_with_stream_body_for_test(
       b"<< /Length 5 >>\nstream\rHello\rendstream",
@@ -2509,7 +2505,7 @@ async test "async file wrappers accept direct stream line breaks and padding" {
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
-  @fs.write_file(
+  @fs.write_binary(
     crlf_path,
     pdf_async_io_classic_pdf_with_stream_body_for_test(
       b"<< /Length 5 >>\nstream\r\nWorld\r\nendstream",
@@ -2517,7 +2513,7 @@ async test "async file wrappers accept direct stream line breaks and padding" {
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
-  @fs.write_file(
+  @fs.write_binary(
     padded_path,
     pdf_async_io_classic_pdf_with_stream_body_for_test(
       pdf_async_io_padded_stream_body_for_test("Space\n", true),
@@ -2525,7 +2521,7 @@ async test "async file wrappers accept direct stream line breaks and padding" {
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
-  @fs.write_file(
+  @fs.write_binary(
     inline_padding_path,
     pdf_async_io_classic_pdf_with_stream_body_for_test(
       pdf_async_io_padded_stream_body_for_test("Hello", false),
@@ -2534,16 +2530,16 @@ async test "async file wrappers accept direct stream line breaks and padding" {
     permission=0o644,
   )
   let strict_cr = try! @pdflite.pdf_read_classic_document_from_bytes(
-    @fs.read_file(cr_path).binary(),
+    @fs.read_binary(cr_path),
   )
   let strict_crlf = try! @pdflite.pdf_read_classic_document_from_bytes(
-    @fs.read_file(crlf_path).binary(),
+    @fs.read_binary(crlf_path),
   )
   let strict_padded = try! @pdflite.pdf_read_classic_document_from_bytes(
-    @fs.read_file(padded_path).binary(),
+    @fs.read_binary(padded_path),
   )
   let strict_inline_padding = try! @pdflite.pdf_read_classic_document_from_bytes(
-    @fs.read_file(inline_padding_path).binary(),
+    @fs.read_binary(inline_padding_path),
   )
   let cr = pdf_read_document_from_file(cr_path)
   let crlf = pdf_read_document_from_file(crlf_path)
@@ -2612,19 +2608,19 @@ async test "async file wrappers accept classic startxref pointer variants" {
   pdf_async_io_remove_if_exists_for_test(trailing_path)
   pdf_async_io_remove_if_exists_for_test(prefixed_path)
   pdf_async_io_remove_if_exists_for_test(inline_path)
-  @fs.write_file(
+  @fs.write_binary(
     trailing_path,
     pdf_async_io_classic_pdf_with_trailing_startxref_junk_for_test(),
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
-  @fs.write_file(
+  @fs.write_binary(
     prefixed_path,
     pdf_async_io_classic_pdf_with_prefixed_startxref_for_test(),
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
-  @fs.write_file(
+  @fs.write_binary(
     inline_path,
     pdf_async_io_classic_pdf_with_inline_startxref_for_test(),
     create_mode=CreateOrTruncate,
@@ -2657,7 +2653,7 @@ async test "async file wrappers accept classic startxref pointer variants" {
 async test "async file wrappers reconstruct out-of-range startxref PDFs" {
   let path = pdf_async_io_test_path_for_test("out_of_range_startxref")
   pdf_async_io_remove_if_exists_for_test(path)
-  @fs.write_file(
+  @fs.write_binary(
     path,
     pdf_async_io_malformed_pdf_with_out_of_range_startxref_for_test(),
     create_mode=CreateOrTruncate,
@@ -2665,7 +2661,7 @@ async test "async file wrappers reconstruct out-of-range startxref PDFs" {
   )
   @test.assert_eq(pdf_read_header_from_file(path), { major: 1, minor: 4, })
   let strict : Result[@pdflite.PdfDocument, Error] = try
-    @pdflite.pdf_read_classic_document_from_bytes(@fs.read_file(path).binary())
+    @pdflite.pdf_read_classic_document_from_bytes(@fs.read_binary(path))
   catch {
     err => Err(err)
   } noraise {
@@ -2689,7 +2685,7 @@ async test "async file wrappers reconstruct out-of-range startxref PDFs" {
 async test "async file wrappers reconstruct in-range bad startxref PDFs" {
   let path = pdf_async_io_test_path_for_test("bad_startxref")
   pdf_async_io_remove_if_exists_for_test(path)
-  @fs.write_file(
+  @fs.write_binary(
     path,
     pdf_async_io_malformed_pdf_with_bad_startxref_for_test(),
     create_mode=CreateOrTruncate,
@@ -2697,7 +2693,7 @@ async test "async file wrappers reconstruct in-range bad startxref PDFs" {
   )
   @test.assert_eq(pdf_read_header_from_file(path), { major: 1, minor: 4, })
   let strict : Result[@pdflite.PdfDocument, Error] = try
-    @pdflite.pdf_read_classic_document_from_bytes(@fs.read_file(path).binary())
+    @pdflite.pdf_read_classic_document_from_bytes(@fs.read_binary(path))
   catch {
     err => Err(err)
   } noraise {
@@ -2727,13 +2723,13 @@ async test "async file wrappers reconstruct malformed startxref numbers" {
   )
   pdf_async_io_remove_if_exists_for_test(malformed_path)
   pdf_async_io_remove_if_exists_for_test(overflow_path)
-  @fs.write_file(
+  @fs.write_binary(
     malformed_path,
     pdf_async_io_malformed_pdf_with_startxref_number_for_test("abc"),
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
-  @fs.write_file(
+  @fs.write_binary(
     overflow_path,
     pdf_async_io_malformed_pdf_with_startxref_number_for_test("2147483648"),
     create_mode=CreateOrTruncate,
@@ -2741,7 +2737,7 @@ async test "async file wrappers reconstruct malformed startxref numbers" {
   )
   let strict_malformed : Result[@pdflite.PdfDocument, Error] = try
     @pdflite.pdf_read_classic_document_from_bytes(
-      @fs.read_file(malformed_path).binary(),
+      @fs.read_binary(malformed_path),
     )
   catch {
     err => Err(err)
@@ -2750,7 +2746,7 @@ async test "async file wrappers reconstruct malformed startxref numbers" {
   }
   let strict_overflow : Result[@pdflite.PdfDocument, Error] = try
     @pdflite.pdf_read_classic_document_from_bytes(
-      @fs.read_file(overflow_path).binary(),
+      @fs.read_binary(overflow_path),
     )
   catch {
     err => Err(err)
@@ -2788,22 +2784,20 @@ async test "async file wrappers preserve classic free entries during reconstruct
   )
   pdf_async_io_remove_if_exists_for_test(deleted_path)
   pdf_async_io_remove_if_exists_for_test(later_path)
-  @fs.write_file(
+  @fs.write_binary(
     deleted_path,
     pdf_async_io_classic_xref_deleted_payload_bad_startxref_for_test(false),
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
-  @fs.write_file(
+  @fs.write_binary(
     later_path,
     pdf_async_io_classic_xref_deleted_payload_bad_startxref_for_test(true),
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
   let strict_deleted : Result[@pdflite.PdfDocument, Error] = try
-    @pdflite.pdf_read_classic_document_from_bytes(
-      @fs.read_file(deleted_path).binary(),
-    )
+    @pdflite.pdf_read_classic_document_from_bytes(@fs.read_binary(deleted_path))
   catch {
     err => Err(err)
   } noraise {
@@ -2831,14 +2825,14 @@ async test "async file wrappers preserve classic free entries during reconstruct
 async test "async file wrappers reconstruct classic Prev chains with bad startxref" {
   let path = pdf_async_io_test_path_for_test("classic_prev_bad_startxref")
   pdf_async_io_remove_if_exists_for_test(path)
-  @fs.write_file(
+  @fs.write_binary(
     path,
     pdf_async_io_classic_catalog_pdf_with_prev_xref_bad_startxref_for_test(),
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
   let strict : Result[@pdflite.PdfDocument, Error] = try
-    @pdflite.pdf_read_classic_document_from_bytes(@fs.read_file(path).binary())
+    @pdflite.pdf_read_classic_document_from_bytes(@fs.read_binary(path))
   catch {
     err => Err(err)
   } noraise {
@@ -2890,31 +2884,31 @@ async test "async file wrappers reconstruct malformed classic xref metadata" {
   pdf_async_io_remove_if_exists_for_test(bad_trailer_path)
   pdf_async_io_remove_if_exists_for_test(missing_root_path)
   pdf_async_io_remove_if_exists_for_test(bad_offset_path)
-  @fs.write_file(
+  @fs.write_binary(
     bad_entry_path,
     pdf_async_io_malformed_pdf_with_bad_xref_entry_for_test(),
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
-  @fs.write_file(
+  @fs.write_binary(
     bad_count_path,
     pdf_async_io_malformed_pdf_with_bad_xref_count_for_test(),
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
-  @fs.write_file(
+  @fs.write_binary(
     bad_trailer_path,
     pdf_async_io_malformed_pdf_with_bad_trailer_for_test(),
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
-  @fs.write_file(
+  @fs.write_binary(
     missing_root_path,
     pdf_async_io_malformed_pdf_with_missing_root_trailer_for_test(),
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
-  @fs.write_file(
+  @fs.write_binary(
     bad_offset_path,
     pdf_async_io_malformed_pdf_with_bad_object_offset_for_test(),
     create_mode=CreateOrTruncate,
@@ -2922,7 +2916,7 @@ async test "async file wrappers reconstruct malformed classic xref metadata" {
   )
   let strict_bad_entry : Result[@pdflite.PdfDocument, Error] = try
     @pdflite.pdf_read_classic_document_from_bytes(
-      @fs.read_file(bad_entry_path).binary(),
+      @fs.read_binary(bad_entry_path),
     )
   catch {
     err => Err(err)
@@ -2931,7 +2925,7 @@ async test "async file wrappers reconstruct malformed classic xref metadata" {
   }
   let strict_bad_count : Result[@pdflite.PdfDocument, Error] = try
     @pdflite.pdf_read_classic_document_from_bytes(
-      @fs.read_file(bad_count_path).binary(),
+      @fs.read_binary(bad_count_path),
     )
   catch {
     err => Err(err)
@@ -2940,7 +2934,7 @@ async test "async file wrappers reconstruct malformed classic xref metadata" {
   }
   let strict_bad_trailer : Result[@pdflite.PdfDocument, Error] = try
     @pdflite.pdf_read_classic_document_from_bytes(
-      @fs.read_file(bad_trailer_path).binary(),
+      @fs.read_binary(bad_trailer_path),
     )
   catch {
     err => Err(err)
@@ -2949,7 +2943,7 @@ async test "async file wrappers reconstruct malformed classic xref metadata" {
   }
   let strict_missing_root : Result[@pdflite.PdfDocument, Error] = try
     @pdflite.pdf_read_classic_document_from_bytes(
-      @fs.read_file(missing_root_path).binary(),
+      @fs.read_binary(missing_root_path),
     )
   catch {
     err => Err(err)
@@ -2958,7 +2952,7 @@ async test "async file wrappers reconstruct malformed classic xref metadata" {
   }
   let strict_bad_offset : Result[@pdflite.PdfDocument, Error] = try
     @pdflite.pdf_read_classic_document_from_bytes(
-      @fs.read_file(bad_offset_path).binary(),
+      @fs.read_binary(bad_offset_path),
     )
   catch {
     err => Err(err)
@@ -3007,13 +3001,13 @@ async test "async file wrappers preserve strict malformed Prev trailer errors" {
   let named_path = pdf_async_io_test_path_for_test("classic_prev_named")
   pdf_async_io_remove_if_exists_for_test(negative_path)
   pdf_async_io_remove_if_exists_for_test(named_path)
-  @fs.write_file(
+  @fs.write_binary(
     negative_path,
     pdf_async_io_malformed_pdf_with_bad_prev_trailer_for_test("-1"),
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
-  @fs.write_file(
+  @fs.write_binary(
     named_path,
     pdf_async_io_malformed_pdf_with_bad_prev_trailer_for_test("/Bad"),
     create_mode=CreateOrTruncate,
@@ -3021,7 +3015,7 @@ async test "async file wrappers preserve strict malformed Prev trailer errors" {
   )
   let negative_strict : Result[@pdflite.PdfDocument, Error] = try
     @pdflite.pdf_read_classic_document_from_bytes(
-      @fs.read_file(negative_path).binary(),
+      @fs.read_binary(negative_path),
     )
   catch {
     err => Err(err)
@@ -3029,9 +3023,7 @@ async test "async file wrappers preserve strict malformed Prev trailer errors" {
     value => Ok(value)
   }
   let named_strict : Result[@pdflite.PdfDocument, Error] = try
-    @pdflite.pdf_read_classic_document_from_bytes(
-      @fs.read_file(named_path).binary(),
-    )
+    @pdflite.pdf_read_classic_document_from_bytes(@fs.read_binary(named_path))
   catch {
     err => Err(err)
   } noraise {
@@ -3074,7 +3066,7 @@ async test "async file wrappers preserve strict malformed xref row variants" {
   pdf_async_io_remove_if_exists_for_test(short_row_path)
   pdf_async_io_remove_if_exists_for_test(bad_digit_path)
   pdf_async_io_remove_if_exists_for_test(bad_marker_path)
-  @fs.write_file(
+  @fs.write_binary(
     bad_token_path,
     pdf_async_io_classic_pdf_with_malformed_xref_row_for_test(
       "0 1\n0000000000 00000 q \n",
@@ -3082,13 +3074,13 @@ async test "async file wrappers preserve strict malformed xref row variants" {
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
-  @fs.write_file(
+  @fs.write_binary(
     short_row_path,
     pdf_async_io_classic_pdf_with_malformed_xref_row_for_test("0\n"),
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
-  @fs.write_file(
+  @fs.write_binary(
     bad_digit_path,
     pdf_async_io_classic_pdf_with_malformed_xref_row_for_test(
       "0 1\n0000000000_65x35_f \n",
@@ -3096,7 +3088,7 @@ async test "async file wrappers preserve strict malformed xref row variants" {
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
-  @fs.write_file(
+  @fs.write_binary(
     bad_marker_path,
     pdf_async_io_classic_pdf_with_malformed_xref_row_for_test(
       "0 1\n0000000000_65535_q \n",
@@ -3106,7 +3098,7 @@ async test "async file wrappers preserve strict malformed xref row variants" {
   )
   let bad_token : Result[@pdflite.PdfDocument, Error] = try
     @pdflite.pdf_read_classic_document_from_bytes(
-      @fs.read_file(bad_token_path).binary(),
+      @fs.read_binary(bad_token_path),
     )
   catch {
     err => Err(err)
@@ -3115,7 +3107,7 @@ async test "async file wrappers preserve strict malformed xref row variants" {
   }
   let short_row : Result[@pdflite.PdfDocument, Error] = try
     @pdflite.pdf_read_classic_document_from_bytes(
-      @fs.read_file(short_row_path).binary(),
+      @fs.read_binary(short_row_path),
     )
   catch {
     err => Err(err)
@@ -3124,7 +3116,7 @@ async test "async file wrappers preserve strict malformed xref row variants" {
   }
   let bad_digit : Result[@pdflite.PdfDocument, Error] = try
     @pdflite.pdf_read_classic_document_from_bytes(
-      @fs.read_file(bad_digit_path).binary(),
+      @fs.read_binary(bad_digit_path),
     )
   catch {
     err => Err(err)
@@ -3133,7 +3125,7 @@ async test "async file wrappers preserve strict malformed xref row variants" {
   }
   let bad_marker : Result[@pdflite.PdfDocument, Error] = try
     @pdflite.pdf_read_classic_document_from_bytes(
-      @fs.read_file(bad_marker_path).binary(),
+      @fs.read_binary(bad_marker_path),
     )
   catch {
     err => Err(err)
@@ -3184,13 +3176,13 @@ async test "async file wrappers preserve strict xref object mismatch errors" {
   )
   pdf_async_io_remove_if_exists_for_test(mismatched_path)
   pdf_async_io_remove_if_exists_for_test(unparseable_path)
-  @fs.write_file(
+  @fs.write_binary(
     mismatched_path,
     pdf_async_io_classic_pdf_with_mismatched_object_xref_for_test(),
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
-  @fs.write_file(
+  @fs.write_binary(
     unparseable_path,
     pdf_async_io_classic_pdf_with_unparseable_xref_object_for_test(),
     create_mode=CreateOrTruncate,
@@ -3198,7 +3190,7 @@ async test "async file wrappers preserve strict xref object mismatch errors" {
   )
   let mismatched : Result[@pdflite.PdfDocument, Error] = try
     @pdflite.pdf_read_classic_document_from_bytes(
-      @fs.read_file(mismatched_path).binary(),
+      @fs.read_binary(mismatched_path),
     )
   catch {
     err => Err(err)
@@ -3207,7 +3199,7 @@ async test "async file wrappers preserve strict xref object mismatch errors" {
   }
   let unparseable : Result[@pdflite.PdfDocument, Error] = try
     @pdflite.pdf_read_classic_document_from_bytes(
-      @fs.read_file(unparseable_path).binary(),
+      @fs.read_binary(unparseable_path),
     )
   catch {
     err => Err(err)
@@ -3234,13 +3226,13 @@ async test "async file wrappers preserve strict missing xref and trailer errors"
   )
   pdf_async_io_remove_if_exists_for_test(missing_xref_path)
   pdf_async_io_remove_if_exists_for_test(trailerless_path)
-  @fs.write_file(
+  @fs.write_binary(
     missing_xref_path,
     b"%PDF-1.4\nstartxref\n9\n%%EOF\n",
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
-  @fs.write_file(
+  @fs.write_binary(
     trailerless_path,
     pdf_async_io_classic_pdf_without_trailer_after_xref_for_test(),
     create_mode=CreateOrTruncate,
@@ -3248,7 +3240,7 @@ async test "async file wrappers preserve strict missing xref and trailer errors"
   )
   let missing_xref : Result[@pdflite.PdfDocument, Error] = try
     @pdflite.pdf_read_classic_document_from_bytes(
-      @fs.read_file(missing_xref_path).binary(),
+      @fs.read_binary(missing_xref_path),
     )
   catch {
     err => Err(err)
@@ -3257,7 +3249,7 @@ async test "async file wrappers preserve strict missing xref and trailer errors"
   }
   let trailerless : Result[@pdflite.PdfDocument, Error] = try
     @pdflite.pdf_read_classic_document_from_bytes(
-      @fs.read_file(trailerless_path).binary(),
+      @fs.read_binary(trailerless_path),
     )
   catch {
     err => Err(err)
@@ -3294,31 +3286,31 @@ async test "async file wrappers recover unreadable stream lengths" {
   pdf_async_io_remove_if_exists_for_test(stream_object_path)
   pdf_async_io_remove_if_exists_for_test(negative_path)
   pdf_async_io_remove_if_exists_for_test(unparseable_path)
-  @fs.write_file(
+  @fs.write_binary(
     missing_path,
     pdf_async_io_classic_pdf_with_missing_indirect_stream_length_for_test(),
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
-  @fs.write_file(
+  @fs.write_binary(
     non_integer_path,
     pdf_async_io_classic_pdf_with_non_integer_stream_length_for_test(),
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
-  @fs.write_file(
+  @fs.write_binary(
     stream_object_path,
     pdf_async_io_classic_pdf_with_stream_length_object_for_test(),
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
-  @fs.write_file(
+  @fs.write_binary(
     negative_path,
     pdf_async_io_classic_pdf_with_negative_stream_length_for_test(),
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
-  @fs.write_file(
+  @fs.write_binary(
     unparseable_path,
     pdf_async_io_classic_pdf_with_unparseable_stream_length_for_test(),
     create_mode=CreateOrTruncate,
@@ -3359,7 +3351,7 @@ async test "async file wrappers recover unreadable stream lengths" {
 async test "async file wrappers resolve commented indirect stream lengths" {
   let path = pdf_async_io_test_path_for_test("commented_indirect_stream_length")
   pdf_async_io_remove_if_exists_for_test(path)
-  @fs.write_file(
+  @fs.write_binary(
     path,
     pdf_async_io_classic_pdf_with_commented_indirect_stream_length_for_test(),
     create_mode=CreateOrTruncate,
@@ -3390,14 +3382,14 @@ async test "async file wrappers resolve commented indirect stream lengths" {
 async test "async file wrappers reconstruct indirect stream lengths" {
   let path = pdf_async_io_test_path_for_test("indirect_stream_lengths")
   pdf_async_io_remove_if_exists_for_test(path)
-  @fs.write_file(
+  @fs.write_binary(
     path,
     pdf_async_io_malformed_pdf_with_indirect_stream_length_for_test(),
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
   let strict : Result[@pdflite.PdfDocument, Error] = try
-    @pdflite.pdf_read_classic_document_from_bytes(@fs.read_file(path).binary())
+    @pdflite.pdf_read_classic_document_from_bytes(@fs.read_binary(path))
   catch {
     err => Err(err)
   } noraise {
@@ -3451,7 +3443,7 @@ async test "async file wrappers reconstruct malformed stream markers" {
   pdf_async_io_remove_if_exists_for_test(bad_endstream_path)
   pdf_async_io_remove_if_exists_for_test(bad_endobj_path)
   pdf_async_io_remove_if_exists_for_test(truncated_path)
-  @fs.write_file(
+  @fs.write_binary(
     bad_stream_path,
     pdf_async_io_classic_pdf_with_malformed_stream_for_test(
       "<< /Length 5 >>\nstram\nHello\nendstream",
@@ -3459,7 +3451,7 @@ async test "async file wrappers reconstruct malformed stream markers" {
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
-  @fs.write_file(
+  @fs.write_binary(
     bad_endstream_path,
     pdf_async_io_classic_pdf_with_malformed_stream_for_test(
       "<< /Length 5 >>\nstream\nHello\nnot_a_stream_end",
@@ -3467,7 +3459,7 @@ async test "async file wrappers reconstruct malformed stream markers" {
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
-  @fs.write_file(
+  @fs.write_binary(
     bad_endobj_path,
     pdf_async_io_classic_pdf_with_malformed_stream_for_test(
       "<< /Length 5 >>\nstream\nHello\nendstream\nnotendobj",
@@ -3475,7 +3467,7 @@ async test "async file wrappers reconstruct malformed stream markers" {
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
-  @fs.write_file(
+  @fs.write_binary(
     truncated_path,
     pdf_async_io_classic_pdf_with_truncated_stream_for_test(),
     create_mode=CreateOrTruncate,
@@ -3483,7 +3475,7 @@ async test "async file wrappers reconstruct malformed stream markers" {
   )
   let strict_bad_stream : Result[@pdflite.PdfDocument, Error] = try
     @pdflite.pdf_read_classic_document_from_bytes(
-      @fs.read_file(bad_stream_path).binary(),
+      @fs.read_binary(bad_stream_path),
     )
   catch {
     err => Err(err)
@@ -3492,7 +3484,7 @@ async test "async file wrappers reconstruct malformed stream markers" {
   }
   let strict_bad_endstream : Result[@pdflite.PdfDocument, Error] = try
     @pdflite.pdf_read_classic_document_from_bytes(
-      @fs.read_file(bad_endstream_path).binary(),
+      @fs.read_binary(bad_endstream_path),
     )
   catch {
     err => Err(err)
@@ -3501,7 +3493,7 @@ async test "async file wrappers reconstruct malformed stream markers" {
   }
   let strict_bad_endobj : Result[@pdflite.PdfDocument, Error] = try
     @pdflite.pdf_read_classic_document_from_bytes(
-      @fs.read_file(bad_endobj_path).binary(),
+      @fs.read_binary(bad_endobj_path),
     )
   catch {
     err => Err(err)
@@ -3510,7 +3502,7 @@ async test "async file wrappers reconstruct malformed stream markers" {
   }
   let strict_truncated : Result[@pdflite.PdfDocument, Error] = try
     @pdflite.pdf_read_classic_document_from_bytes(
-      @fs.read_file(truncated_path).binary(),
+      @fs.read_binary(truncated_path),
     )
   catch {
     err => Err(err)
@@ -3569,25 +3561,25 @@ async test "async file wrappers reconstruct malformed objects" {
   pdf_async_io_remove_if_exists_for_test(nested_object_path)
   pdf_async_io_remove_if_exists_for_test(bad_object_path)
   pdf_async_io_remove_if_exists_for_test(bad_name_path)
-  @fs.write_file(
+  @fs.write_binary(
     object_in_stream_path,
     pdf_async_io_malformed_pdf_with_object_header_inside_stream_for_test(),
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
-  @fs.write_file(
+  @fs.write_binary(
     nested_object_path,
     pdf_async_io_malformed_pdf_with_nested_object_header_for_test(),
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
-  @fs.write_file(
+  @fs.write_binary(
     bad_object_path,
     pdf_async_io_classic_pdf_with_malformed_object_for_test("]"),
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
-  @fs.write_file(
+  @fs.write_binary(
     bad_name_path,
     pdf_async_io_classic_pdf_with_malformed_object_for_test("/Bad#zz"),
     create_mode=CreateOrTruncate,
@@ -3595,7 +3587,7 @@ async test "async file wrappers reconstruct malformed objects" {
   )
   let strict_bad_object : Result[@pdflite.PdfDocument, Error] = try
     @pdflite.pdf_read_classic_document_from_bytes(
-      @fs.read_file(bad_object_path).binary(),
+      @fs.read_binary(bad_object_path),
     )
   catch {
     err => Err(err)
@@ -3604,7 +3596,7 @@ async test "async file wrappers reconstruct malformed objects" {
   }
   let strict_bad_name : Result[@pdflite.PdfDocument, Error] = try
     @pdflite.pdf_read_classic_document_from_bytes(
-      @fs.read_file(bad_name_path).binary(),
+      @fs.read_binary(bad_name_path),
     )
   catch {
     err => Err(err)
@@ -3670,13 +3662,13 @@ async test "async file wrappers preserve unreconstructable malformed read errors
   )
   pdf_async_io_remove_if_exists_for_test(rootless_path)
   pdf_async_io_remove_if_exists_for_test(malformed_startxref_path)
-  @fs.write_file(
+  @fs.write_binary(
     rootless_path,
     b"%PDF-1.4\n1 0 obj\n1\nendobj\n",
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
-  @fs.write_file(
+  @fs.write_binary(
     malformed_startxref_path,
     b"%PDF-1.4\nstartxref\nabc\n%%EOF\n",
     create_mode=CreateOrTruncate,
@@ -3722,13 +3714,13 @@ async test "async file wrappers load object-stream entries from disk" {
   pdf_async_io_remove_if_exists_for_test(entries_roundtrip_path)
   pdf_async_io_remove_if_exists_for_test(stream_path)
   pdf_async_io_remove_if_exists_for_test(stream_roundtrip_path)
-  @fs.write_file(
+  @fs.write_binary(
     entries_path,
     pdf_async_io_xref_stream_pdf_with_two_object_stream_entries_for_test(),
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
-  @fs.write_file(
+  @fs.write_binary(
     stream_path,
     pdf_async_io_xref_stream_pdf_with_stream_object_in_object_stream_for_test(),
     create_mode=CreateOrTruncate,
@@ -3833,7 +3825,7 @@ async test "async file wrappers reconstruct multi-revision object-stream roots" 
   )
   pdf_async_io_remove_if_exists_for_test(path)
   pdf_async_io_remove_if_exists_for_test(repaired_path)
-  @fs.write_file(
+  @fs.write_binary(
     path,
     pdf_async_io_xref_stream_prev_update_with_object_stream_root_bad_startxref_for_test(),
     create_mode=CreateOrTruncate,
@@ -3841,7 +3833,7 @@ async test "async file wrappers reconstruct multi-revision object-stream roots" 
   )
   @test.assert_eq(pdf_read_header_from_file(path), { major: 1, minor: 5, })
   let strict : Result[@pdflite.PdfDocument, Error] = try
-    @pdflite.pdf_read_classic_document_from_bytes(@fs.read_file(path).binary())
+    @pdflite.pdf_read_classic_document_from_bytes(@fs.read_binary(path))
   catch {
     err => Err(err)
   } noraise {
@@ -3913,19 +3905,19 @@ async test "async file wrappers do not reconstruct object-stream decode failures
   pdf_async_io_remove_if_exists_for_test(filter_path)
   pdf_async_io_remove_if_exists_for_test(decodeparms_path)
   pdf_async_io_remove_if_exists_for_test(predictor_path)
-  @fs.write_file(
+  @fs.write_binary(
     filter_path,
     pdf_async_io_xref_stream_pdf_with_bad_filtered_object_stream_root_for_test(),
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
-  @fs.write_file(
+  @fs.write_binary(
     decodeparms_path,
     pdf_async_io_xref_stream_pdf_with_bad_decodeparms_object_stream_root_for_test(),
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
-  @fs.write_file(
+  @fs.write_binary(
     predictor_path,
     pdf_async_io_xref_stream_pdf_with_unsupported_predictor_object_stream_root_for_test(),
     create_mode=CreateOrTruncate,
@@ -3982,7 +3974,7 @@ async test "async file wrappers reconstruct indirect object-stream bounds" {
   )
   pdf_async_io_remove_if_exists_for_test(path)
   pdf_async_io_remove_if_exists_for_test(repaired_path)
-  @fs.write_file(
+  @fs.write_binary(
     path,
     pdf_async_io_indirect_object_stream_bounds_bad_startxref_for_test(),
     create_mode=CreateOrTruncate,
@@ -3990,7 +3982,7 @@ async test "async file wrappers reconstruct indirect object-stream bounds" {
   )
   @test.assert_eq(pdf_read_header_from_file(path), { major: 1, minor: 5, })
   let strict : Result[@pdflite.PdfDocument, Error] = try
-    @pdflite.pdf_read_classic_document_from_bytes(@fs.read_file(path).binary())
+    @pdflite.pdf_read_classic_document_from_bytes(@fs.read_binary(path))
   catch {
     err => Err(err)
   } noraise {
@@ -4027,7 +4019,7 @@ async test "async file wrappers reconstruct object streams with indirect filters
   )
   pdf_async_io_remove_if_exists_for_test(path)
   pdf_async_io_remove_if_exists_for_test(repaired_path)
-  @fs.write_file(
+  @fs.write_binary(
     path,
     pdf_async_io_indirect_object_stream_filter_bad_startxref_for_test(),
     create_mode=CreateOrTruncate,
@@ -4035,7 +4027,7 @@ async test "async file wrappers reconstruct object streams with indirect filters
   )
   @test.assert_eq(pdf_read_header_from_file(path), { major: 1, minor: 5, })
   let strict : Result[@pdflite.PdfDocument, Error] = try
-    @pdflite.pdf_read_classic_document_from_bytes(@fs.read_file(path).binary())
+    @pdflite.pdf_read_classic_document_from_bytes(@fs.read_binary(path))
   catch {
     err => Err(err)
   } noraise {
@@ -4087,7 +4079,7 @@ async test "async file wrappers read encrypted object streams and recover bad st
   let encrypted = try! pdf_async_io_encrypted_object_stream_pdf_for_test(
     b"user", b"owner", denied,
   )
-  @fs.write_file(
+  @fs.write_binary(
     encrypted_path,
     encrypted,
     create_mode=CreateOrTruncate,
@@ -4104,7 +4096,7 @@ async test "async file wrappers read encrypted object streams and recover bad st
   let corrupted = pdf_async_io_corrupt_final_startxref_pointer_for_test(
     encrypted,
   )
-  @fs.write_file(
+  @fs.write_binary(
     corrupted_path,
     corrupted,
     create_mode=CreateOrTruncate,
@@ -4125,7 +4117,7 @@ async test "async file wrappers read encrypted object streams and recover bad st
   let blank = try! pdf_async_io_encrypted_object_stream_pdf_for_test(
     b"", b"owner", denied,
   )
-  @fs.write_file(
+  @fs.write_binary(
     blank_path,
     blank,
     create_mode=CreateOrTruncate,
@@ -4146,7 +4138,7 @@ async test "async file wrappers reject encrypted xref streams with missing objec
     "encrypted_xref_stream_missing_objstm",
   )
   pdf_async_io_remove_if_exists_for_test(path)
-  @fs.write_file(
+  @fs.write_binary(
     path,
     pdf_async_io_encrypted_xref_stream_missing_object_stream_for_test(),
     create_mode=CreateOrTruncate,
@@ -4180,7 +4172,7 @@ async test "async file wrappers recrypt encrypted object-stream payloads" {
   let encrypted = try! pdf_async_io_encrypted_object_stream_pdf_for_test(
     user_password, owner_password, denied,
   )
-  @fs.write_file(
+  @fs.write_binary(
     source_path,
     encrypted,
     create_mode=CreateOrTruncate,
@@ -4208,7 +4200,7 @@ async test "async file wrappers recrypt encrypted object-stream payloads" {
   )
   @test.assert_eq(
     pdf_async_io_find_bytes_for_test(
-      @fs.read_file(roundtrip_path).binary(),
+      @fs.read_binary(roundtrip_path),
       b"async encrypted object stream",
     ) <
     0,
@@ -4447,16 +4439,16 @@ async test "async file wrappers reconstruct compressed ARC4 encrypted documents 
   )
   @test.assert_eq(
     pdf_async_io_find_bytes_for_test(
-      @fs.read_file(encrypted_path).binary(),
+      @fs.read_binary(encrypted_path),
       b"async compressed arc4 secret",
     ) <
     0,
     true,
   )
   let corrupted = pdf_async_io_corrupt_final_startxref_pointer_for_test(
-    @fs.read_file(encrypted_path).binary(),
+    @fs.read_binary(encrypted_path),
   )
-  @fs.write_file(
+  @fs.write_binary(
     corrupted_path,
     corrupted,
     create_mode=CreateOrTruncate,
@@ -4542,16 +4534,16 @@ async fn pdf_async_io_assert_legacy_arc4_recovery_for_test(
   }
   @test.assert_eq(
     pdf_async_io_find_bytes_for_test(
-      @fs.read_file(encrypted_path).binary(),
+      @fs.read_binary(encrypted_path),
       @ascii.encode(secret_text),
     ) <
     0,
     true,
   )
   let corrupted = pdf_async_io_corrupt_final_startxref_pointer_for_test(
-    @fs.read_file(encrypted_path).binary(),
+    @fs.read_binary(encrypted_path),
   )
-  @fs.write_file(
+  @fs.write_binary(
     corrupted_path,
     corrupted,
     create_mode=CreateOrTruncate,
@@ -4640,16 +4632,16 @@ async test "async file wrappers reconstruct compressed encrypted documents with 
   )
   @test.assert_eq(
     pdf_async_io_find_bytes_for_test(
-      @fs.read_file(encrypted_path).binary(),
+      @fs.read_binary(encrypted_path),
       b"async compressed encrypted secret",
     ) <
     0,
     true,
   )
   let corrupted = pdf_async_io_corrupt_final_startxref_pointer_for_test(
-    @fs.read_file(encrypted_path).binary(),
+    @fs.read_binary(encrypted_path),
   )
-  @fs.write_file(
+  @fs.write_binary(
     corrupted_path,
     corrupted,
     create_mode=CreateOrTruncate,
@@ -4727,16 +4719,16 @@ async test "async file wrappers reconstruct encrypted malformed classic xref off
   )
   @test.assert_eq(
     pdf_async_io_find_bytes_for_test(
-      @fs.read_file(encrypted_path).binary(),
+      @fs.read_binary(encrypted_path),
       b"async classic xref offset secret",
     ) <
     0,
     true,
   )
   let malformed = pdf_async_io_corrupt_first_in_use_xref_offset_for_test(
-    @fs.read_file(encrypted_path).binary(),
+    @fs.read_binary(encrypted_path),
   )
-  @fs.write_file(
+  @fs.write_binary(
     malformed_path,
     malformed,
     create_mode=CreateOrTruncate,
@@ -4744,7 +4736,7 @@ async test "async file wrappers reconstruct encrypted malformed classic xref off
   )
   let strict : Result[@pdflite.PdfDocument, Error] = try
     @pdflite.pdf_read_classic_document_from_bytes(
-      @fs.read_file(malformed_path).binary(),
+      @fs.read_binary(malformed_path),
     )
   catch {
     err => Err(err)
@@ -4779,7 +4771,7 @@ async test "async file wrappers reconstruct encrypted malformed classic xref off
   )
   @test.assert_eq(
     pdf_async_io_find_bytes_for_test(
-      @fs.read_file(repaired_path).binary(),
+      @fs.read_binary(repaired_path),
       b"async classic xref offset secret",
     ) <
     0,
@@ -4836,16 +4828,16 @@ async test "async file wrappers reconstruct encrypted malformed classic xref mar
   )
   @test.assert_eq(
     pdf_async_io_find_bytes_for_test(
-      @fs.read_file(encrypted_path).binary(),
+      @fs.read_binary(encrypted_path),
       b"async classic xref marker secret",
     ) <
     0,
     true,
   )
   let malformed = pdf_async_io_corrupt_first_in_use_xref_marker_for_test(
-    @fs.read_file(encrypted_path).binary(),
+    @fs.read_binary(encrypted_path),
   )
-  @fs.write_file(
+  @fs.write_binary(
     malformed_path,
     malformed,
     create_mode=CreateOrTruncate,
@@ -4853,7 +4845,7 @@ async test "async file wrappers reconstruct encrypted malformed classic xref mar
   )
   let strict : Result[@pdflite.PdfDocument, Error] = try
     @pdflite.pdf_read_classic_document_from_bytes(
-      @fs.read_file(malformed_path).binary(),
+      @fs.read_binary(malformed_path),
     )
   catch {
     err => Err(err)
@@ -4888,7 +4880,7 @@ async test "async file wrappers reconstruct encrypted malformed classic xref mar
   )
   @test.assert_eq(
     pdf_async_io_find_bytes_for_test(
-      @fs.read_file(repaired_path).binary(),
+      @fs.read_binary(repaired_path),
       b"async classic xref marker secret",
     ) <
     0,
@@ -4945,16 +4937,16 @@ async test "async file wrappers reconstruct encrypted malformed classic xref sub
   )
   @test.assert_eq(
     pdf_async_io_find_bytes_for_test(
-      @fs.read_file(encrypted_path).binary(),
+      @fs.read_binary(encrypted_path),
       b"async classic xref subsection secret",
     ) <
     0,
     true,
   )
   let malformed = pdf_async_io_corrupt_first_xref_subsection_count_for_test(
-    @fs.read_file(encrypted_path).binary(),
+    @fs.read_binary(encrypted_path),
   )
-  @fs.write_file(
+  @fs.write_binary(
     malformed_path,
     malformed,
     create_mode=CreateOrTruncate,
@@ -4962,7 +4954,7 @@ async test "async file wrappers reconstruct encrypted malformed classic xref sub
   )
   let strict : Result[@pdflite.PdfDocument, Error] = try
     @pdflite.pdf_read_classic_document_from_bytes(
-      @fs.read_file(malformed_path).binary(),
+      @fs.read_binary(malformed_path),
     )
   catch {
     err => Err(err)
@@ -4997,7 +4989,7 @@ async test "async file wrappers reconstruct encrypted malformed classic xref sub
   )
   @test.assert_eq(
     pdf_async_io_find_bytes_for_test(
-      @fs.read_file(repaired_path).binary(),
+      @fs.read_binary(repaired_path),
       b"async classic xref subsection secret",
     ) <
     0,
@@ -5054,18 +5046,18 @@ async test "async file wrappers reconstruct encrypted malformed classic trailers
   )
   @test.assert_eq(
     pdf_async_io_find_bytes_for_test(
-      @fs.read_file(encrypted_path).binary(),
+      @fs.read_binary(encrypted_path),
       b"async classic trailer secret",
     ) <
     0,
     true,
   )
   let malformed = pdf_async_io_insert_ascii_before_last_marker_for_test(
-    @fs.read_file(encrypted_path).binary(),
+    @fs.read_binary(encrypted_path),
     b"trailer\n",
     "trailer\n1\n",
   )
-  @fs.write_file(
+  @fs.write_binary(
     malformed_path,
     malformed,
     create_mode=CreateOrTruncate,
@@ -5073,7 +5065,7 @@ async test "async file wrappers reconstruct encrypted malformed classic trailers
   )
   let strict : Result[@pdflite.PdfDocument, Error] = try
     @pdflite.pdf_read_classic_document_from_bytes(
-      @fs.read_file(malformed_path).binary(),
+      @fs.read_binary(malformed_path),
     )
   catch {
     err => Err(err)
@@ -5108,7 +5100,7 @@ async test "async file wrappers reconstruct encrypted malformed classic trailers
   )
   @test.assert_eq(
     pdf_async_io_find_bytes_for_test(
-      @fs.read_file(repaired_path).binary(),
+      @fs.read_binary(repaired_path),
       b"async classic trailer secret",
     ) <
     0,
@@ -5165,18 +5157,18 @@ async test "async file wrappers reconstruct encrypted missing-root classic trail
   )
   @test.assert_eq(
     pdf_async_io_find_bytes_for_test(
-      @fs.read_file(encrypted_path).binary(),
+      @fs.read_binary(encrypted_path),
       b"async missing-root trailer secret",
     ) <
     0,
     true,
   )
   let malformed = pdf_async_io_insert_ascii_before_last_marker_for_test(
-    @fs.read_file(encrypted_path).binary(),
+    @fs.read_binary(encrypted_path),
     b"trailer\n",
     "trailer\n<< /Size 999 >>\n",
   )
-  @fs.write_file(
+  @fs.write_binary(
     malformed_path,
     malformed,
     create_mode=CreateOrTruncate,
@@ -5184,7 +5176,7 @@ async test "async file wrappers reconstruct encrypted missing-root classic trail
   )
   let strict : Result[@pdflite.PdfDocument, Error] = try
     @pdflite.pdf_read_classic_document_from_bytes(
-      @fs.read_file(malformed_path).binary(),
+      @fs.read_binary(malformed_path),
     )
   catch {
     err => Err(err)
@@ -5219,7 +5211,7 @@ async test "async file wrappers reconstruct encrypted missing-root classic trail
   )
   @test.assert_eq(
     pdf_async_io_find_bytes_for_test(
-      @fs.read_file(repaired_path).binary(),
+      @fs.read_binary(repaired_path),
       b"async missing-root trailer secret",
     ) <
     0,
@@ -5277,24 +5269,24 @@ async test "async file wrappers reconstruct encrypted catalogs missing from clas
   )
   @test.assert_eq(
     pdf_async_io_find_bytes_for_test(
-      @fs.read_file(encrypted_path).binary(),
+      @fs.read_binary(encrypted_path),
       b"async catalog missing xref secret",
     ) <
     0,
     true,
   )
   let malformed = pdf_async_io_mark_classic_xref_entry_free_for_test(
-    @fs.read_file(encrypted_path).binary(),
+    @fs.read_binary(encrypted_path),
     root_number,
   )
-  @fs.write_file(
+  @fs.write_binary(
     malformed_path,
     malformed,
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
   let strict = @pdflite.pdf_read_classic_document_from_bytes(
-    @fs.read_file(malformed_path).binary(),
+    @fs.read_binary(malformed_path),
   )
   @test.assert_eq(strict.root(), root_number)
   let strict_catalog : Result[@syntax.PdfObject, Error] = try
@@ -5339,7 +5331,7 @@ async test "async file wrappers reconstruct encrypted catalogs missing from clas
   )
   @test.assert_eq(
     pdf_async_io_find_bytes_for_test(
-      @fs.read_file(repaired_path).binary(),
+      @fs.read_binary(repaired_path),
       b"async catalog missing xref secret",
     ) <
     0,
@@ -5442,24 +5434,24 @@ async test "async file wrappers reconstruct encrypted page trees missing from cl
   pdf_write_document_to_file(encrypted, encrypted_path)
   @test.assert_eq(
     pdf_async_io_find_bytes_for_test(
-      @fs.read_file(encrypted_path).binary(),
+      @fs.read_binary(encrypted_path),
       b"async page-tree missing xref secret",
     ) <
     0,
     true,
   )
   let malformed = pdf_async_io_keep_catalog_and_encrypt_xref_entries_for_test(
-    @fs.read_file(encrypted_path).binary(),
+    @fs.read_binary(encrypted_path),
     encrypt_object_number,
   )
-  @fs.write_file(
+  @fs.write_binary(
     malformed_path,
     malformed,
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
   let strict = @pdflite.pdf_read_classic_document_from_bytes(
-    @fs.read_file(malformed_path).binary(),
+    @fs.read_binary(malformed_path),
   )
   @test.assert_eq(strict.root(), 1)
   @test.assert_eq(strict.object_numbers(), [1, encrypt_object_number])
@@ -5504,7 +5496,7 @@ async test "async file wrappers reconstruct encrypted page trees missing from cl
   )
   @test.assert_eq(
     pdf_async_io_find_bytes_for_test(
-      @fs.read_file(repaired_path).binary(),
+      @fs.read_binary(repaired_path),
       b"async page-tree missing xref secret",
     ) <
     0,
@@ -5562,11 +5554,11 @@ async test "async file wrappers reconstruct encrypted malformed xref-stream meta
     file_id=b"async-bad-xref-stream-metadata-id",
   )
   let malformed = pdf_async_io_insert_ascii_before_last_marker_for_test(
-    @fs.read_file(encrypted_path).binary(),
+    @fs.read_binary(encrypted_path),
     b"/W [",
     "/Index [0] ",
   )
-  @fs.write_file(
+  @fs.write_binary(
     malformed_path,
     malformed,
     create_mode=CreateOrTruncate,
@@ -5574,7 +5566,7 @@ async test "async file wrappers reconstruct encrypted malformed xref-stream meta
   )
   let strict : Result[@pdflite.PdfDocument, Error] = try
     @pdflite.pdf_read_classic_document_from_bytes(
-      @fs.read_file(malformed_path).binary(),
+      @fs.read_binary(malformed_path),
     )
   catch {
     err => Err(err)
@@ -5608,7 +5600,7 @@ async test "async file wrappers reconstruct encrypted malformed xref-stream meta
   )
   @test.assert_eq(
     pdf_async_io_find_bytes_for_test(
-      @fs.read_file(repaired_path).binary(),
+      @fs.read_binary(repaired_path),
       b"async xref-stream metadata secret",
     ) <
     0,
@@ -5664,11 +5656,11 @@ async test "async file wrappers reconstruct encrypted malformed xref-stream widt
     file_id=b"async-bad-xref-stream-widths-id",
   )
   let malformed = pdf_async_io_insert_ascii_before_last_marker_for_test(
-    @fs.read_file(encrypted_path).binary(),
+    @fs.read_binary(encrypted_path),
     b"/W [",
     "/W [1 4] ",
   )
-  @fs.write_file(
+  @fs.write_binary(
     malformed_path,
     malformed,
     create_mode=CreateOrTruncate,
@@ -5676,7 +5668,7 @@ async test "async file wrappers reconstruct encrypted malformed xref-stream widt
   )
   let strict : Result[@pdflite.PdfDocument, Error] = try
     @pdflite.pdf_read_classic_document_from_bytes(
-      @fs.read_file(malformed_path).binary(),
+      @fs.read_binary(malformed_path),
     )
   catch {
     err => Err(err)
@@ -5710,7 +5702,7 @@ async test "async file wrappers reconstruct encrypted malformed xref-stream widt
   )
   @test.assert_eq(
     pdf_async_io_find_bytes_for_test(
-      @fs.read_file(repaired_path).binary(),
+      @fs.read_binary(repaired_path),
       b"async xref-stream widths secret",
     ) <
     0,
@@ -5766,11 +5758,11 @@ async test "async file wrappers reconstruct encrypted malformed xref-stream size
     file_id=b"async-bad-xref-stream-size-id",
   )
   let malformed = pdf_async_io_insert_ascii_before_last_marker_for_test(
-    @fs.read_file(encrypted_path).binary(),
+    @fs.read_binary(encrypted_path),
     b"/Size ",
     "/Size /Bad ",
   )
-  @fs.write_file(
+  @fs.write_binary(
     malformed_path,
     malformed,
     create_mode=CreateOrTruncate,
@@ -5778,7 +5770,7 @@ async test "async file wrappers reconstruct encrypted malformed xref-stream size
   )
   let strict : Result[@pdflite.PdfDocument, Error] = try
     @pdflite.pdf_read_classic_document_from_bytes(
-      @fs.read_file(malformed_path).binary(),
+      @fs.read_binary(malformed_path),
     )
   catch {
     err => Err(err)
@@ -5812,7 +5804,7 @@ async test "async file wrappers reconstruct encrypted malformed xref-stream size
   )
   @test.assert_eq(
     pdf_async_io_find_bytes_for_test(
-      @fs.read_file(repaired_path).binary(),
+      @fs.read_binary(repaired_path),
       b"async xref-stream size secret",
     ) <
     0,
@@ -5868,11 +5860,11 @@ async test "async file wrappers reconstruct encrypted malformed xref-stream filt
     file_id=b"async-bad-xref-stream-filter-id",
   )
   let malformed = pdf_async_io_insert_ascii_before_last_marker_for_test(
-    @fs.read_file(encrypted_path).binary(),
+    @fs.read_binary(encrypted_path),
     b"/Filter ",
     "/Filter /BadXRefFilter ",
   )
-  @fs.write_file(
+  @fs.write_binary(
     malformed_path,
     malformed,
     create_mode=CreateOrTruncate,
@@ -5880,7 +5872,7 @@ async test "async file wrappers reconstruct encrypted malformed xref-stream filt
   )
   let strict : Result[@pdflite.PdfDocument, Error] = try
     @pdflite.pdf_read_classic_document_from_bytes(
-      @fs.read_file(malformed_path).binary(),
+      @fs.read_binary(malformed_path),
     )
   catch {
     err => Err(err)
@@ -5915,7 +5907,7 @@ async test "async file wrappers reconstruct encrypted malformed xref-stream filt
   )
   @test.assert_eq(
     pdf_async_io_find_bytes_for_test(
-      @fs.read_file(repaired_path).binary(),
+      @fs.read_binary(repaired_path),
       b"async xref-stream filter secret",
     ) <
     0,
@@ -5971,11 +5963,11 @@ async test "async file wrappers reconstruct encrypted malformed xref-stream deco
     file_id=b"async-bad-xref-decodeparms-id",
   )
   let malformed = pdf_async_io_insert_ascii_before_last_marker_for_test(
-    @fs.read_file(encrypted_path).binary(),
+    @fs.read_binary(encrypted_path),
     b"/Filter ",
     "/DecodeParms /Bad ",
   )
-  @fs.write_file(
+  @fs.write_binary(
     malformed_path,
     malformed,
     create_mode=CreateOrTruncate,
@@ -5983,7 +5975,7 @@ async test "async file wrappers reconstruct encrypted malformed xref-stream deco
   )
   let strict : Result[@pdflite.PdfDocument, Error] = try
     @pdflite.pdf_read_classic_document_from_bytes(
-      @fs.read_file(malformed_path).binary(),
+      @fs.read_binary(malformed_path),
     )
   catch {
     err => Err(err)
@@ -6017,7 +6009,7 @@ async test "async file wrappers reconstruct encrypted malformed xref-stream deco
   )
   @test.assert_eq(
     pdf_async_io_find_bytes_for_test(
-      @fs.read_file(repaired_path).binary(),
+      @fs.read_binary(repaired_path),
       b"async xref-stream decodeparms secret",
     ) <
     0,
@@ -6077,16 +6069,16 @@ async test "async file wrappers reconstruct compressed AESV3 encrypted documents
   )
   @test.assert_eq(
     pdf_async_io_find_bytes_for_test(
-      @fs.read_file(encrypted_path).binary(),
+      @fs.read_binary(encrypted_path),
       b"async compressed aesv3 secret",
     ) <
     0,
     true,
   )
   let corrupted = pdf_async_io_corrupt_final_startxref_pointer_for_test(
-    @fs.read_file(encrypted_path).binary(),
+    @fs.read_binary(encrypted_path),
   )
-  @fs.write_file(
+  @fs.write_binary(
     corrupted_path,
     corrupted,
     create_mode=CreateOrTruncate,
@@ -6168,16 +6160,16 @@ async test "async file wrappers reconstruct compressed AESV3 ISO encrypted docum
   )
   @test.assert_eq(
     pdf_async_io_find_bytes_for_test(
-      @fs.read_file(encrypted_path).binary(),
+      @fs.read_binary(encrypted_path),
       b"async compressed aesv3 iso secret",
     ) <
     0,
     true,
   )
   let corrupted = pdf_async_io_corrupt_final_startxref_pointer_for_test(
-    @fs.read_file(encrypted_path).binary(),
+    @fs.read_binary(encrypted_path),
   )
-  @fs.write_file(
+  @fs.write_binary(
     corrupted_path,
     corrupted,
     create_mode=CreateOrTruncate,
@@ -6453,9 +6445,9 @@ async test "async file wrappers reconstruct encrypted incremental revisions with
   )
   @test.assert_eq(pdf_revisions_from_file(updated_path), 2)
   let corrupted = pdf_async_io_corrupt_final_startxref_pointer_for_test(
-    @fs.read_file(updated_path).binary(),
+    @fs.read_binary(updated_path),
   )
-  @fs.write_file(
+  @fs.write_binary(
     corrupted_path,
     corrupted,
     create_mode=CreateOrTruncate,

@@ -75,12 +75,7 @@ async fn read_batch_script(path : String) -> Bytes {
   let buffer = FixedArray::make(length, b'\x00')
   let mut offset = 0
   while offset < length {
-    let count = file.read_at(
-      buffer,
-      position=offset.to_int64(),
-      offset~,
-      len=length - offset,
-    ) catch {
+    let count = file.read_into(buffer.mut_view(start=offset)) catch {
       error if @async.is_being_cancelled() => raise error
       _ => raise CliError("error: could not read batch script \{path}")
     }
@@ -118,7 +113,7 @@ async fn write_file_replacing(target : String, bytes : Bytes) -> Unit {
       allow_existing=false,
       permission=0o600,
     ) catch {
-      @os_error.OSError(_) as ose if ose.is_EEXIST() && attempt < 4 => continue
+      @os_error.OsError(AlreadyExists, ..) if attempt < 4 => continue
       err => raise err
     }
     temp = candidate

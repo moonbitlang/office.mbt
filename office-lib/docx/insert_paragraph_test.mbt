@@ -29,7 +29,7 @@ async test "insert-paragraph publishes a minted addressable paragraph" {
     assert_eq(@word.validated_para_id(minted), Some(minted))
     assert_true(minted != "00000001")
     assert_true(result.transaction().changed)
-    let published = @afs.read_file(output).binary()
+    let published = @afs.read_binary(output)
     let reread = @word.read_docx_annotated(published)
     assert_true(reread.result().document.to_raw_text().contains("minted body"))
     let anchors = @word.docx_paragraph_anchor_index(
@@ -80,7 +80,7 @@ async test "insert-paragraph refusals publish nothing" {
       assert_true(message.contains(needle), msg="got '" + message + "'")
       let mut published = false
       try {
-        ignore(@afs.read_file(output))
+        ignore(@afs.read_binary(output))
         published = true
       } catch {
         _ => ()

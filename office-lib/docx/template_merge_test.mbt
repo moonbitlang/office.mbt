@@ -6,13 +6,13 @@ async test "docx template substitutes body and header stories" {
   @async.with_task_group() <| group => {
     let directory = @afs.tmpdir(prefix="office-docx-template-")
     group.add_defer() <| () => {
-      @async.protect_from_cancel(() => @afs.rmdir(directory, recursive=true))
+      @async.protect_from_cancel(() => @afs.remove(directory, recursive=true))
     }
     // build the fixture: header-footer.docx with placeholders spliced
     // into the body's first paragraph and the default header
-    let source_bytes = @afs.read_file(
+    let source_bytes = @afs.read_binary(
       "../docx2html/tests/cram/fixtures/header-footer.docx",
-    ).binary()
+    )
     let archive = @zip.read_all(source_bytes)
     let rebuilt = @zip.Archive()
     for entry in archive.entries() {
@@ -37,7 +37,7 @@ async test "docx template substitutes body and header stories" {
       rebuilt.insert(name, replaced)
     }
     let input = directory + "/tpl.docx"
-    @afs.write_file(
+    @afs.write_binary(
       input,
       @zip.write(rebuilt, preserve=true),
       create_mode=CreateNew,
@@ -64,7 +64,7 @@ async test "docx template substitutes body and header stories" {
     assert_false(changed.contains("word/header2.xml"))
     assert_false(changed.contains("word/footer1.xml"))
     // the published document carries the substitutions
-    let published = @afs.read_file(output).binary()
+    let published = @afs.read_binary(output)
     let out_archive = @zip.read_all(published)
     guard out_archive.get("word/document.xml") is Some(document) else {
       fail("missing document part")
@@ -88,11 +88,11 @@ async test "docx template refuses missing keys without publishing" {
   @async.with_task_group() <| group => {
     let directory = @afs.tmpdir(prefix="office-docx-template-miss-")
     group.add_defer() <| () => {
-      @async.protect_from_cancel(() => @afs.rmdir(directory, recursive=true))
+      @async.protect_from_cancel(() => @afs.remove(directory, recursive=true))
     }
-    let source_bytes = @afs.read_file(
+    let source_bytes = @afs.read_binary(
       "../docx2html/tests/cram/fixtures/single-paragraph.docx",
-    ).binary()
+    )
     let archive = @zip.read_all(source_bytes)
     let rebuilt = @zip.Archive()
     for entry in archive.entries() {
@@ -109,7 +109,7 @@ async test "docx template refuses missing keys without publishing" {
       rebuilt.insert(name, replaced)
     }
     let input = directory + "/tpl.docx"
-    @afs.write_file(
+    @afs.write_binary(
       input,
       @zip.write(rebuilt, preserve=true),
       create_mode=CreateNew,
@@ -149,9 +149,9 @@ async fn docx_template_bytes_case(
   values : Map[String, @template.TemplateValue],
   allow_missing : Bool,
 ) -> @docx.DocxTemplateReport {
-  let source_bytes = @afs.read_file(
+  let source_bytes = @afs.read_binary(
     "../docx2html/tests/cram/fixtures/single-paragraph.docx",
-  ).binary()
+  )
   let archive = @zip.read_all(source_bytes)
   let rebuilt = @zip.Archive()
   for entry in archive.entries() {
@@ -171,7 +171,7 @@ async fn docx_template_bytes_case(
     rebuilt.insert(name, replaced)
   }
   let input = directory + "/bytes-tpl.docx"
-  @afs.write_file(
+  @afs.write_binary(
     input,
     @zip.write(rebuilt, preserve=true),
     create_mode=CreateNew,
@@ -203,7 +203,7 @@ async test "a dropped in-run picture cannot be crossed by a placeholder" {
   @async.with_task_group() <| group => {
     let directory = @afs.tmpdir(prefix="office-docx-template-pict-")
     group.add_defer() <| () => {
-      @async.protect_from_cancel(() => @afs.rmdir(directory, recursive=true))
+      @async.protect_from_cancel(() => @afs.remove(directory, recursive=true))
     }
     // the reader drops w:pict, leaving Run([]) — indistinguishable from
     // an empty run in the model; the fidelity gate on interior runs
@@ -226,7 +226,7 @@ async test "unfaithful bytes under a missing-key match refuse even with allow-mi
   @async.with_task_group() <| group => {
     let directory = @afs.tmpdir(prefix="office-docx-template-sym-")
     group.add_defer() <| () => {
-      @async.protect_from_cancel(() => @afs.rmdir(directory, recursive=true))
+      @async.protect_from_cancel(() => @afs.remove(directory, recursive=true))
     }
     // the run's model text is pure (the hyphen element maps to a text
     // character) but its bytes cannot round-trip; unsupported must

@@ -106,12 +106,7 @@ async fn read_bounded_file(
   let buffer = FixedArray::make(length, b'\x00')
   let mut offset = 0
   while offset < length {
-    let count = file.read_at(
-      buffer,
-      position=offset.to_int64(),
-      offset~,
-      len=length - offset,
-    ) catch {
+    let count = file.read_into(buffer.mut_view(start=offset)) catch {
       error if @async.is_being_cancelled() => raise error
       _ => raise cli_file_error(code, "could not read \{description}: ", path)
     }

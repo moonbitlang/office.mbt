@@ -2,7 +2,7 @@ import {
   "moonbitlang/pdflite" @pdf,
   "moonbitlang/pdflite/core",
   "moonbitlang/pdflite/page/spec" @pagespec,
-  "moonbitlang/async/fs",
+  "moonbitlang/core/async/fs",
   "moonbitlang/core/argparse",
   "moonbitlang/core/json",
   "moonbitlang/core/encoding/base64",

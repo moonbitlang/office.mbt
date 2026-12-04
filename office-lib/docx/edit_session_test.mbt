@@ -3,7 +3,7 @@ async fn with_docx_session_test_dir(run : async (String) -> Unit) -> Unit {
   @async.with_task_group() <| group => {
     let directory = @afs.tmpdir(prefix="office-docx-session-")
     group.add_defer() <| () => {
-      @async.protect_from_cancel(() => @afs.rmdir(directory, recursive=true))
+      @async.protect_from_cancel(() => @afs.remove(directory, recursive=true))
     }
     run(directory)
   }
@@ -11,7 +11,7 @@ async fn with_docx_session_test_dir(run : async (String) -> Unit) -> Unit {
 
 ///|
 async fn write_docx_session_file(path : String, bytes : Bytes) -> Unit {
-  @afs.write_file(path, bytes, create_mode=CreateNew, permission=0o600)
+  @afs.write_binary(path, bytes, create_mode=CreateNew, permission=0o600)
 }
 
 ///|
@@ -172,7 +172,7 @@ async test "D1 session no-op reuses the exact transaction source" {
     // QUEUING, not with the verb, so composing a deletion with any
     // other edit cannot publish unverified.
     assert_eq(report.validations[3].name, "office-docx-delete-readback")
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
   })
 }
 
@@ -195,7 +195,7 @@ async test "D1 session accepts Unicode logical OPC main parts" {
     assert_false(report.changed)
     assert_false(report.committed)
     assert_true(report.preservation.whole_file_identical)
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
   })
 }
 
@@ -219,7 +219,7 @@ async test "D1 source indexing fuses a near-limit padded entity attribute" {
     assert_false(report.changed)
     assert_false(report.committed)
     assert_true(report.preservation.whole_file_identical)
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
   })
 }
 
@@ -242,7 +242,7 @@ async test "D1 source indexing maps scanner attribute bounds to resource limits"
     })
     assert_eq(code, "office.docx.resource_limit")
     assert_false(callback_called.val)
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
   })
 }
 
@@ -263,7 +263,7 @@ async test "D1 package resource status cannot be forged by a part name" {
     })
     assert_eq(code, "office.docx.invalid_package")
     assert_false(callback_called.val)
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
   })
 }
 
@@ -286,7 +286,7 @@ async test "D1 source annotation failures cannot forge resource status" {
     })
     assert_eq(code, "office.docx.invalid_package")
     assert_false(callback_called.val)
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
   })
 }
 
@@ -351,7 +351,7 @@ async test "D1 candidate annotation failures cannot forge resource status" {
     }
     assert_true(callback_called.val)
     assert_false(@afs.exists(output))
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
   })
 }
 
@@ -382,7 +382,7 @@ async test "D1 resolves case-equivalent OPC targets to exact part spelling" {
       },
     )
     assert_true(report.committed)
-    let result = @zip.read_all(@afs.read_file(output).binary())
+    let result = @zip.read_all(@afs.read_binary(output))
     guard result.get("CUSTOM/MAIN.XML") is Some(actual) else {
       fail("candidate lost the exact main-part spelling")
     }
@@ -428,7 +428,7 @@ async test "D1 semantic annotations preserve exact metadata part spelling" {
       session => session.queue_comment_resolution(comment_id="0", done=true),
     )
     assert_true(resolution.committed)
-    let result = @zip.read_all(@afs.read_file(resolved_path).binary())
+    let result = @zip.read_all(@afs.read_binary(resolved_path))
     guard result.get("custom/_RELS/main.xml.RELS") is Some(rels_bytes) else {
       fail("semantic edits lost the exact relationships-part spelling")
     }
@@ -446,7 +446,7 @@ async test "D1 semantic annotations preserve exact metadata part spelling" {
     assert_true(result.get("CUSTOM/_rels/MAIN.XML.rels") is None)
     assert_true(result.get("[CONTENT_TYPES].XML") is None)
     let verified = @word_fixture.read_docx_annotated(
-      @afs.read_file(resolved_path).binary(),
+      @afs.read_binary(resolved_path),
     )
     assert_eq(verified.annotations().comments()[0].done(), Some(true))
   })
@@ -504,7 +504,7 @@ async test "D1 comment addition preserves true Strict OOXML dialect" {
       },
     )
     assert_true(report.committed)
-    let result = @zip.read_all(@afs.read_file(output).binary())
+    let result = @zip.read_all(@afs.read_binary(output))
     guard result.get("word/document.xml") is Some(document_bytes) else {
       fail("Strict candidate lost its main part")
     }
@@ -563,7 +563,7 @@ async test "D1 generic plans cannot publish mixed main OOXML dialects" {
     // rejected before the format-neutral transaction validator phase.
     assert_eq(code, "office.docx.invalid_package")
     assert_false(@afs.exists(output))
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
   })
 }
 
@@ -652,7 +652,7 @@ async test "D1 sessions reject mixed annotation OOXML dialects" {
     })
     assert_eq(generic_code, "office.transaction.validation_failed")
     assert_false(@afs.exists(generic_output))
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
   })
 }
 
@@ -700,7 +700,7 @@ async test "D1 session isolates adopted plans from later caller mutations" {
       },
     )
     assert_true(report.committed)
-    let result = @zip.read_all(@afs.read_file(output).binary())
+    let result = @zip.read_all(@afs.read_binary(output))
     guard result.get("word/document.xml") is Some(document) else {
       fail("candidate lost word/document.xml")
     }
@@ -740,7 +740,7 @@ async test "D1 span edits cannot introduce a foreign XML declaration" {
     })
     assert_eq(code, "office.docx.unsupported_encoding")
     assert_false(@afs.exists(output))
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
   })
 }
 
@@ -771,7 +771,7 @@ async test "D1 session rejects sibling-dense XML before indexing" {
     })
     assert_eq(code, "office.docx.resource_limit")
     assert_false(callback_called.val)
-    assert_eq(@afs.read_file(input).binary(), source)
+    assert_eq(@afs.read_binary(input), source)
   })
 }
 
@@ -811,7 +811,7 @@ async test "D1 bounded identifier rejects token-dense candidate parts before por
     assert_true(callback_finished.val)
     assert_eq(code, "office.docx.resource_limit")
     assert_false(@afs.exists(output))
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
   })
 }
 
@@ -888,7 +888,7 @@ async test "D1 semantic planners bound unreferenced relationship stories" {
     })
     assert_eq(code, "office.docx.resource_limit")
     assert_false(@afs.exists(output))
-    assert_eq(@afs.read_file(input).binary(), source)
+    assert_eq(@afs.read_binary(input), source)
   })
 }
 
@@ -937,7 +937,7 @@ async test "D1 session preserves paraId reread resource classification" {
     assert_true(callback_started.val)
     assert_eq(code, "office.docx.resource_limit")
     assert_false(@afs.exists(output))
-    assert_eq(@afs.read_file(input).binary(), source)
+    assert_eq(@afs.read_binary(input), source)
   })
 }
 
@@ -969,7 +969,7 @@ async test "D1 session bounds comment fragments before derived allocation" {
     })
     assert_eq(addition_code, "office.docx.resource_limit")
     assert_false(@afs.exists(blank_output))
-    assert_eq(@afs.read_file(blank_path).binary(), blank)
+    assert_eq(@afs.read_binary(blank_path), blank)
     let threaded_path = "\{directory}/threaded.docx"
     let threaded_output = "\{directory}/threaded-output.docx"
     let threaded = @word_fixture.write_docx_with_comments(
@@ -1015,7 +1015,7 @@ async test "D1 session bounds comment fragments before derived allocation" {
     })
     assert_eq(reply_code, "office.docx.resource_limit")
     assert_false(@afs.exists(threaded_output))
-    assert_eq(@afs.read_file(threaded_path).binary(), threaded)
+    assert_eq(@afs.read_binary(threaded_path), threaded)
   })
 }
 
@@ -1053,7 +1053,7 @@ async test "D1 session rejects a second semantic comment operation" {
     assert_eq(first_id.val, "0")
     assert_eq(code, "office.docx.stale_semantic_state")
     assert_false(@afs.exists(output))
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
   })
 }
 
@@ -1108,7 +1108,7 @@ async test "D1 session rejects generic and semantic plan composition in either o
     })
     assert_eq(semantic_first, "office.docx.stale_semantic_state")
     assert_false(@afs.exists(semantic_first_output))
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
   })
 }
 
@@ -1168,7 +1168,7 @@ async test "D1 validator rejects equivalent numeric comment identities" {
     })
     assert_eq(code, "office.transaction.validation_failed")
     assert_false(@afs.exists(output))
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
   })
 }
 
@@ -1242,7 +1242,7 @@ async test "D1 generic plans cannot introduce a second comments target" {
     })
     assert_eq(code, "office.transaction.validation_failed")
     assert_false(@afs.exists(output))
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
   })
 }
 
@@ -1303,7 +1303,7 @@ async test "D1 generic plans cannot publish an unwired comments part" {
     })
     assert_eq(code, "office.transaction.validation_failed")
     assert_false(@afs.exists(output))
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
   })
 }
 
@@ -1365,7 +1365,7 @@ async test "D1 generic plans reject every unwired conventional annotation part" 
       })
       assert_eq(code, "office.transaction.validation_failed")
       assert_false(@afs.exists(output))
-      assert_eq(@afs.read_file(input).binary(), original)
+      assert_eq(@afs.read_binary(input), original)
     }
   })
 }
@@ -1452,7 +1452,7 @@ async test "D1 generic plans reject conventional decoys beside relocated annotat
       })
       assert_eq(code, "office.transaction.validation_failed")
       assert_false(@afs.exists(output))
-      assert_eq(@afs.read_file(input).binary(), original)
+      assert_eq(@afs.read_binary(input), original)
     }
   })
 }
@@ -1502,7 +1502,7 @@ async test "D1 generic plans cannot publish a wrong annotation content type" {
     })
     assert_eq(code, "office.transaction.validation_failed")
     assert_false(@afs.exists(output))
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
   })
 }
 
@@ -1579,7 +1579,7 @@ async test "D1 generic plans cannot publish dangling markers in unreferenced sto
     })
     assert_eq(code, "office.transaction.validation_failed")
     assert_false(@afs.exists(output))
-    assert_eq(@afs.read_file(input).binary(), source)
+    assert_eq(@afs.read_binary(input), source)
   })
 }
 
@@ -1630,7 +1630,7 @@ async test "D1 generic plans cannot publish duplicate global paraIds" {
     })
     assert_eq(code, "office.transaction.validation_failed")
     assert_false(@afs.exists(output))
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
   })
 }
 
@@ -1682,11 +1682,11 @@ async test "D1 session adopts annotation plans with an exact preservation manife
     assert_eq(report.preservation.added.length(), 1)
     assert_eq(report.preservation.added[0], "word/comments.xml")
     assert_eq(report.validations.length(), 4)
-    let candidate = @afs.read_file(output).binary()
+    let candidate = @afs.read_binary(output)
     let annotated = @word_fixture.read_docx_annotated(candidate)
     assert_eq(annotated.annotations().comments().length(), 1)
     assert_eq(annotated.annotations().comments()[0].author(), Some("D1"))
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
   })
 }
 
@@ -1736,12 +1736,12 @@ async test "D1 session plans replies and resolution from its archive" {
     )
     assert_true(resolution.committed)
     let resolved = @word_fixture.read_docx_annotated(
-      @afs.read_file(resolved_path).binary(),
+      @afs.read_binary(resolved_path),
     )
     assert_eq(resolved.annotations().comments().length(), 2)
     assert_eq(resolved.annotations().comments()[0].done(), Some(true))
     assert_eq(resolved.annotations().comments()[1].parent_id(), Some("0"))
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
   })
 }
 
@@ -1835,7 +1835,7 @@ async test "D1 session rejects unsafe plans and keeps failed adoption atomic" {
       debug_inspect(session.pending_parts(), content="[]")
     })
     assert_false(report.changed)
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
     let invalid_output = "\{directory}/invalid-output.docx"
     let unwired = docx_session_error_code(() => {
       @docx.transact_docx(
@@ -1845,7 +1845,7 @@ async test "D1 session rejects unsafe plans and keeps failed adoption atomic" {
     })
     assert_eq(unwired, "office.docx.invalid_package")
     assert_false(@afs.exists(invalid_output))
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
   })
 }
 
@@ -1894,7 +1894,7 @@ async test "A2 session queues an addressed run replacement and commits it" {
       },
     )
     assert_true(report.committed)
-    let result = @zip.read_all(@afs.read_file(output).binary())
+    let result = @zip.read_all(@afs.read_binary(output))
     guard result.get("word/document.xml") is Some(actual) else {
       fail("the output lost its main part")
     }
@@ -1936,7 +1936,7 @@ async test "A2 replacing text with itself queues nothing and preserves bytes" {
     assert_false(report.changed)
     assert_false(report.committed)
     assert_true(report.preservation.whole_file_identical)
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
   })
 }
 
@@ -1956,7 +1956,7 @@ async test "A2 a stale expectation refuses before any state changes" {
       })
     })
     inspect(code, content="office.docx.invalid_plan")
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
   })
 }
 

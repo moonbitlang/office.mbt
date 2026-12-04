@@ -8,53 +8,49 @@ async fn delete_paragraph_wbtest_report() -> (
   Bool,
   Json,
 ) {
-  @async.with_task_group() <| group => {
-    let directory = @afs.tmpdir(prefix="office-delp-wbtest-")
-    group.add_defer() <| () => {
-      @async.protect_from_cancel(() => @afs.rmdir(directory, recursive=true))
+  let directory = @afs.tmpdir(prefix="office-delp-wbtest-")
+  defer @afs.remove(directory, recursive=true)
+  // Rebuild the real fixture with a second paragraph so the first is
+  // deletable (the fixture's own single paragraph is document-final).
+  let source_bytes = @afs.read_binary(
+    "../docx2html/tests/cram/fixtures/single-paragraph.docx",
+  )
+  let archive = @zip.read_all(source_bytes)
+  let rebuilt = @zip.Archive()
+  for entry in archive.entries() {
+    let entry_name = entry.name()
+    guard archive.get(entry_name) is Some(payload) else { continue }
+    let replaced = if entry_name == "word/document.xml" {
+      let text = @utf8.decode(payload)
+      @utf8.encode(
+        text.replace(
+          old="<w:r><w:t>Walking on imported air</w:t></w:r>",
+          new="<w:r><w:t>doomed</w:t></w:r></w:p><w:p><w:r><w:t>keeper</w:t></w:r>",
+        ),
+      )
+    } else {
+      payload.to_owned()
     }
-    // Rebuild the real fixture with a second paragraph so the first is
-    // deletable (the fixture's own single paragraph is document-final).
-    let source_bytes = @afs.read_file(
-      "../docx2html/tests/cram/fixtures/single-paragraph.docx",
-    ).binary()
-    let archive = @zip.read_all(source_bytes)
-    let rebuilt = @zip.Archive()
-    for entry in archive.entries() {
-      let entry_name = entry.name()
-      guard archive.get(entry_name) is Some(payload) else { continue }
-      let replaced = if entry_name == "word/document.xml" {
-        let text = @utf8.decode(payload)
-        @utf8.encode(
-          text.replace(
-            old="<w:r><w:t>Walking on imported air</w:t></w:r>",
-            new="<w:r><w:t>doomed</w:t></w:r></w:p><w:p><w:r><w:t>keeper</w:t></w:r>",
-          ),
-        )
-      } else {
-        payload.to_owned()
-      }
-      rebuilt.insert(entry_name, replaced)
-    }
-    let input = directory + "/in.docx"
-    @afs.write_file(
-      input,
-      @zip.write(rebuilt, preserve=true),
-      create_mode=CreateNew,
-      permission=0o600,
-    )
-    let output = directory + "/out.docx"
-    let result = @office_docx.transact_docx_delete_paragraph(
-      @transaction.transaction_options(input, output_path=output),
-      at="p[1]",
-      expect_text="doomed",
-    )
-    (
-      result.report(),
-      result.transaction().changed,
-      result.transaction().to_json(),
-    )
+    rebuilt.insert(entry_name, replaced)
   }
+  let input = directory + "/in.docx"
+  @afs.write_binary(
+    input,
+    @zip.write(rebuilt, preserve=true),
+    create_mode=CreateNew,
+    permission=0o600,
+  )
+  let output = directory + "/out.docx"
+  let result = @office_docx.transact_docx_delete_paragraph(
+    @transaction.transaction_options(input, output_path=output),
+    at="p[1]",
+    expect_text="doomed",
+  )
+  (
+    result.report(),
+    result.transaction().changed,
+    result.transaction().to_json(),
+  )
 }
 
 ///|

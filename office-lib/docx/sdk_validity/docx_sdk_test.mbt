@@ -1,18 +1,22 @@
 ///|
 async fn sdk_write_docx(path : String, bytes : Bytes) -> Unit {
-  @afs.write_file(path, bytes, create_mode=CreateNew, permission=0o600)
+  @afs.write_binary(path, bytes, create_mode=CreateNew, permission=0o600)
 }
 
 ///|
 async fn validate_docx_with_sdk(path : String) -> Unit {
-  let (code, stdout, stderr) = @process.collect_output("bash", [
-    "../scripts/validate_docx.sh", path,
-  ])
-  if code != 0 {
-    let out = stdout.text() catch { _ => "<non-UTF-8 stdout>" }
-    let err = stderr.text() catch { _ => "<non-UTF-8 stderr>" }
+  let result = @process.run(
+    "bash",
+    ["../scripts/validate_docx.sh", path],
+    stdout=Collect,
+    stderr=Collect,
+    accepted_exit_code=_ => true,
+  )
+  if result.exit_code != 0 {
+    let out = result.stdout_text() catch { _ => "<non-UTF-8 stdout>" }
+    let err = result.stderr_text() catch { _ => "<non-UTF-8 stderr>" }
     fail(
-      "OpenXML SDK validation failed (exit=\{code}) for \{path}\nstdout:\n\{out}\nstderr:\n\{err}",
+      "OpenXML SDK validation failed (exit=\{result.exit_code}) for \{path}\nstdout:\n\{out}\nstderr:\n\{err}",
     )
   }
 }
@@ -32,7 +36,7 @@ async test "transact_docx add, reply, and resolve outputs pass Microsoft OpenXML
   @async.with_task_group() <| group => {
     let directory = @afs.tmpdir(prefix="office-docx-sdk-")
     group.add_defer() <| () => {
-      @async.protect_from_cancel(() => @afs.rmdir(directory, recursive=true))
+      @async.protect_from_cancel(() => @afs.remove(directory, recursive=true))
     }
     let input = "\{directory}/input.docx"
     let added = "\{directory}/added.docx"
@@ -55,7 +59,7 @@ async test "transact_docx add, reply, and resolve outputs pass Microsoft OpenXML
     assert_true(add_report.committed)
     assert_eq(added_id.val, "0")
     validate_docx_with_sdk(added)
-    let after_add = @word.read_docx_annotated(@afs.read_file(added).binary())
+    let after_add = @word.read_docx_annotated(@afs.read_binary(added))
     assert_eq(after_add.annotations().comments().length(), 1)
     assert_eq(after_add.annotations().comments()[0].id(), "0")
 
@@ -72,9 +76,7 @@ async test "transact_docx add, reply, and resolve outputs pass Microsoft OpenXML
     assert_true(reply_report.committed)
     assert_eq(reply_id.val, "1")
     validate_docx_with_sdk(replied)
-    let after_reply = @word.read_docx_annotated(
-      @afs.read_file(replied).binary(),
-    )
+    let after_reply = @word.read_docx_annotated(@afs.read_binary(replied))
     assert_eq(after_reply.annotations().comments().length(), 2)
     assert_eq(after_reply.annotations().comments()[1].parent_id(), Some("0"))
 
@@ -84,12 +86,10 @@ async test "transact_docx add, reply, and resolve outputs pass Microsoft OpenXML
     )
     assert_true(resolve_report.committed)
     validate_docx_with_sdk(resolved)
-    let after_resolve = @word.read_docx_annotated(
-      @afs.read_file(resolved).binary(),
-    )
+    let after_resolve = @word.read_docx_annotated(@afs.read_binary(resolved))
     assert_eq(after_resolve.annotations().comments().length(), 2)
     assert_eq(after_resolve.annotations().comments()[0].done(), Some(true))
     assert_eq(after_resolve.annotations().comments()[1].done(), Some(false))
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
   }
 }

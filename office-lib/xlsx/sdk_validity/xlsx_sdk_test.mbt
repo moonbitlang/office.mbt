@@ -1,13 +1,17 @@
 ///|
 async fn validate_xlsx_transaction_with_sdk(path : String) -> Unit {
-  let (code, stdout, stderr) = @process.collect_output("bash", [
-    "../scripts/validate_xlsx.sh", path,
-  ])
-  if code != 0 {
-    let out = stdout.text() catch { _ => "<non-UTF-8 stdout>" }
-    let err = stderr.text() catch { _ => "<non-UTF-8 stderr>" }
+  let result = @process.run(
+    "bash",
+    ["../scripts/validate_xlsx.sh", path],
+    stdout=Collect,
+    stderr=Collect,
+    accepted_exit_code=_ => true,
+  )
+  if result.exit_code != 0 {
+    let out = result.stdout_text() catch { _ => "<non-UTF-8 stdout>" }
+    let err = result.stderr_text() catch { _ => "<non-UTF-8 stderr>" }
     fail(
-      "OpenXML SDK validation failed (exit=\{code}) for \{path}\nstdout:\n\{out}\nstderr:\n\{err}",
+      "OpenXML SDK validation failed (exit=\{result.exit_code}) for \{path}\nstdout:\n\{out}\nstderr:\n\{err}",
     )
   }
 }
@@ -17,7 +21,7 @@ async test "transactional XLSX create and batch outputs pass Microsoft OpenXML v
   @async.with_task_group() <| group => {
     let directory = @afs.tmpdir(prefix="office-xlsx-sdk-")
     group.add_defer() <| () => {
-      @async.protect_from_cancel(() => @afs.rmdir(directory, recursive=true))
+      @async.protect_from_cancel(() => @afs.remove(directory, recursive=true))
     }
     let created = "\{directory}/created.xlsx"
     let batched = "\{directory}/batched.xlsx"
@@ -64,7 +68,7 @@ async test "transactional XLSX create and batch outputs pass Microsoft OpenXML v
     )
     validate_xlsx_transaction_with_sdk(batched)
 
-    let reopened = @excel.read(@afs.read_file(batched).binary())
+    let reopened = @excel.read(@afs.read_binary(batched))
     assert_eq(reopened.get_cell("Data", "A2"), Some("East"))
     assert_eq(reopened.get_cell_formula("Data", "B4"), Some("SUM(B2:B3)"))
     assert_eq(reopened.get_sheet_list(), ["Data", "Summary"])

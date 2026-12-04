@@ -25,18 +25,24 @@ fn sdk_rewrite_content_types(data : BytesView, marker : String) -> Bytes raise {
 
 ///|
 async fn sdk_write(path : String, bytes : Bytes) -> Unit {
-  @afs.write_file(path, bytes, create_mode=CreateNew, permission=0o600)
+  @afs.write_binary(path, bytes, create_mode=CreateNew, permission=0o600)
 }
 
 ///|
 async fn validate_with_sdk(script : String, path : String) -> Unit {
   let command = "../scripts/\{script} \"\{path}\""
-  let (code, stdout, stderr) = @process.collect_output("bash", ["-lc", command])
-  if code != 0 {
-    let out = stdout.text() catch { _ => "<non-UTF-8 stdout>" }
-    let err = stderr.text() catch { _ => "<non-UTF-8 stderr>" }
+  let result = @process.run(
+    "bash",
+    ["-lc", command],
+    stdout=Collect,
+    stderr=Collect,
+    accepted_exit_code=_ => true,
+  )
+  if result.exit_code != 0 {
+    let out = result.stdout_text() catch { _ => "<non-UTF-8 stdout>" }
+    let err = result.stderr_text() catch { _ => "<non-UTF-8 stderr>" }
     fail(
-      "OpenXML SDK validation failed (exit=\{code}) for \{path}\nstdout:\n\{out}\nstderr:\n\{err}",
+      "OpenXML SDK validation failed (exit=\{result.exit_code}) for \{path}\nstdout:\n\{out}\nstderr:\n\{err}",
     )
   }
 }
@@ -46,7 +52,7 @@ async test "transaction-published DOCX and XLSX pass Microsoft OpenXML validatio
   @async.with_task_group() <| group => {
     let directory = @afs.tmpdir(prefix="office-transaction-sdk-")
     group.add_defer() <| () => {
-      @async.protect_from_cancel(() => @afs.rmdir(directory, recursive=true))
+      @async.protect_from_cancel(() => @afs.remove(directory, recursive=true))
     }
     let docx_input = "\{directory}/input.docx"
     let docx_output = "\{directory}/output.docx"

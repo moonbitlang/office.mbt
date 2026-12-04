@@ -2,7 +2,7 @@ import {
   "moonbitlang/pagelayout/pptx",
   "moonbitlang/pagelayout/fonts",
   "moonbitlang/pagelayout/svg",
-  "moonbitlang/async/fs",
+  "moonbitlang/core/async/fs",
   "moonbitlang/core/env",
   "moonbitlang/core/json",
   "moonbitlang/core/encoding/utf8",

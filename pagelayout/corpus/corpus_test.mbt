@@ -16,7 +16,7 @@ let corpus : Array[(String, String)] = [
 
 ///|
 async fn render(path : String) -> @pagelayout.PageModel {
-  let bytes = @afs.read_file(path).binary()
+  let bytes = @afs.read_binary(path)
   @docx.render_docx(bytes)
 }
 
@@ -24,7 +24,7 @@ async fn render(path : String) -> @pagelayout.PageModel {
 async test "the corpus documents carry their headers and footers" {
   // the technical manual references header and footer parts through
   // _rels; every page must carry them
-  let bytes = @afs.read_file(corpus[2].1).binary()
+  let bytes = @afs.read_binary(corpus[2].1)
   let doc = @docx.read_docx(bytes)
   assert_true(doc.furniture.header.length() > 0)
   let model = @paginate.paginate(

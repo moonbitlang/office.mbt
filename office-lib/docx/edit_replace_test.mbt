@@ -6,9 +6,9 @@ async fn edit_fixture(
   name : String,
   runs : String,
 ) -> String {
-  let source_bytes = @afs.read_file(
+  let source_bytes = @afs.read_binary(
     "../docx2html/tests/cram/fixtures/single-paragraph.docx",
-  ).binary()
+  )
   let archive = @zip.read_all(source_bytes)
   let rebuilt = @zip.Archive()
   for entry in archive.entries() {
@@ -28,7 +28,7 @@ async fn edit_fixture(
     rebuilt.insert(entry_name, replaced)
   }
   let path = directory + "/" + name
-  @afs.write_file(
+  @afs.write_binary(
     path,
     @zip.write(rebuilt, preserve=true),
     create_mode=CreateNew,
@@ -65,7 +65,7 @@ fn replace_op(find : String, replace : String, occurrence? : Int32) -> Json {
 
 ///|
 async fn published_document(path : String) -> String {
-  let archive = @zip.read_all(@afs.read_file(path).binary())
+  let archive = @zip.read_all(@afs.read_binary(path))
   guard archive.get("word/document.xml") is Some(document) else {
     fail("published package has no main document part")
   }
@@ -80,7 +80,7 @@ async test "docx edit replaces a match inside one run" {
   @async.with_task_group() <| group => {
     let directory = @afs.tmpdir(prefix="office-docx-edit-single-")
     group.add_defer() <| () => {
-      @async.protect_from_cancel(() => @afs.rmdir(directory, recursive=true))
+      @async.protect_from_cancel(() => @afs.remove(directory, recursive=true))
     }
     let input = edit_fixture(
       directory, "in.docx", "<w:r><w:t>The draft report is a draft</w:t></w:r>",
@@ -116,7 +116,7 @@ async test "docx edit replaces a match spanning run boundaries" {
   @async.with_task_group() <| group => {
     let directory = @afs.tmpdir(prefix="office-docx-edit-split-")
     group.add_defer() <| () => {
-      @async.protect_from_cancel(() => @afs.rmdir(directory, recursive=true))
+      @async.protect_from_cancel(() => @afs.remove(directory, recursive=true))
     }
     let input = edit_fixture(
       directory,
@@ -152,7 +152,7 @@ async test "docx edit occurrence replaces only the nth match" {
   @async.with_task_group() <| group => {
     let directory = @afs.tmpdir(prefix="office-docx-edit-nth-")
     group.add_defer() <| () => {
-      @async.protect_from_cancel(() => @afs.rmdir(directory, recursive=true))
+      @async.protect_from_cancel(() => @afs.remove(directory, recursive=true))
     }
     let input = edit_fixture(
       directory, "in.docx", "<w:r><w:t>Q3 then Q3 then Q3</w:t></w:r>",
@@ -177,7 +177,7 @@ async test "docx edit refuses an unmatched find" {
   @async.with_task_group() <| group => {
     let directory = @afs.tmpdir(prefix="office-docx-edit-miss-")
     group.add_defer() <| () => {
-      @async.protect_from_cancel(() => @afs.rmdir(directory, recursive=true))
+      @async.protect_from_cancel(() => @afs.remove(directory, recursive=true))
     }
     let input = edit_fixture(
       directory, "in.docx", "<w:r><w:t>The draft report</w:t></w:r>",
@@ -217,7 +217,7 @@ async test "docx edit with allow_unmatched publishes byte-identical bytes" {
   @async.with_task_group() <| group => {
     let directory = @afs.tmpdir(prefix="office-docx-edit-noop-")
     group.add_defer() <| () => {
-      @async.protect_from_cancel(() => @afs.rmdir(directory, recursive=true))
+      @async.protect_from_cancel(() => @afs.remove(directory, recursive=true))
     }
     let input = edit_fixture(
       directory, "in.docx", "<w:r><w:t>The draft report</w:t></w:r>",
@@ -231,7 +231,7 @@ async test "docx edit with allow_unmatched publishes byte-identical bytes" {
     assert_eq(result.report.replacements, 0)
     assert_false(result.report.changed)
     assert_eq(result.report.unmatched_total, 1)
-    assert_eq(@afs.read_file(output).binary(), @afs.read_file(input).binary())
+    assert_eq(@afs.read_binary(output), @afs.read_binary(input))
   }
 }
 
@@ -242,12 +242,12 @@ async test "docx edit dry run leaves the input byte-identical" {
   @async.with_task_group() <| group => {
     let directory = @afs.tmpdir(prefix="office-docx-edit-dry-")
     group.add_defer() <| () => {
-      @async.protect_from_cancel(() => @afs.rmdir(directory, recursive=true))
+      @async.protect_from_cancel(() => @afs.remove(directory, recursive=true))
     }
     let input = edit_fixture(
       directory, "in.docx", "<w:r><w:t>The draft report</w:t></w:r>",
     )
-    let before = @afs.read_file(input).binary()
+    let before = @afs.read_binary(input)
     let output = directory + "/out.docx"
     let result = @docx.transact_docx_edit(
       @transaction.transaction_options(input, output_path=output, dry_run=true),
@@ -256,7 +256,7 @@ async test "docx edit dry run leaves the input byte-identical" {
     )
     assert_eq(result.report.replacements, 1)
     assert_true(result.report.changed)
-    assert_eq(@afs.read_file(input).binary(), before)
+    assert_eq(@afs.read_binary(input), before)
     if @afs.exists(output) {
       fail("a dry run must not publish")
     }
@@ -271,7 +271,7 @@ async test "docx edit refuses a match over unrewritable content" {
   @async.with_task_group() <| group => {
     let directory = @afs.tmpdir(prefix="office-docx-edit-opaque-")
     group.add_defer() <| () => {
-      @async.protect_from_cancel(() => @afs.rmdir(directory, recursive=true))
+      @async.protect_from_cancel(() => @afs.remove(directory, recursive=true))
     }
     let input = edit_fixture(
       directory, "in.docx", "<w:r><w:t>The draft report</w:t><w:br/></w:r>",
@@ -312,7 +312,7 @@ async test "docx edit refuses a match crossing a hyperlink boundary" {
   @async.with_task_group() <| group => {
     let directory = @afs.tmpdir(prefix="office-docx-edit-link-")
     group.add_defer() <| () => {
-      @async.protect_from_cancel(() => @afs.rmdir(directory, recursive=true))
+      @async.protect_from_cancel(() => @afs.remove(directory, recursive=true))
     }
     let input = edit_fixture(
       directory,
@@ -353,7 +353,7 @@ async test "docx edit refuses overlapping matches from two ops" {
   @async.with_task_group() <| group => {
     let directory = @afs.tmpdir(prefix="office-docx-edit-clash-")
     group.add_defer() <| () => {
-      @async.protect_from_cancel(() => @afs.rmdir(directory, recursive=true))
+      @async.protect_from_cancel(() => @afs.remove(directory, recursive=true))
     }
     let input = edit_fixture(directory, "in.docx", "<w:r><w:t>abcd</w:t></w:r>")
     let output = directory + "/never.docx"
@@ -389,7 +389,7 @@ async test "docx edit applies two adjacent non-overlapping ops" {
   @async.with_task_group() <| group => {
     let directory = @afs.tmpdir(prefix="office-docx-edit-pair-")
     group.add_defer() <| () => {
-      @async.protect_from_cancel(() => @afs.rmdir(directory, recursive=true))
+      @async.protect_from_cancel(() => @afs.remove(directory, recursive=true))
     }
     let input = edit_fixture(directory, "in.docx", "<w:r><w:t>abcd</w:t></w:r>")
     let output = directory + "/out.docx"
@@ -414,14 +414,14 @@ async test "docx edit refuses a needle in an out-of-scope story" {
   @async.with_task_group() <| group => {
     let directory = @afs.tmpdir(prefix="office-docx-edit-scope-")
     group.add_defer() <| () => {
-      @async.protect_from_cancel(() => @afs.rmdir(directory, recursive=true))
+      @async.protect_from_cancel(() => @afs.remove(directory, recursive=true))
     }
     // the fixture's only "draft" lives in a comment body, never in the
     // body, header, or footer stories
     let input = directory + "/commented.docx"
-    @afs.write_file(
+    @afs.write_binary(
       input,
-      @afs.read_file("../docx2html/tests/cram/fixtures/commented.docx").binary(),
+      @afs.read_binary("../docx2html/tests/cram/fixtures/commented.docx"),
       create_mode=CreateNew,
       permission=0o600,
     )
@@ -570,7 +570,7 @@ async test "docx.edit/2 sets a run's text end to end" {
   @async.with_task_group() <| group => {
     let directory = @afs.tmpdir(prefix="office-docx-setrun-")
     group.add_defer() <| () => {
-      @async.protect_from_cancel(() => @afs.rmdir(directory, recursive=true))
+      @async.protect_from_cancel(() => @afs.remove(directory, recursive=true))
     }
     let input = edit_fixture(
       directory, "in.docx", "<w:r><w:t>alpha</w:t></w:r><w:r><w:t>beta</w:t></w:r>",
@@ -602,7 +602,7 @@ async test "docx.edit/2 refuses stale expectations and no-ops cleanly" {
   @async.with_task_group() <| group => {
     let directory = @afs.tmpdir(prefix="office-docx-setrun-refuse-")
     group.add_defer() <| () => {
-      @async.protect_from_cancel(() => @afs.rmdir(directory, recursive=true))
+      @async.protect_from_cancel(() => @afs.remove(directory, recursive=true))
     }
     let input = edit_fixture(
       directory, "in.docx", "<w:r><w:t>alpha</w:t></w:r><w:r><w:t>beta</w:t></w:r>",
@@ -638,7 +638,7 @@ async test "docx.edit/2 refuses stale expectations and no-ops cleanly" {
     // a no-op WITH an output path still publishes: the exact source
     // bytes, reused verbatim
     assert_true(result.transaction.preservation.whole_file_identical)
-    assert_eq(@afs.read_file(output).binary(), @afs.read_file(input).binary())
+    assert_eq(@afs.read_binary(output), @afs.read_binary(input))
   }
 }
 
@@ -651,7 +651,7 @@ async test "docx.edit/2 set_run_text resolves a stable paragraph head" {
   @async.with_task_group() <| group => {
     let directory = @afs.tmpdir(prefix="office-docx-edit-stable-")
     group.add_defer() <| () => {
-      @async.protect_from_cancel(() => @afs.rmdir(directory, recursive=true))
+      @async.protect_from_cancel(() => @afs.remove(directory, recursive=true))
     }
     let input = edit_fixture(
       directory, "in.docx", "<w:r><w:t>first</w:t></w:r></w:p><w:p w14:paraId=\"1A2B3C4D\"><w:r><w:t>target</w:t></w:r>",
@@ -675,7 +675,7 @@ async test "docx.edit/2 stable head refuses a duplicate id" {
   @async.with_task_group() <| group => {
     let directory = @afs.tmpdir(prefix="office-docx-edit-dup-")
     group.add_defer() <| () => {
-      @async.protect_from_cancel(() => @afs.rmdir(directory, recursive=true))
+      @async.protect_from_cancel(() => @afs.remove(directory, recursive=true))
     }
     let input = edit_fixture(
       directory, "in.docx", "<w:r><w:t>a</w:t></w:r></w:p><w:p w14:paraId=\"1A2B3C4D\"><w:r><w:t>b</w:t></w:r></w:p><w:p w14:paraId=\"1a2b3c4d\"><w:r><w:t>c</w:t></w:r>",
@@ -698,7 +698,7 @@ async test "docx.edit/2 stable head refuses a duplicate id" {
     )
     let mut published = false
     try {
-      ignore(@afs.read_file(output))
+      ignore(@afs.read_binary(output))
       published = true
     } catch {
       _ => ()
@@ -716,7 +716,7 @@ async test "docx.edit/2 judges all stable heads before planning any op" {
   @async.with_task_group() <| group => {
     let directory = @afs.tmpdir(prefix="office-docx-edit-order-")
     group.add_defer() <| () => {
-      @async.protect_from_cancel(() => @afs.rmdir(directory, recursive=true))
+      @async.protect_from_cancel(() => @afs.remove(directory, recursive=true))
     }
     let input = edit_fixture(
       directory, "in.docx", "<w:r><w:t>plain</w:t></w:r></w:p><w:p w14:paraId=\"1A2B3C4D\"><w:r><w:t>dup one</w:t></w:r></w:p><w:p w14:paraId=\"1a2b3c4d\"><w:r><w:t>dup two</w:t></w:r>",
@@ -739,7 +739,7 @@ async test "docx.edit/2 judges all stable heads before planning any op" {
     assert_true(message.contains("office.docx.para_id_ambiguous"))
     let mut published = false
     try {
-      ignore(@afs.read_file(output))
+      ignore(@afs.read_binary(output))
       published = true
     } catch {
       _ => ()
@@ -755,7 +755,7 @@ async test "docx.edit/2 empty stable id refuses typed at transaction time" {
   @async.with_task_group() <| group => {
     let directory = @afs.tmpdir(prefix="office-docx-edit-empty-")
     group.add_defer() <| () => {
-      @async.protect_from_cancel(() => @afs.rmdir(directory, recursive=true))
+      @async.protect_from_cancel(() => @afs.remove(directory, recursive=true))
     }
     let input = edit_fixture(
       directory, "in.docx", "<w:r><w:t>alpha</w:t></w:r>",

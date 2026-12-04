@@ -23,7 +23,7 @@ A transaction performs these phases in order:
 5. run every registered format-specific validation hook;
 6. compare original and candidate ZIP entry payloads and enforce an optional
    declared-part preservation manifest;
-7. for a real commit, use `moonbitlang/async` to write and sync an exclusively
+7. for a real commit, use `moonbitlang/core/async` to write and sync an exclusively
    created, short-named temporary file in the destination directory, recheck
    an in-place source, and atomically rename the temporary file into place.
 
@@ -69,7 +69,7 @@ never an ambiguous cancellation that could invite an unsafe retry.
   Filesystem ownership and extended-attribute preservation remain outside the
   package transaction contract.
 
-All targets use `moonbitlang/async` for file reads, writes, syncing, cleanup,
+All targets use `moonbitlang/core/async` for file reads, writes, syncing, cleanup,
 and rename. Native targets resolve existing paths before policy checks; Wasm
 uses normalized absolute paths because portable realpath and symlink identity
 are unavailable. Wasm rejects resolved paths with the ambiguous POSIX `//`

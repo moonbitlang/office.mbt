@@ -12,8 +12,8 @@ import {
 import {
   "moonbitlang/mbtexcel/xlsx" @engine,
   "moonbitlang/core/archive/zip",
-  "moonbitlang/async",
-  "moonbitlang/async/fs" @afs,
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs" @afs,
   "moonbitlang/core/encoding/utf8",
 } for "test"
 

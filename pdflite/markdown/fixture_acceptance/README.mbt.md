@@ -24,7 +24,7 @@ async test "checked-in markdown fixture extracts expected text" {
     Some(current_dir) => current_dir + "/markdown/fixtures/pandoc_latin.pdf"
     None => "markdown/fixtures/pandoc_latin.pdf"
   }
-  let markdown = @markdown.pdf_bytes_to_markdown(@fs.read_file(path).binary())
+  let markdown = @markdown.pdf_bytes_to_markdown(@fs.read_binary(path))
   if !markdown.contains("Pandoc Latin Fixture") ||
     !markdown.contains("stable marker: alpha beta 123.") {
     fail("expected stable text from the Pandoc Latin fixture")
@@ -41,7 +41,7 @@ async test "checked-in markdown fixture extracts expected text" {
   reconstruction.
 - External fixture tests are optional because downloaded PDFs may not be present
   in a fresh checkout.
-- The package is native-only because fixture IO uses `moonbitlang/async/fs`.
+- The package is native-only because fixture IO uses `moonbitlang/core/async/fs`.
 
 ## Pedantic Boundaries
 

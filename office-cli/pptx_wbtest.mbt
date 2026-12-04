@@ -46,7 +46,7 @@ async test "PPTX preview embeds offline fonts and reports all slides without wor
   @async.with_task_group() <| group => {
     let directory = @afs.tmpdir(prefix="office-pptx-preview-")
     group.add_defer() <| () => {
-      @async.protect_from_cancel(() => @afs.rmdir(directory, recursive=true))
+      @async.protect_from_cancel(() => @afs.remove(directory, recursive=true))
     }
     let bytes = cli_slide_probe()
     let path = write_probe_package(directory, "slides.pptx", bytes)
@@ -62,7 +62,7 @@ async test "PPTX preview embeds offline fonts and reports all slides without wor
     assert_true(html.contains("Second slide"))
     assert_true(html.contains("中文"))
     assert_true(html.contains("data:font/otf;base64,"))
-    assert_eq(@afs.read_file(path).binary(), bytes)
+    assert_eq(@afs.read_binary(path), bytes)
     let report = office_preview_report(source, "out.html", html.length(), stats)
     assert_true(
       report
@@ -91,11 +91,11 @@ async test "a Word package renamed to PPTX is rejected before producing slides" 
   @async.with_task_group() <| group => {
     let directory = @afs.tmpdir(prefix="office-pptx-wrong-format-")
     group.add_defer() <| () => {
-      @async.protect_from_cancel(() => @afs.rmdir(directory, recursive=true))
+      @async.protect_from_cancel(() => @afs.remove(directory, recursive=true))
     }
-    let bytes = @afs.read_file(
+    let bytes = @afs.read_binary(
       "../docx2html/tests/cram/fixtures/single-paragraph.docx",
-    ).binary()
+    )
     let path = write_probe_package(directory, "wrong.pptx", bytes)
     let source = read_office_package(path, presentation_render=true)
     let matches = preview_command().parse(argv=[
@@ -109,6 +109,6 @@ async test "a Word package renamed to PPTX is rejected before producing slides" 
     } noraise {
       _ => fail("renamed DOCX was rendered as a presentation")
     }
-    assert_eq(@afs.read_file(path).binary(), bytes)
+    assert_eq(@afs.read_binary(path), bytes)
   }
 }

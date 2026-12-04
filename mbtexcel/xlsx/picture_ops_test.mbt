@@ -689,7 +689,7 @@ async test "picture with options file path explicit values" {
   ignore(workbook.add_sheet("Sheet1"))
   let stamp = @env.now().to_string()
   let path = "mbtexcel_picture_opts_\{stamp}.png"
-  @async/fs.write_file(
+  @async/fs.write_binary(
     path,
     b"img",
     create_mode=CreateOrTruncate,
@@ -741,7 +741,7 @@ async test "picture from file path" {
   ignore(workbook.add_sheet("Sheet1"))
   let stamp = @env.now().to_string()
   let path = "mbtexcel_picture_\{stamp}.png"
-  @async/fs.write_file(
+  @async/fs.write_binary(
     path,
     b"img",
     create_mode=CreateOrTruncate,

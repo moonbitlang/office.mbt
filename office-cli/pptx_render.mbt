@@ -15,8 +15,8 @@ async fn office_pptx_layout(
   let fonts = @layout_fonts.FontRegistry::new()
   let fallback : Map[String, Array[String]] = Map([])
   if matches.values.get("font-manifest") is Some([path]) {
-    let document = @afs.read_file(path)
-    let manifest = @json.parse(document.text())
+    let document = @afs.read_text(path)
+    let manifest = @json.parse(document)
     guard manifest is Array(entries) else {
       raise CliFailure(
         @lib.protocol_error(
@@ -52,7 +52,7 @@ async fn office_pptx_layout(
       }
       fonts.register(
         family,
-        input.read_all().binary(),
+        input.read_all(),
         bold=bold is True,
         italic=italic is True,
       )

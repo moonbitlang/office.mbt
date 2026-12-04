@@ -74,7 +74,7 @@ async fn pdflite_cmd_load(
   input : String,
   passwords~ : PdflitePasswords = { user: None, owner: None, },
 ) -> @pdf.PdfDocument {
-  let bytes = @fs.read_file(input).binary() catch {
+  let bytes = @fs.read_binary(input) catch {
     error => raise Runtime("cannot read '\{input}': \{error}")
   }
   pdflite_cmd_read_with_passwords(bytes, passwords) catch {

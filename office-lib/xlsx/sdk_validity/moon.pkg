@@ -2,9 +2,9 @@ import {
   "moonbitlang/office-lib/xlsx",
   "moonbitlang/office-lib/transaction",
   "moonbitlang/mbtexcel" @excel,
-  "moonbitlang/async",
-  "moonbitlang/async/fs" @afs,
-  "moonbitlang/async/process",
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs" @afs,
+  "moonbitlang/core/async/process",
   "moonbitlang/core/encoding/utf8",
 } for "test"
 

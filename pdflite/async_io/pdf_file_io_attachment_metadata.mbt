@@ -40,7 +40,7 @@ pub async fn pdf_attach_file_from_path(
   @pdflite.pdf_attach_file(
     document,
     path.to_owned(),
-    @fs.read_file(path).binary(),
+    @fs.read_binary(path),
     keep_version~,
     page_number~,
     relationship~,
@@ -90,7 +90,7 @@ pub async fn pdf_set_metadata_from_file(
   path : StringView,
   document : @pdflite.PdfDocument,
 ) -> @pdflite.PdfDocument {
-  document.set_metadata_from_bytes(@fs.read_file(path).binary(), keep_version~)
+  document.set_metadata_from_bytes(@fs.read_binary(path), keep_version~)
 }
 
 ///|
@@ -115,7 +115,12 @@ pub async fn pdf_write_metadata_to_file(
 ) -> Unit {
   match document.metadata() {
     Some(metadata) =>
-      @fs.write_file(path, metadata, create_mode=CreateOrTruncate, permission~)
+      @fs.write_binary(
+        path,
+        metadata,
+        create_mode=CreateOrTruncate,
+        permission~,
+      )
     None => ()
   }
 }
@@ -134,7 +139,7 @@ pub async fn pdf_extract_all_metadata_to_directory(
   let main_number = pdf_async_io_catalog_metadata_number(document)
   match main_number {
     Some(number) =>
-      @fs.write_file(
+      @fs.write_binary(
         pdf_async_io_join_path(directory, "main.xml"),
         pdf_async_io_metadata_stream_bytes(
           document,
@@ -148,7 +153,7 @@ pub async fn pdf_extract_all_metadata_to_directory(
   for entry in document.parsed_object_entries() {
     if Some(entry.0) != main_number &&
       pdf_async_io_is_metadata_object(document, entry.2) {
-      @fs.write_file(
+      @fs.write_binary(
         pdf_async_io_join_path(directory, "obj" + entry.0.to_string() + ".xml"),
         pdf_async_io_metadata_stream_bytes(document, entry.2),
         create_mode=CreateOrTruncate,
@@ -183,7 +188,7 @@ pub async fn pdf_dump_attached_files_to_directory(
     let filename = @pdflite.pdf_attachment_remove_unsafe_characters(
       attachment.name,
     )
-    @fs.write_file(
+    @fs.write_binary(
       pdf_async_io_join_path(directory, filename),
       pdf_async_io_attachment_data(attachment),
       create_mode=CreateOrTruncate,

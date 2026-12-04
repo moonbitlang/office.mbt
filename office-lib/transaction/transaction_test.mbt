@@ -142,7 +142,7 @@ async fn with_transaction_test_dir(run : async (String) -> Unit) -> Unit {
   @async.with_task_group() <| group => {
     let directory = @afs.tmpdir(prefix="office-transaction-")
     group.add_defer() <| () => {
-      @async.protect_from_cancel(() => @afs.rmdir(directory, recursive=true))
+      @async.protect_from_cancel(() => @afs.remove(directory, recursive=true))
     }
     run(directory)
   }
@@ -150,7 +150,7 @@ async fn with_transaction_test_dir(run : async (String) -> Unit) -> Unit {
 
 ///|
 async fn write_test_file(path : String, bytes : Bytes) -> Unit {
-  @afs.write_file(path, bytes, create_mode=CreateNew, permission=0o600)
+  @afs.write_binary(path, bytes, create_mode=CreateNew, permission=0o600)
 }
 
 ///|
@@ -230,7 +230,7 @@ async test "fresh package transaction validates and atomically creates XLSX" {
     assert_false(report.replaced_existing)
     assert_true(report.overwritten_size is None)
     assert_eq(report.result_size, candidate.length())
-    assert_eq(@afs.read_file(output).binary(), candidate)
+    assert_eq(@afs.read_binary(output), candidate)
     assert_no_transaction_temp(directory)
   })
 }
@@ -273,7 +273,7 @@ async test "fresh package create is no-replace unless overwrite is explicit" {
     })
     assert_eq(code, "office.transaction.output_exists")
     assert_false(invoked.val)
-    assert_eq(@afs.read_file(output).binary(), original)
+    assert_eq(@afs.read_binary(output), original)
     let report = @transaction.transact_create(
       @transaction.create_transaction_options(output, overwrite=true),
       Xlsx,
@@ -282,7 +282,7 @@ async test "fresh package create is no-replace unless overwrite is explicit" {
     assert_true(report.committed)
     assert_true(report.replaced_existing)
     assert_eq(report.overwritten_size, Some(original.length().to_int64()))
-    assert_eq(@afs.read_file(output).binary(), candidate)
+    assert_eq(@afs.read_binary(output), candidate)
     assert_no_transaction_temp(directory)
   })
 }
@@ -301,7 +301,7 @@ async test "fresh package validation failure preserves existing destination" {
       )
     })
     assert_eq(code, "office.transaction.validation_failed")
-    assert_eq(@afs.read_file(output).binary(), original)
+    assert_eq(@afs.read_binary(output), original)
     assert_no_transaction_temp(directory)
   })
 }
@@ -347,7 +347,7 @@ async test "in-place no-op validates without replacing source" {
     assert_true(report.preservation.whole_file_identical)
     assert_eq(report.validations.length(), 1)
     assert_eq(report.validations[0].name, "office-portable-opc")
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
     assert_no_transaction_temp(directory)
   })
 }
@@ -468,7 +468,7 @@ async test "custom identifier format errors name the identifier boundary" {
     )
     assert_eq(calls.val, 2)
     assert_false(@afs.exists(output))
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
     assert_no_transaction_temp(directory)
   })
 }
@@ -538,7 +538,7 @@ async test "custom identifier cannot replace portable candidate validation" {
     assert_eq(code, "office.transaction.validation_failed")
     assert_eq(identifier_calls.val, 2)
     assert_false(@afs.exists(output))
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
     assert_no_transaction_temp(directory)
   })
 }
@@ -599,7 +599,7 @@ async test "portable transaction enforces the complete central-header boundary" 
       )
     })
     assert_eq(candidate_code, "office.transaction.validation_failed")
-    assert_eq(@afs.read_file(candidate_input).binary(), source)
+    assert_eq(@afs.read_binary(candidate_input), source)
     assert_no_transaction_temp(directory)
   })
 }
@@ -647,7 +647,7 @@ async test "portable transaction treats directory names as exact physical record
       )
     })
     assert_eq(candidate_code, "office.transaction.validation_failed")
-    assert_eq(@afs.read_file(candidate_input).binary(), source)
+    assert_eq(@afs.read_binary(candidate_input), source)
     assert_no_transaction_temp(directory)
   })
 }
@@ -704,7 +704,7 @@ async test "transaction callbacks receive isolated forks of one bounded archive"
     assert_eq(report.validations[0].name, "fork-identifier")
     assert_eq(report.validations[1].name, "office-portable-opc")
     assert_eq(report.validations[2].name, "fork-validator")
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
     assert_no_transaction_temp(directory)
   })
 }
@@ -731,7 +731,7 @@ async test "dry-run performs mutation validation and preservation without output
     assert_eq(report.preservation.changed.length(), 1)
     assert_eq(report.preservation.changed[0], "[Content_Types].xml")
     assert_false(@afs.exists(output))
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
     assert_no_transaction_temp(directory)
   })
 }
@@ -757,12 +757,12 @@ async test "separate output commits atomically and preserves input" {
         )
       },
     )
-    let written = @afs.read_file(output).binary()
+    let written = @afs.read_binary(output)
     assert_true(report.changed)
     assert_true(report.committed)
     assert_eq(report.mode, Output)
     assert_eq(@office.detect_format(output, written), Docx)
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
     assert_true(
       report.to_output().stringify().contains("office.transaction.test-warning"),
     )
@@ -785,10 +785,10 @@ async test "near-limit destination basenames do not inflate temporary names" {
     )
     assert_true(report.committed)
     assert_eq(
-      @afs.read_file(transaction_test_filesystem_path(output)).binary(),
+      @afs.read_binary(transaction_test_filesystem_path(output)),
       original,
     )
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
     @afs.remove(transaction_test_filesystem_path(output))
     assert_no_transaction_temp(directory)
   })
@@ -809,7 +809,7 @@ async test "byte-identical separate output still publishes a validated copy" {
     )
     assert_false(report.changed)
     assert_true(report.committed)
-    assert_eq(@afs.read_file(output).binary(), original)
+    assert_eq(@afs.read_binary(output), original)
     assert_eq(@office.detect_format(output, original), Xlsx)
     assert_no_transaction_temp(directory)
   })
@@ -830,7 +830,7 @@ async test "in-place changed transaction validates before atomic replacement" {
         )
       },
     )
-    let written = @afs.read_file(input).binary()
+    let written = @afs.read_binary(input)
     assert_true(report.changed)
     assert_true(report.committed)
     assert_true(written != original)
@@ -872,7 +872,7 @@ async test "existing output and input aliases are refused before mutation" {
       )
     })
     assert_eq(alias_code, "office.transaction.output_aliases_input")
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
     assert_no_transaction_temp(directory)
   })
 }
@@ -904,7 +904,7 @@ async test "lexically equivalent output paths cannot bypass in-place policy" {
       })
       assert_eq(code, "office.transaction.output_aliases_input")
     }
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
     assert_no_transaction_temp(directory)
   })
 }
@@ -933,8 +933,8 @@ async test "POSIX source traversal preserves symlink then parent semantics" {
     )
     assert_eq(report.format, Docx)
     assert_false(report.committed)
-    assert_eq(@afs.read_file(intended).binary(), original)
-    assert_eq(@afs.read_file(decoy).binary(), b"not an Office package")
+    assert_eq(@afs.read_binary(intended), original)
+    assert_eq(@afs.read_binary(decoy), b"not an Office package")
     assert_no_transaction_temp(target)
   })
 }
@@ -962,9 +962,9 @@ async test "POSIX output traversal preserves symlink then parent semantics" {
       },
     )
     assert_true(report.committed)
-    assert_eq(@afs.read_file(intended).binary(), original)
+    assert_eq(@afs.read_binary(intended), original)
     assert_false(@afs.exists(decoy))
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
     assert_no_transaction_temp(target)
   })
 }
@@ -1004,8 +1004,8 @@ async test "Windows current-drive-root input and output paths remain valid" {
       },
     )
     assert_true(report.committed)
-    assert_eq(@afs.read_file(output).binary(), original)
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(output), original)
+    assert_eq(@afs.read_binary(input), original)
     assert_no_transaction_temp(directory)
   })
 }
@@ -1034,7 +1034,7 @@ async test "Wasm relative and absolute aliases resolve to one path" {
       )
     })
     assert_eq(code, "office.transaction.output_aliases_input")
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
     assert_no_transaction_temp(directory)
   })
 }
@@ -1073,7 +1073,7 @@ async test "Wasm rejects ambiguous double-root output aliases" {
     // mutation runs — the assertions below still hold unchanged.
     assert_eq(code, "office.transaction.output_aliases_input")
     assert_false(called)
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
     assert_no_transaction_temp(directory)
   })
 }
@@ -1099,11 +1099,11 @@ async test "overwrite replaces only the requested output" {
         )
       },
     )
-    let written = @afs.read_file(output).binary()
+    let written = @afs.read_binary(output)
     assert_true(report.committed)
     assert_true(written != original)
     assert_eq(@office.detect_format(output, written), Docx)
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
     assert_no_transaction_temp(directory)
   })
 }
@@ -1122,7 +1122,7 @@ async test "mutation callback failure leaves source and output untouched" {
       )
     })
     assert_eq(code, "office.transaction.mutation_failed")
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
     assert_false(@afs.exists(output))
     assert_no_transaction_temp(directory)
   })
@@ -1147,7 +1147,7 @@ async test "structured mutation contract errors are not relabeled" {
       })
     })
     assert_eq(code, "office.transaction.invalid_contract")
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
     assert_no_transaction_temp(directory)
   })
 }
@@ -1202,7 +1202,7 @@ async test "callback-raised public errors are normalized at the boundary" {
       }
     }
     assert_false(@afs.exists(output))
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
     assert_no_transaction_temp(directory)
   })
 }
@@ -1251,7 +1251,7 @@ async test "validator and preservation failures publish nothing" {
     })
     assert_eq(preservation_code, "office.transaction.preservation_violation")
     assert_false(@afs.exists(output))
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
     assert_no_transaction_temp(directory)
   })
 }
@@ -1316,7 +1316,7 @@ async test "successful and throwing validators run before publication" {
     })
     assert_eq(resource_code, "office.transaction.resource_limit_exceeded")
     assert_false(@afs.exists(output))
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
     assert_no_transaction_temp(directory)
   })
 }
@@ -1354,7 +1354,7 @@ async test "validator callbacks use an immutable invocation snapshot" {
     })
     assert_eq(code, "office.transaction.validation_failed")
     assert_false(@afs.exists(output))
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
     assert_no_transaction_temp(directory)
   })
 }
@@ -1389,7 +1389,7 @@ async test "validator finding arrays are bounded before serialization" {
     })
     assert_eq(code, "office.transaction.invalid_contract")
     assert_false(@afs.exists(output))
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
     assert_no_transaction_temp(directory)
   })
 }
@@ -1524,7 +1524,7 @@ async test "candidate cannot change the transaction format" {
     })
     assert_eq(code, "office.transaction.format_changed")
     assert_false(@afs.exists(output))
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
     assert_no_transaction_temp(directory)
   })
 }
@@ -1557,7 +1557,7 @@ async test "invalid candidate format and extension fail closed" {
     assert_eq(extension_code, "office.transaction.validation_failed")
     assert_false(@afs.exists(output))
     assert_false(@afs.exists(wrong_extension))
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
     assert_no_transaction_temp(directory)
   })
 }
@@ -1583,7 +1583,7 @@ async test "portable validation rejects undeclared content-types attributes befo
     })
     assert_eq(code, "office.transaction.validation_failed")
     assert_false(@afs.exists(output))
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
     assert_no_transaction_temp(directory)
   })
 }
@@ -1697,7 +1697,7 @@ async test "transaction rejects alternate ZIP interpretations before publication
     // flate rejects the lying declared size via central/local consistency
     // verification (fail-closed) rather than a resource-limit classification.
     assert_eq(resource_code, "office.transaction.validation_failed")
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
     assert_no_transaction_temp(directory)
   })
 }
@@ -1724,7 +1724,7 @@ async test "POSIX final permissions do not make staging unverifiable" {
       // verification, chmod, and rename worked with the requested restrictive
       // final mode.
       @afs.chmod(output, 0o600)
-      assert_eq(@afs.read_file(output).binary(), original)
+      assert_eq(@afs.read_binary(output), original)
     }
     assert_no_transaction_temp(directory)
   })
@@ -1752,7 +1752,7 @@ async test "native output symlink aliases cannot bypass in-place policy" {
       )
     })
     assert_eq(code, "office.transaction.output_aliases_input")
-    assert_eq(@afs.read_file(input).binary(), original)
+    assert_eq(@afs.read_binary(input), original)
     assert_no_transaction_temp(directory)
   })
 }
@@ -1782,8 +1782,8 @@ async test "native output symlink validation uses the resolved target extension"
       )
     })
     assert_eq(code, "office.transaction.validation_failed")
-    assert_eq(@afs.read_file(input).binary(), original)
-    assert_eq(@afs.read_file(target).binary(), target_original)
+    assert_eq(@afs.read_binary(input), original)
+    assert_eq(@afs.read_binary(target), target_original)
     assert_no_transaction_temp(directory)
   })
 }

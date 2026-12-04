@@ -1,82 +1,39 @@
 ///|
 struct MemWriter {
   data : Array[Byte]
+  controller : @async/io.BinaryWriterController
 }
 
 ///|
-fn MemWriter::new() -> MemWriter {
-  { data: [], }
+impl @async/io.BinaryWriterImpl for MemWriter with fn name(_) {
+  "MemWriter"
 }
 
 ///|
-fn MemWriter::write_once_sync(
-  self : MemWriter,
-  bytes : Bytes,
-  offset~ : Int32,
-  len~ : Int32,
-) -> Int32 {
-  let start = if offset < 0 { 0 } else { offset }
-  let end = start + len
-  let safe_end = if end > bytes.length() { bytes.length() } else { end }
-  if safe_end < start {
-    return 0
-  }
-  for value in bytes[start:safe_end] {
-    self.data.push(value)
-  }
-  safe_end - start
+impl @async/io.BinaryWriterImpl for MemWriter with fn get_controller(self) {
+  self.controller
 }
 
 ///|
-fn MemWriter::write_sync(self : MemWriter, data : &@async/io.Data) -> Unit {
-  let bytes = data.binary()
-  for value in bytes {
-    self.data.push(value)
-  }
-}
-
-///|
-async fn MemWriter::write_reader(
-  self : MemWriter,
-  reader : &@async/io.Reader,
-) -> Unit {
-  while true {
-    let chunk = reader.read_some()
-    match chunk {
-      Some(bytes) =>
-        for value in bytes {
-          self.data.push(value)
-        }
-      None => break
-    }
-  }
-}
-
-///|
-impl @async/io.Writer for MemWriter with fn write_once(
-  self : MemWriter,
-  bytes : Bytes,
-  offset~ : Int32,
-  len~ : Int32,
+impl @async/io.BinaryWriterImpl for MemWriter with fn raw_write_impl(
+  self,
+  bytes,
+  offset~,
+  len~,
 ) {
-  self.write_once_sync(bytes, offset~, len~)
+  for byte in bytes[offset:offset + len] {
+    self.data.push(byte)
+  }
+  len
 }
 
 ///|
-impl @async/io.Writer for MemWriter with fn write(
-  self : MemWriter,
-  data : &@async/io.Data,
-) {
-  self.write_sync(data)
+impl @async/io.BinaryWriterImpl for MemWriter with fn flush_partial_data(_) {
+  ()
 }
 
 ///|
-impl @async/io.Writer for MemWriter with fn write_reader(
-  self : MemWriter,
-  reader : &@async/io.Reader,
-) {
-  self.write_reader(reader)
-}
+impl @async/io.BinaryWriter for MemWriter
 
 ///|
 #cfg(target="native")
@@ -122,10 +79,10 @@ async test "save_as sets workbook content type by extension" {
   ignore(workbook.add_sheet("Sheet1"))
   workbook.save_as(path_xltx)
   let types_xml = {
-    let data = @async/fs.read_file(path_xltx) catch {
+    let data = @async/fs.read_binary(path_xltx) catch {
       err => fail("read file failed: \{err}")
     }
-    let archive = @zip.read_all(data.binary()) catch {
+    let archive = @zip.read_all(data) catch {
       ZipError(_, message) => fail("zip read failed: \{message}")
     }
     match archive.get("[Content_Types].xml") {
@@ -154,10 +111,10 @@ async test "save_as sets workbook content type by extension" {
   ignore(workbook2.add_sheet("Sheet1"))
   workbook2.save_as(path_xlam)
   let types_xml2 = {
-    let data = @async/fs.read_file(path_xlam) catch {
+    let data = @async/fs.read_binary(path_xlam) catch {
       err => fail("read file failed: \{err}")
     }
-    let archive = @zip.read_all(data.binary()) catch {
+    let archive = @zip.read_all(data) catch {
       ZipError(_, message) => fail("zip read failed: \{message}")
     }
     match archive.get("[Content_Types].xml") {
@@ -180,10 +137,10 @@ async test "save_as sets workbook content type by extension" {
   ignore(workbook3.add_sheet("Sheet1"))
   workbook3.save_as(path_xltm)
   let types_xml3 = {
-    let data = @async/fs.read_file(path_xltm) catch {
+    let data = @async/fs.read_binary(path_xltm) catch {
       err => fail("read file failed: \{err}")
     }
-    let archive = @zip.read_all(data.binary()) catch {
+    let archive = @zip.read_all(data) catch {
       ZipError(_, message) => fail("zip read failed: \{message}")
     }
     match archive.get("[Content_Types].xml") {
@@ -212,10 +169,10 @@ async test "save_as sets workbook content type by extension" {
   workbook4.add_vba_project(Bytes::from_array(vba_header))
   workbook4.save_as(path_vba_xlsx)
   let types_xml4 = {
-    let data = @async/fs.read_file(path_vba_xlsx) catch {
+    let data = @async/fs.read_binary(path_vba_xlsx) catch {
       err => fail("read file failed: \{err}")
     }
-    let archive = @zip.read_all(data.binary()) catch {
+    let archive = @zip.read_all(data) catch {
       ZipError(_, message) => fail("zip read failed: \{message}")
     }
     match archive.get("[Content_Types].xml") {
@@ -241,15 +198,15 @@ async test "open_reader from pipe" {
   ignore(workbook.add_sheet("Sheet1"))
   workbook.set_cell("Sheet1", "B2", "gamma")
   let bytes = workbook.write_to_buffer()
-  let (reader, writer) = @async/io.pipe()
-  let parsed = @async.with_task_group(group => {
+  let (reader, writer) = @async/io.memory_pipe()
+  @async.with_task_group(group => {
     group.spawn_bg(() => {
       defer writer.close()
       writer.write(bytes)
     })
-    @xlsx.open_reader(reader)
+    let parsed = @xlsx.open_reader(reader)
+    debug_inspect(parsed.get_cell("Sheet1", "B2"), content="Some(\"gamma\")")
   })
-  debug_inspect(parsed.get_cell("Sheet1", "B2"), content="Some(\"gamma\")")
 }
 
 ///|
@@ -258,15 +215,15 @@ async test "read_zip_reader from pipe" {
   ignore(workbook.add_sheet("Sheet1"))
   workbook.set_cell("Sheet1", "E5", "reader")
   let bytes = workbook.write_to_buffer()
-  let (reader, writer) = @async/io.pipe()
-  let parsed = @async.with_task_group(group => {
+  let (reader, writer) = @async/io.memory_pipe()
+  @async.with_task_group(group => {
     group.spawn_bg(() => {
       defer writer.close()
       writer.write(bytes)
     })
-    @xlsx.read_zip_reader(reader)
+    let parsed = @xlsx.read_zip_reader(reader)
+    debug_inspect(parsed.get_cell("Sheet1", "E5"), content="Some(\"reader\")")
   })
-  debug_inspect(parsed.get_cell("Sheet1", "E5"), content="Some(\"reader\")")
 }
 
 ///|
@@ -275,24 +232,23 @@ async test "open_reader stops at the package byte limit" {
   ignore(workbook.add_sheet("Sheet1"))
   let bytes = workbook.write_to_buffer()
   let limits = @xlsx.ReadLimits::with_values(max_package_bytes=1)
-  let (reader, writer) = @async/io.pipe()
-  let result : Result[@xlsx.Workbook, Error] = @async.with_task_group(group => {
+  let (reader, writer) = @async/io.memory_pipe()
+  @async.with_task_group(group => {
     group.spawn_bg(() => {
       defer writer.close()
       writer.write(bytes)
     })
-    try @xlsx.open_reader(reader, limits~) |> Ok catch {
-      error => Err(error)
+    try ignore(@xlsx.open_reader(reader, limits~)) catch {
+      @xlsx.ResourceLimitExceeded(kind~, limit~, actual~) => {
+        inspect(kind, content="package_bytes")
+        assert_eq(limit, 1)
+        assert_eq(actual, 2)
+      }
+      error => raise error
+    } noraise {
+      _ => fail("expected reader package limit")
     }
   })
-  match result {
-    Err(@xlsx.ResourceLimitExceeded(kind~, limit~, actual~)) => {
-      inspect(kind, content="package_bytes")
-      assert_eq(limit, 1)
-      assert_eq(actual, 2)
-    }
-    _ => fail("expected reader package limit")
-  }
 }
 
 ///|
@@ -303,7 +259,7 @@ async test "open_file checks size before reading" {
   let bytes = workbook.write_to_buffer()
   let stamp = @env.now().to_string()
   let path = "mbtexcel_bounded_open_\{stamp}.xlsx"
-  @async/fs.write_file(
+  @async/fs.write_binary(
     path,
     bytes,
     create_mode=CreateOrTruncate,
@@ -357,7 +313,7 @@ async test "write wrapper" {
   let workbook = @xlsx.Workbook::new()
   ignore(workbook.add_sheet("Sheet1"))
   workbook.set_cell("Sheet1", "A1", "alpha")
-  let writer = MemWriter::new()
+  let writer = MemWriter::{ data: [], controller: BinaryWriterController(), }
   workbook.write(writer)
   let bytes = Bytes::from_array(writer.data)
   let parsed = @xlsx.read(bytes)
@@ -370,7 +326,7 @@ async test "write_to returns byte length" {
   ignore(workbook.add_sheet("Sheet1"))
   workbook.set_cell("Sheet1", "D4", "delta")
   let bytes = workbook.write_to_buffer()
-  let writer = MemWriter::new()
+  let writer = MemWriter::{ data: [], controller: BinaryWriterController(), }
   let size = workbook.write_to(writer)
   let written = Bytes::from_array(writer.data)
   inspect(size == bytes.length(), content="true")

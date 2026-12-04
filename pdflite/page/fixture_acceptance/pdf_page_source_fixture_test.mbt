@@ -8,13 +8,15 @@ fn page_fixture_path_for_test(path : String) -> String {
 
 ///|
 async fn page_fixture_bytes_for_test(path : String) -> Bytes? {
-  let read_result = try @fs.read_file(page_fixture_path_for_test(path)) catch {
+  let read_result = try
+    @fs.read_binary(page_fixture_path_for_test(path))
+  catch {
     err => Err(err)
   } noraise {
     value => Ok(value)
   }
   match read_result {
-    Ok(data) => Some(data.binary())
+    Ok(data) => Some(data)
     Err(_) => None
   }
 }

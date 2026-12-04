@@ -6,7 +6,7 @@
 /// `docx outline <file>` — prints the `docx.outline/1` structure map.
 async fn run_outline(matches : @argparse.Matches) -> Unit {
   let file = required_value(matches, "file")
-  let data = @afs.read_file(file).binary()
+  let data = @afs.read_binary(file)
   let annotated = @docx2html.read_docx_annotated(data)
   println(@inspect.annotated_outline(annotated, file~).stringify(indent=2))
 }
@@ -28,7 +28,7 @@ fn outline_command() -> @argparse.Command {
 /// path so an agent can address what it reads.
 async fn run_text(matches : @argparse.Matches) -> Unit {
   let file = required_value(matches, "file")
-  let data = @afs.read_file(file).binary()
+  let data = @afs.read_binary(file)
   let annotated = @docx2html.read_docx_annotated(data)
   for line in @inspect.annotated_text_lines(annotated) {
     println(line)
@@ -41,7 +41,7 @@ async fn run_text(matches : @argparse.Matches) -> Unit {
 async fn run_get(matches : @argparse.Matches) -> Unit {
   let file = required_value(matches, "file")
   let path = required_value(matches, "path")
-  let data = @afs.read_file(file).binary()
+  let data = @afs.read_binary(file)
   let annotated = @docx2html.read_docx_annotated(data)
   // Path problems are usage errors, not document errors: agent-facing
   // messages already explain themselves, so give them the `error:` prefix.

@@ -9,18 +9,21 @@ async fn validate_docx_via_sdk(
   bytes : Bytes,
 ) -> Unit {
   let path = "\{dir}/\{name}.docx"
-  @afs.write_file(path, bytes, create_mode=CreateOrTruncate) catch {
+  @afs.write_binary(path, bytes, create_mode=CreateOrTruncate) catch {
     err => fail("write \{name} failed: \{err}")
   }
-  let (code, stdout, stderr) = @process.collect_output("bash", [
-    "-lc",
-    "../scripts/validate_docx.sh \"\{path}\"",
-  ])
-  if code != 0 {
-    let out = stdout.text() catch { _ => "<non-utf8 stdout>" }
-    let err = stderr.text() catch { _ => "<non-utf8 stderr>" }
+  let result = @process.run(
+    "bash",
+    ["-lc", "../scripts/validate_docx.sh \"\{path}\""],
+    stdout=Collect,
+    stderr=Collect,
+    accepted_exit_code=_ => true,
+  )
+  if result.exit_code != 0 {
+    let out = result.stdout_text() catch { _ => "<non-utf8 stdout>" }
+    let err = result.stderr_text() catch { _ => "<non-utf8 stderr>" }
     fail(
-      "OpenXML SDK validation failed for \{name} (exit=\{code})\nstdout:\n\{out}\nstderr:\n\{err}",
+      "OpenXML SDK validation failed for \{name} (exit=\{result.exit_code})\nstdout:\n\{out}\nstderr:\n\{err}",
     )
   }
   @afs.remove(path) catch {
@@ -67,11 +70,11 @@ async fn fresh_scratch_dir() -> String {
 /// regression in the re-zip surfaces here.
 async test "docx fixtures and embed_style_map output are Microsoft OpenXML schema-valid" {
   let dir = fresh_scratch_dir()
-  let single_paragraph = @afs.read_file(
+  let single_paragraph = @afs.read_binary(
     "tests/cram/fixtures/single-paragraph.docx",
-  ).binary()
-  let tiny_picture = @afs.read_file("tests/cram/fixtures/tiny-picture.docx").binary()
-  let header_footer = @afs.read_file("tests/cram/fixtures/header-footer.docx").binary()
+  )
+  let tiny_picture = @afs.read_binary("tests/cram/fixtures/tiny-picture.docx")
+  let header_footer = @afs.read_binary("tests/cram/fixtures/header-footer.docx")
   validate_docx_via_sdk(dir, "single_paragraph", single_paragraph)
   validate_docx_via_sdk(dir, "tiny_picture", tiny_picture)
   validate_docx_via_sdk(dir, "header_footer", header_footer)
@@ -196,7 +199,7 @@ async test "docx fixtures and embed_style_map output are Microsoft OpenXML schem
   // F4: hyperlinks (external rel + anchor) and an inline DrawingML picture
   // — wp:inline/pic:pic are enforced sequences and the media part, its
   // content-type default, and the r:embed relationship must all line up.
-  let tiny_png = @afs.read_file("tests/cram/fixtures/tiny-picture.docx").binary()
+  let tiny_png = @afs.read_binary("tests/cram/fixtures/tiny-picture.docx")
   let png = @docx2html.read_docx_package(tiny_png)
   let mut image_bytes : Bytes = b""
   fn find_image(element : @docx2html.DocumentElement) -> Unit {
@@ -240,7 +243,7 @@ async test "docx fixtures and embed_style_map output are Microsoft OpenXML schem
 /// into schema-valid OOXML (enforced-sequence regressions surface here).
 async test "a full-surface docx.batch/1 script is Microsoft OpenXML schema-valid" {
   let dir = fresh_scratch_dir()
-  let tiny_png = @afs.read_file("tests/cram/fixtures/tiny-picture.docx").binary()
+  let tiny_png = @afs.read_binary("tests/cram/fixtures/tiny-picture.docx")
   let png = @docx2html.read_docx_package(tiny_png)
   let mut image_bytes : Bytes = b""
   fn find_image(element : @docx2html.DocumentElement) -> Unit {
@@ -682,11 +685,11 @@ async test "the committed commented.docx cram fixture matches its generator" {
   validate_docx_via_sdk(dir, "commented_cram_fixture", bytes)
   let fixture_path = "tests/cram/fixtures/commented.docx"
   if @afs.exists(fixture_path) {
-    let committed = @afs.read_file(fixture_path).binary()
+    let committed = @afs.read_binary(fixture_path)
     debug_inspect(committed == bytes, content="true")
   } else if @env.get_env_var("REGENERATE_FIXTURES") is Some(_) {
     // Explicit regeneration only (REGENERATE_FIXTURES=1 moon test ...).
-    @afs.write_file(fixture_path, bytes, create_mode=CreateNew)
+    @afs.write_binary(fixture_path, bytes, create_mode=CreateNew)
     println("regenerated \{fixture_path}; commit it")
   } else {
     // A missing committed fixture is a FAILURE, never a silent

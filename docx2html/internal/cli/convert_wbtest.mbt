@@ -122,7 +122,7 @@ async test "CLI conversion renders stdout-mode HTML and inline images" {
   let dir = "_build/cli-main-stdout-html"
   ensure_test_dir(dir)
   let input_path = join_path(dir, "input.docx")
-  @afs.write_file(
+  @afs.write_binary(
     input_path,
     cli_single_paragraph_docx(),
     create_mode=CreateOrTruncate,
@@ -139,7 +139,7 @@ async test "CLI conversion renders stdout-mode HTML and inline images" {
   debug_inspect(html.messages, content="[]")
 
   let image_path = join_path(dir, "tiny-picture.docx")
-  @afs.write_file(
+  @afs.write_binary(
     image_path,
     cli_tiny_picture_docx(),
     create_mode=CreateOrTruncate,
@@ -165,12 +165,12 @@ async test "CLI conversion renders stdout-mode markdown with style map" {
   ensure_test_dir(dir)
   let input_path = join_path(dir, "input.docx")
   let style_map_path = join_path(dir, "style-map")
-  @afs.write_file(
+  @afs.write_binary(
     input_path,
     cli_single_paragraph_docx(),
     create_mode=CreateOrTruncate,
   )
-  @afs.write_file(
+  @afs.write_binary(
     style_map_path,
     @encoding/utf8.encode("p => h1"),
     create_mode=CreateOrTruncate,
@@ -193,12 +193,12 @@ async test "CLI conversion renders stdout-mode HTML with style map" {
   ensure_test_dir(dir)
   let input_path = join_path(dir, "input.docx")
   let style_map_path = join_path(dir, "style-map")
-  @afs.write_file(
+  @afs.write_binary(
     input_path,
     cli_single_paragraph_docx(),
     create_mode=CreateOrTruncate,
   )
-  @afs.write_file(
+  @afs.write_binary(
     style_map_path,
     @encoding/utf8.encode("p => span:fresh"),
     create_mode=CreateOrTruncate,
@@ -221,7 +221,7 @@ async test "CLI conversion writes default HTML output file" {
   ensure_test_dir(dir)
   let input_path = join_path(dir, "input.docx")
   let output_file = join_path(dir, "output.html")
-  @afs.write_file(
+  @afs.write_binary(
     input_path,
     cli_single_paragraph_docx(),
     create_mode=CreateOrTruncate,
@@ -234,10 +234,7 @@ async test "CLI conversion writes default HTML output file" {
     output_format: Html,
     pretty_print: false,
   })
-  inspect(
-    @afs.read_file(output_file).text(),
-    content="<p>Walking on imported air</p>",
-  )
+  inspect(@afs.read_text(output_file), content="<p>Walking on imported air</p>")
 }
 
 ///|
@@ -247,12 +244,12 @@ async test "CLI conversion writes output file and applies style map" {
   let input_path = join_path(dir, "input.docx")
   let style_map_path = join_path(dir, "style-map")
   let output_file = join_path(dir, "output.html")
-  @afs.write_file(
+  @afs.write_binary(
     input_path,
     cli_single_paragraph_docx(),
     create_mode=CreateOrTruncate,
   )
-  @afs.write_file(
+  @afs.write_binary(
     style_map_path,
     @encoding/utf8.encode("p => span:fresh"),
     create_mode=CreateOrTruncate,
@@ -266,7 +263,7 @@ async test "CLI conversion writes output file and applies style map" {
     pretty_print: false,
   })
   inspect(
-    @afs.read_file(output_file).text(),
+    @afs.read_text(output_file),
     content="<span>Walking on imported air</span>",
   )
 }
@@ -277,7 +274,7 @@ async test "CLI conversion writes markdown output file" {
   ensure_test_dir(dir)
   let input_path = join_path(dir, "input.docx")
   let output_file = join_path(dir, "output.md")
-  @afs.write_file(
+  @afs.write_binary(
     input_path,
     cli_single_paragraph_docx(),
     create_mode=CreateOrTruncate,
@@ -290,10 +287,7 @@ async test "CLI conversion writes markdown output file" {
     output_format: Markdown,
     pretty_print: false,
   })
-  inspect(
-    @afs.read_file(output_file).text(),
-    content="Walking on imported air\n\n",
-  )
+  inspect(@afs.read_text(output_file), content="Walking on imported air\n\n")
 }
 
 ///|
@@ -302,7 +296,7 @@ async test "CLI conversion threads pretty print to HTML output" {
   ensure_test_dir(dir)
   let input_path = join_path(dir, "input.docx")
   let output_file = join_path(dir, "output.html")
-  @afs.write_file(
+  @afs.write_binary(
     input_path,
     cli_single_paragraph_docx(),
     create_mode=CreateOrTruncate,
@@ -316,7 +310,7 @@ async test "CLI conversion threads pretty print to HTML output" {
     pretty_print: true,
   })
   inspect(
-    @afs.read_file(output_file).text(),
+    @afs.read_text(output_file),
     content="<p>\n  Walking on imported air\n</p>",
   )
 }
@@ -327,7 +321,7 @@ async test "CLI conversion keeps inline images in single-file output" {
   ensure_test_dir(dir)
   let input_path = join_path(dir, "tiny-picture.docx")
   let output_file = join_path(dir, "tiny-picture.html")
-  @afs.write_file(
+  @afs.write_binary(
     input_path,
     cli_tiny_picture_docx(),
     create_mode=CreateOrTruncate,
@@ -341,7 +335,7 @@ async test "CLI conversion keeps inline images in single-file output" {
     pretty_print: false,
   })
   inspect(
-    @afs.read_file(output_file).text(),
+    @afs.read_text(output_file),
     content="<p><img src=\"data:image/png;base64,\{cli_tiny_picture_base64()}\" /></p>",
   )
 }
@@ -351,7 +345,7 @@ async test "CLI conversion writes markdown output inside output dir" {
   let dir = "_build/cli-main-output-dir-markdown"
   ensure_test_dir(dir)
   let input_path = join_path(dir, "input.docx")
-  @afs.write_file(
+  @afs.write_binary(
     input_path,
     cli_single_paragraph_docx(),
     create_mode=CreateOrTruncate,
@@ -365,7 +359,7 @@ async test "CLI conversion writes markdown output inside output dir" {
     pretty_print: false,
   })
   inspect(
-    @afs.read_file(join_path(dir, "input.md")).text(),
+    @afs.read_text(join_path(dir, "input.md")),
     content="Walking on imported air\n\n",
   )
 }
@@ -375,7 +369,7 @@ async test "CLI conversion writes markdown image output inside output dir" {
   let dir = "_build/cli-main-output-dir-markdown-images"
   ensure_test_dir(dir)
   let input_path = join_path(dir, "tiny-picture.docx")
-  @afs.write_file(
+  @afs.write_binary(
     input_path,
     cli_tiny_picture_docx(),
     create_mode=CreateOrTruncate,
@@ -389,11 +383,11 @@ async test "CLI conversion writes markdown image output inside output dir" {
     pretty_print: false,
   })
   inspect(
-    @afs.read_file(join_path(dir, "tiny-picture.md")).text(),
+    @afs.read_text(join_path(dir, "tiny-picture.md")),
     content="![](1.png)\n\n",
   )
   inspect(
-    @base64.encode(@afs.read_file(join_path(dir, "1.png")).binary()),
+    @base64.encode(@afs.read_binary(join_path(dir, "1.png"))),
     content=cli_tiny_picture_base64(),
   )
 }
@@ -403,7 +397,7 @@ async test "CLI conversion writes images inside output dir" {
   let dir = "_build/cli-main-output-dir-images"
   ensure_test_dir(dir)
   let input_path = join_path(dir, "tiny-picture.docx")
-  @afs.write_file(
+  @afs.write_binary(
     input_path,
     cli_tiny_picture_docx(),
     create_mode=CreateOrTruncate,
@@ -417,11 +411,11 @@ async test "CLI conversion writes images inside output dir" {
     pretty_print: false,
   })
   inspect(
-    @afs.read_file(join_path(dir, "tiny-picture.html")).text(),
+    @afs.read_text(join_path(dir, "tiny-picture.html")),
     content="<p><img src=\"1.png\" /></p>",
   )
   inspect(
-    @base64.encode(@afs.read_file(join_path(dir, "1.png")).binary()),
+    @base64.encode(@afs.read_binary(join_path(dir, "1.png"))),
     content=cli_tiny_picture_base64(),
   )
 }
@@ -437,7 +431,7 @@ async test "CLI conversion fails when an --output-dir image cannot be written" {
     _ => ()
   }
   let input_path = join_path(dir, "tiny-picture.docx")
-  @afs.write_file(
+  @afs.write_binary(
     input_path,
     cli_tiny_picture_docx(),
     create_mode=CreateOrTruncate,
@@ -471,7 +465,7 @@ async test "CLI conversion image-write diagnostics carry the invoking program na
     _ => ()
   }
   let input_path = join_path(dir, "tiny-picture.docx")
-  @afs.write_file(
+  @afs.write_binary(
     input_path,
     cli_tiny_picture_docx(),
     create_mode=CreateOrTruncate,
@@ -507,7 +501,7 @@ async test "CLI conversion creates a missing --output-dir" {
   // Point --output-dir at a nested directory that does not exist yet.
   let fresh = join_path(dir, "nested")
   let input_path = join_path(dir, "input.docx")
-  @afs.write_file(
+  @afs.write_binary(
     input_path,
     cli_single_paragraph_docx(),
     create_mode=CreateOrTruncate,
@@ -521,7 +515,7 @@ async test "CLI conversion creates a missing --output-dir" {
     pretty_print: false,
   })
   inspect(
-    @afs.read_file(join_path(fresh, "input.html")).text(),
+    @afs.read_text(join_path(fresh, "input.html")),
     content="<p>Walking on imported air</p>",
   )
 }

@@ -6,7 +6,7 @@
 /// relationships, main-part root).
 async fn run_validate(matches : @argparse.Matches) -> Unit {
   let file = required_value(matches, "file")
-  let data = @afs.read_file(file).binary()
+  let data = @afs.read_binary(file)
   let findings = @opc.validate_docx_package(data)
   if findings.length() == 0 {
     println("valid")

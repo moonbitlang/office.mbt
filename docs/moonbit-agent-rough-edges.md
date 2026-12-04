@@ -137,17 +137,16 @@ only in native(+wasm)-gated code still imports them unconditionally in
 `moon.pkg`. On the js backend, where that gated code is not compiled, the
 imports are reported as `unused_package` with no clean fix.
 
-**Example.** After enabling the default warning set, `moon check
---target js` reports 5 residual `unused_package` warnings for
-`moonbitlang/async/fs` and `.../process` in `moon.pkg` / `mbtexcel/xlsx/moon.pkg`
-— genuinely used on native+wasm, unused on js, and impossible to silence
-short of dropping the import (which breaks the other targets).
+**Resolution in RC1.** A package can attach a target condition to a
+separate import block. Packages such as `mbtexcel/xlsx` use this for filesystem
+imports that their JS build does not use.
 
-**Impact.** A supported target (js) cannot be made warning-clean.
-
-**Suggested fix.** Allow a target filter on imports, mirroring the
-existing `import { ... } for "test"` mechanism — e.g.
-`import { "moonbitlang/async/fs" } for "native,wasm"`.
+```moonbit
+#cfg(any(target="native", target="wasm"))
+import {
+  "moonbitlang/core/async/fs",
+}
+```
 
 ---
 

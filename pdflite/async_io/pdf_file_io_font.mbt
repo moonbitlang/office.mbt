@@ -28,7 +28,7 @@ pub async fn pdf_load_standard_font_substitute_file(
 ) -> (@core.PdfBytes, String) {
   let filename = @pdflite.pdf_standard_font_substitute_filenames(font)[0]
   (
-    @fs.read_file(pdf_async_io_join_directory_file(directory, filename)).binary(),
+    @fs.read_binary(pdf_async_io_join_directory_file(directory, filename)),
     @pdflite.pdf_standard_font_substitute_font_name(font),
   )
 }
@@ -57,7 +57,7 @@ pub async fn pdf_extract_fontfile_to_file(
 ) -> Unit {
   match document.extract_fontfile_bytes(page_number, font_name) {
     Some(data) =>
-      @fs.write_file(path, data, create_mode=CreateOrTruncate, permission~)
+      @fs.write_binary(path, data, create_mode=CreateOrTruncate, permission~)
     None => @core.pdf_error("extract_fontfile: unsupported or unfound font")
   }
 }

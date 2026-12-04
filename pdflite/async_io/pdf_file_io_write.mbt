@@ -7,7 +7,7 @@ pub async fn pdf_write_document_to_file(
   path : StringView,
   permission~ : Int32 = 0o644,
 ) -> Unit {
-  @fs.write_file(
+  @fs.write_binary(
     path,
     @pdflite.pdf_write_document(document),
     create_mode=CreateOrTruncate,
@@ -22,7 +22,7 @@ pub async fn pdf_write_document_to_file_with_xref_stream(
   path : StringView,
   permission~ : Int32 = 0o644,
 ) -> Unit {
-  @fs.write_file(
+  @fs.write_binary(
     path,
     @pdflite.pdf_write_document_with_xref_stream(document),
     create_mode=CreateOrTruncate,
@@ -37,7 +37,7 @@ pub async fn pdf_write_document_to_file_with_compressed_xref_stream(
   path : StringView,
   permission~ : Int32 = 0o644,
 ) -> Unit {
-  @fs.write_file(
+  @fs.write_binary(
     path,
     @pdflite.pdf_write_document_with_compressed_xref_stream(document),
     create_mode=CreateOrTruncate,
@@ -53,7 +53,7 @@ pub async fn pdf_write_document_to_file_with_mode(
   mode : @writer.PdfWriteMode,
   permission~ : Int32 = 0o644,
 ) -> Unit {
-  @fs.write_file(
+  @fs.write_binary(
     path,
     @pdflite.pdf_write_document_with_mode(document, mode),
     create_mode=CreateOrTruncate,
@@ -71,7 +71,7 @@ pub async fn pdf_write_document_to_file_with_generated_id(
   mode~ : @writer.PdfWriteMode = PdfWriteClassic,
   permission~ : Int32 = 0o644,
 ) -> Unit {
-  @fs.write_file(
+  @fs.write_binary(
     path,
     @pdflite.pdf_write_document_with_generated_id(
       document,
@@ -91,10 +91,10 @@ pub async fn pdf_write_document_incremental_update_to_file(
   path : StringView,
   permission~ : Int32 = 0o644,
 ) -> Unit {
-  @fs.write_file(
+  @fs.write_binary(
     path,
     @pdflite.pdf_write_document_incremental_update(
-      @fs.read_file(original_path).binary(),
+      @fs.read_binary(original_path),
       document,
     ),
     create_mode=CreateOrTruncate,
@@ -110,10 +110,10 @@ pub async fn pdf_write_document_incremental_update_with_xref_stream_to_file(
   path : StringView,
   permission~ : Int32 = 0o644,
 ) -> Unit {
-  @fs.write_file(
+  @fs.write_binary(
     path,
     @pdflite.pdf_write_document_incremental_update_with_xref_stream(
-      @fs.read_file(original_path).binary(),
+      @fs.read_binary(original_path),
       document,
     ),
     create_mode=CreateOrTruncate,
@@ -129,10 +129,10 @@ pub async fn pdf_write_document_incremental_update_with_compressed_xref_stream_t
   path : StringView,
   permission~ : Int32 = 0o644,
 ) -> Unit {
-  @fs.write_file(
+  @fs.write_binary(
     path,
     @pdflite.pdf_write_document_incremental_update_with_compressed_xref_stream(
-      @fs.read_file(original_path).binary(),
+      @fs.read_binary(original_path),
       document,
     ),
     create_mode=CreateOrTruncate,
@@ -149,10 +149,10 @@ pub async fn pdf_write_document_incremental_update_to_file_with_mode(
   mode : @writer.PdfWriteMode,
   permission~ : Int32 = 0o644,
 ) -> Unit {
-  @fs.write_file(
+  @fs.write_binary(
     path,
     @pdflite.pdf_write_document_incremental_update_with_mode(
-      @fs.read_file(original_path).binary(),
+      @fs.read_binary(original_path),
       document,
       mode,
     ),
@@ -172,10 +172,10 @@ pub async fn pdf_write_document_incremental_update_to_file_with_generated_id(
   mode~ : @writer.PdfWriteMode = PdfWriteClassic,
   permission~ : Int32 = 0o644,
 ) -> Unit {
-  @fs.write_file(
+  @fs.write_binary(
     path,
     @pdflite.pdf_write_document_incremental_update_with_generated_id(
-      @fs.read_file(original_path).binary(),
+      @fs.read_binary(original_path),
       document,
       path.to_owned(),
       mode~,

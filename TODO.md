@@ -237,7 +237,7 @@ rebuilt in later PRs:
 
 Important implementation invariants:
 
-- File publication uses `moonbitlang/async`; no new C stubs are required.
+- File publication uses `moonbitlang/core/async`; no new C stubs are required.
 - Sync and async paths share the same semantic implementation and resource
   policy. Async scheduling cooperation inside long parser work is intentionally
   deferred to #174 rather than being faked with entry- or sheet-level yields.
@@ -358,7 +358,7 @@ Architecture work that can proceed independently, but must stay in its own PR:
 
 - [#174 — scheduler-cooperative Office parsing](https://github.com/moonbitlang/office.mbt/issues/174).
   Implement pure-MoonBit fuel-bounded resumable machines with sync and async
-  drivers. Use public `moonbitlang/async` APIs, no C stubs, native threads,
+  drivers. Use public `moonbitlang/core/async` APIs, no C stubs, native threads,
   private runtime imports, or duplicated parsers. Scheduling fuel is separate
   from security budgets.
 
@@ -422,10 +422,8 @@ moon test --target js
 moon test --target native
 ```
 
-The workspace currently resolves `moonbitlang/async@0.22.1`. An async upgrade
-is allowed when it has a concrete benefit, but it must be an isolated dependency
-PR with native/Wasm scheduler and filesystem tests; do not combine it with a
-feature PR.
+The workspace uses the async runtime bundled with MoonBit. Runtime upgrades
+are checked with the native and Wasm transaction and filesystem tests.
 
 ## Deferred from the initial F1 baseline
 

@@ -1,5 +1,5 @@
 ///|
-/// Publication I/O is intentionally built on `moonbitlang/async`. Keeping one
+/// Publication I/O is intentionally built on `moonbitlang/core/async`. Keeping one
 /// implementation for native and Wasm preserves cancellation behavior and
 /// avoids a second, manually managed native ownership/concurrency runtime.
 priv struct PublicationDirectory {
@@ -142,12 +142,7 @@ async fn publication_read_exactly(file : @afs.File, length : Int32) -> Bytes {
   let buffer = FixedArray::make(length, b'\x00')
   let mut offset = 0
   while offset < length {
-    let count = file.read_at(
-      buffer,
-      position=offset.to_int64(),
-      offset~,
-      len=length - offset,
-    )
+    let count = file.read_into(buffer.mut_view(start=offset))
     if count <= 0 || count > length - offset {
       fail("asynchronous file read made invalid progress")
     }
@@ -184,12 +179,7 @@ async fn publication_file_contents_match(
     } else {
       chunk_size
     }
-    let count = file.read_at(
-      buffer,
-      position=position.to_int64(),
-      offset=0,
-      len=requested,
-    )
+    let count = file.read_into(buffer.mut_view(end=requested))
     if count <= 0 || count > requested {
       return false
     }
@@ -283,7 +273,7 @@ async fn publication_temp_try_create(
       @async.pause()
       raise error
     }
-    @os_error.OSError(_) as error if error.is_EEXIST() => return None
+    @os_error.OsError(AlreadyExists, ..) => return None
     error =>
       raise transaction_error(
         "office.transaction.temp_create_failed",
@@ -303,7 +293,7 @@ async fn publication_temp_try_create(
   @async.protect_from_cancel(() => {
     match secure_release {
       Some(release) => {
-        @afs.write_file(
+        @afs.write_binary(
           release + ".ready",
           b"ready",
           create_mode=CreateNew,
@@ -355,13 +345,19 @@ async fn publication_temp_write(
     let remaining = bytes.length() - offset
     let requested = if remaining < chunk_size { remaining } else { chunk_size }
     @async.protect_from_cancel(() => {
-      let count = temp.file.write_once(bytes, offset~, len=requested)
-      if count <= 0 || count > requested {
-        raise transaction_error(
-          "office.transaction.write_failed", "temporary package write made invalid progress",
-        )
+      let end = offset + requested
+      {
+        errdefer @async.protect_from_cancel(() => {
+          // A write can fail after changing the file. Record its length so
+          // cleanup can still verify the bytes against the expected prefix.
+          let size = temp.file.size() catch { _ => offset.to_int64() }
+          if size >= offset.to_int64() && size <= end.to_int64() {
+            temp.written = size.to_int()
+          }
+        })
+        temp.file.write(bytes[offset:end])
       }
-      offset = offset + count
+      offset = end
       temp.written = offset
     }) catch {
       error if @async.is_being_cancelled() => raise error
@@ -459,7 +455,7 @@ async fn publication_temp_publish(
     }
     temp.file.close()
     @afs.rename(temp.path, destination, replace~) catch {
-      @os_error.OSError(_) as error if !replace && error.is_EEXIST() =>
+      @os_error.OsError(AlreadyExists, ..) if !replace =>
         raise transaction_error(
           "office.transaction.output_exists",
           "destination appeared before the atomic publish completed",
@@ -484,7 +480,7 @@ async fn publication_temp_publish(
 async fn publication_temp_substitute(temp : PublicationTemp) -> Unit {
   let moved = temp.path + ".owned"
   @afs.rename(temp.path, moved, replace=false)
-  @afs.write_file(
+  @afs.write_binary(
     temp.path,
     b"foreign",
     create_mode=CreateNew,
@@ -503,7 +499,7 @@ async fn publication_temp_cleanup(
     temp.file.close()
     match cleanup_release {
       Some(release) => {
-        @afs.write_file(
+        @afs.write_binary(
           release + ".ready",
           b"ready",
           create_mode=CreateNew,

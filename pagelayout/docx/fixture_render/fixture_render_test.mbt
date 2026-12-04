@@ -2,7 +2,7 @@
 /// A real Word-produced package (copied from docx2html's cram fixtures).
 /// This is the first contact between the engine and a file Word wrote.
 async test "real word document renders end to end" {
-  let bytes = @afs.read_file("docx/fixture_render/single-paragraph.docx").binary()
+  let bytes = @afs.read_binary("docx/fixture_render/single-paragraph.docx")
   let doc = @docx.read_docx(bytes)
   assert_true(doc.blocks.length() > 0)
   let model = @paginate.paginate(doc.blocks, section=doc.section)
@@ -37,7 +37,7 @@ async test "real word document renders end to end" {
 /// correctly by luck; this pins that it now resolves for the right
 /// reason, so a theme naming a different face would follow it.
 async test "real word document resolves its font through the theme" {
-  let bytes = @afs.read_file("docx/fixture_render/single-paragraph.docx").binary()
+  let bytes = @afs.read_binary("docx/fixture_render/single-paragraph.docx")
   let doc = @docx.read_docx(bytes)
   guard! doc.blocks[0] is Paragraph(input~, ..)
   inspect(input.runs[0].style.family, content="Calibri")

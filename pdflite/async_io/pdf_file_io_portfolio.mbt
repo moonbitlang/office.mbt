@@ -23,7 +23,7 @@ pub async fn pdf_portfolio_from_files(
     loaded.push(
       @portfolio.pdf_portfolio_entry(
         entry.filename,
-        @fs.read_file(entry.filename).binary(),
+        @fs.read_binary(entry.filename),
         relationship=entry.relationship,
         description=entry.description,
       ),

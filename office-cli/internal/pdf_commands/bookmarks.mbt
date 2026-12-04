@@ -65,7 +65,7 @@ async fn pdflite_cmd_bookmarks_execute(
       )
     }
     "import" => {
-      let bytes = @fs.read_file(pdflite_cmd_single_value(args, "bookmarks")).binary()
+      let bytes = @fs.read_binary(pdflite_cmd_single_value(args, "bookmarks"))
       let updated = if pdflite_cmd_flag_value(args, "text") {
         document.add_bookmarks_from_text(bytes, verify=true)
       } else {

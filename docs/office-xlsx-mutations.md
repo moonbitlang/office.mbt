@@ -2,7 +2,7 @@
 
 The canonical `office` facade exposes fresh workbook creation and strict
 multi-operation XLSX mutation without introducing a second spreadsheet engine.
-Both commands use `moonbitlang/async` filesystem operations and the shared
+Both commands use `moonbitlang/core/async` filesystem operations and the shared
 Office transaction boundary; no C shim or process-local lock is involved.
 
 ## Create

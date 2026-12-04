@@ -46,7 +46,7 @@ async fn run_html(m : @argparse.Matches) -> Unit {
     // `slot/out.xlsx`) between the guard and the write could still
     // redirect where the temp+rename lands. Fully closing that needs
     // handle-relative openat/renameat on a pinned directory fd, which
-    // moonbitlang/async/fs does not expose (moonbitlang/async#493). It is
+    // moonbitlang/core/async/fs does not expose (moonbitlang/async#493). It is
     // out of scope here: the
     // threat requires a concurrent process that already holds write
     // access to the output's directory tree — which can clobber the

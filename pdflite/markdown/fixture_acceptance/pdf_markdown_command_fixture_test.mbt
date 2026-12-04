@@ -3,11 +3,9 @@ async fn markdown_fixture_convert_file_for_test(
   input_path : String,
   output_path : String,
 ) -> Unit {
-  @fs.write_file(
+  @fs.write_binary(
     output_path,
-    @utf8.encode(
-      @markdown.pdf_bytes_to_markdown(@fs.read_file(input_path).binary()),
-    ),
+    @utf8.encode(@markdown.pdf_bytes_to_markdown(@fs.read_binary(input_path))),
     create_mode=CreateOrTruncate,
     permission=0o644,
   )
@@ -941,7 +939,7 @@ async test "markdown command converts generated Latin fixture to UTF-8 file" {
   let output_path = markdown_cmd_output_path_for_test("pandoc_latin")
   markdown_cmd_remove_if_exists_for_test(output_path)
   markdown_fixture_convert_file_for_test(input_path, output_path)
-  let output = @utf8.decode_lossy(@fs.read_file(output_path).binary())
+  let output = @utf8.decode_lossy(@fs.read_binary(output_path))
   markdown_cmd_assert_contains_for_test(output, "# Page 1")
   markdown_cmd_assert_contains_for_test(output, "Pandoc Latin Fixture")
   markdown_cmd_assert_contains_for_test(
@@ -958,7 +956,7 @@ async test "markdown command converts checked-in CamlPDF introduction fixture" {
   let output_path = markdown_cmd_output_path_for_test("camlpdf_introduction")
   markdown_cmd_remove_if_exists_for_test(output_path)
   markdown_fixture_convert_file_for_test(input_path, output_path)
-  let output = @utf8.decode_lossy(@fs.read_file(output_path).binary())
+  let output = @utf8.decode_lossy(@fs.read_binary(output_path))
   markdown_cmd_assert_contains_for_test(
     output, "An Introduction to PDF with CamlPDF",
   )
@@ -978,7 +976,7 @@ async test "markdown command converts optional cpdf source manual fixture" {
     let output_path = markdown_cmd_output_path_for_test("cpdf_source_manual")
     markdown_cmd_remove_if_exists_for_test(output_path)
     markdown_fixture_convert_file_for_test(input_path, output_path)
-    let output = @utf8.decode_lossy(@fs.read_file(output_path).binary())
+    let output = @utf8.decode_lossy(@fs.read_binary(output_path))
     markdown_cmd_assert_contains_for_test(output, "Coherent PDF")
     markdown_cmd_assert_contains_for_test(output, "Command Line Tools")
     markdown_cmd_assert_contains_for_test(output, "Chapter 15: PDF and JSON")
@@ -1008,10 +1006,10 @@ async test "markdown command reconstructs optional cpdf source manual fixture wi
     markdown_cmd_remove_if_exists_for_test(corrupt_input_path)
     markdown_cmd_remove_if_exists_for_test(corrupt_output_path)
     markdown_fixture_convert_file_for_test(input_path, clean_output_path)
-    @fs.write_file(
+    @fs.write_binary(
       corrupt_input_path,
       markdown_cmd_corrupt_startxref_pointer_for_test(
-        @fs.read_file(input_path).binary(),
+        @fs.read_binary(input_path),
       ),
       create_mode=CreateOrTruncate,
       permission=0o644,
@@ -1019,11 +1017,9 @@ async test "markdown command reconstructs optional cpdf source manual fixture wi
     markdown_fixture_convert_file_for_test(
       corrupt_input_path, corrupt_output_path,
     )
-    let clean_output = @utf8.decode_lossy(
-      @fs.read_file(clean_output_path).binary(),
-    )
+    let clean_output = @utf8.decode_lossy(@fs.read_binary(clean_output_path))
     let corrupt_output = @utf8.decode_lossy(
-      @fs.read_file(corrupt_output_path).binary(),
+      @fs.read_binary(corrupt_output_path),
     )
     markdown_cmd_assert_contains_for_test(corrupt_output, "Coherent PDF")
     markdown_cmd_assert_contains_for_test(corrupt_output, "Command Line Tools")
@@ -1052,10 +1048,8 @@ async test "markdown command reconstructs optional cpdf source manual fixture wi
     )
     markdown_cmd_remove_if_exists_for_test(clean_output_path)
     markdown_fixture_convert_file_for_test(input_path, clean_output_path)
-    let clean_output = @utf8.decode_lossy(
-      @fs.read_file(clean_output_path).binary(),
-    )
-    let input_bytes = @fs.read_file(input_path).binary()
+    let clean_output = @utf8.decode_lossy(@fs.read_binary(clean_output_path))
+    let input_bytes = @fs.read_binary(input_path)
     let mut case_index = 0
     for
       corrupted in [
@@ -1071,7 +1065,7 @@ async test "markdown command reconstructs optional cpdf source manual fixture wi
       )
       markdown_cmd_remove_if_exists_for_test(corrupt_input_path)
       markdown_cmd_remove_if_exists_for_test(corrupt_output_path)
-      @fs.write_file(
+      @fs.write_binary(
         corrupt_input_path,
         corrupted,
         create_mode=CreateOrTruncate,
@@ -1081,7 +1075,7 @@ async test "markdown command reconstructs optional cpdf source manual fixture wi
         corrupt_input_path, corrupt_output_path,
       )
       let corrupt_output = @utf8.decode_lossy(
-        @fs.read_file(corrupt_output_path).binary(),
+        @fs.read_binary(corrupt_output_path),
       )
       markdown_cmd_assert_contains_for_test(corrupt_output, "Coherent PDF")
       markdown_cmd_assert_contains_for_test(
@@ -1116,10 +1110,8 @@ async test "markdown command reconstructs optional cpdf source manual fixture wi
     )
     markdown_cmd_remove_if_exists_for_test(clean_output_path)
     markdown_fixture_convert_file_for_test(input_path, clean_output_path)
-    let clean_output = @utf8.decode_lossy(
-      @fs.read_file(clean_output_path).binary(),
-    )
-    let input_bytes = @fs.read_file(input_path).binary()
+    let clean_output = @utf8.decode_lossy(@fs.read_binary(clean_output_path))
+    let input_bytes = @fs.read_binary(input_path)
     let mut case_index = 0
     for
       corrupted in [
@@ -1137,7 +1129,7 @@ async test "markdown command reconstructs optional cpdf source manual fixture wi
       )
       markdown_cmd_remove_if_exists_for_test(corrupt_input_path)
       markdown_cmd_remove_if_exists_for_test(corrupt_output_path)
-      @fs.write_file(
+      @fs.write_binary(
         corrupt_input_path,
         corrupted,
         create_mode=CreateOrTruncate,
@@ -1147,7 +1139,7 @@ async test "markdown command reconstructs optional cpdf source manual fixture wi
         corrupt_input_path, corrupt_output_path,
       )
       let corrupt_output = @utf8.decode_lossy(
-        @fs.read_file(corrupt_output_path).binary(),
+        @fs.read_binary(corrupt_output_path),
       )
       markdown_cmd_assert_contains_for_test(corrupt_output, "Coherent PDF")
       markdown_cmd_assert_contains_for_test(
@@ -1182,10 +1174,8 @@ async test "markdown command reconstructs optional cpdf source manual fixture wi
     )
     markdown_cmd_remove_if_exists_for_test(clean_output_path)
     markdown_fixture_convert_file_for_test(input_path, clean_output_path)
-    let clean_output = @utf8.decode_lossy(
-      @fs.read_file(clean_output_path).binary(),
-    )
-    let input_bytes = @fs.read_file(input_path).binary()
+    let clean_output = @utf8.decode_lossy(@fs.read_binary(clean_output_path))
+    let input_bytes = @fs.read_binary(input_path)
     let manual_root_entry = b"/Root 1841 0 R"
     let manual_id_entry = @ascii.encode(
       "/ID [<CA2FED47397E566603B0A9A8E7328C79> <CA2FED47397E566603B0A9A8E7328C79>]",
@@ -1213,7 +1203,7 @@ async test "markdown command reconstructs optional cpdf source manual fixture wi
       )
       markdown_cmd_remove_if_exists_for_test(corrupt_input_path)
       markdown_cmd_remove_if_exists_for_test(corrupt_output_path)
-      @fs.write_file(
+      @fs.write_binary(
         corrupt_input_path,
         corrupted,
         create_mode=CreateOrTruncate,
@@ -1223,7 +1213,7 @@ async test "markdown command reconstructs optional cpdf source manual fixture wi
         corrupt_input_path, corrupt_output_path,
       )
       let corrupt_output = @utf8.decode_lossy(
-        @fs.read_file(corrupt_output_path).binary(),
+        @fs.read_binary(corrupt_output_path),
       )
       markdown_cmd_assert_contains_for_test(corrupt_output, "Coherent PDF")
       markdown_cmd_assert_contains_for_test(
@@ -1258,10 +1248,8 @@ async test "markdown command reconstructs optional cpdf source manual fixture wi
     )
     markdown_cmd_remove_if_exists_for_test(clean_output_path)
     markdown_fixture_convert_file_for_test(input_path, clean_output_path)
-    let clean_output = @utf8.decode_lossy(
-      @fs.read_file(clean_output_path).binary(),
-    )
-    let input_bytes = @fs.read_file(input_path).binary()
+    let clean_output = @utf8.decode_lossy(@fs.read_binary(clean_output_path))
+    let input_bytes = @fs.read_binary(input_path)
     let mut case_index = 0
     for
       corrupted in [
@@ -1281,7 +1269,7 @@ async test "markdown command reconstructs optional cpdf source manual fixture wi
       )
       markdown_cmd_remove_if_exists_for_test(corrupt_input_path)
       markdown_cmd_remove_if_exists_for_test(corrupt_output_path)
-      @fs.write_file(
+      @fs.write_binary(
         corrupt_input_path,
         corrupted,
         create_mode=CreateOrTruncate,
@@ -1291,7 +1279,7 @@ async test "markdown command reconstructs optional cpdf source manual fixture wi
         corrupt_input_path, corrupt_output_path,
       )
       let corrupt_output = @utf8.decode_lossy(
-        @fs.read_file(corrupt_output_path).binary(),
+        @fs.read_binary(corrupt_output_path),
       )
       markdown_cmd_assert_contains_for_test(corrupt_output, "Coherent PDF")
       markdown_cmd_assert_contains_for_test(
@@ -1326,10 +1314,8 @@ async test "markdown command repairs optional cpdf source manual fixture with ma
     )
     markdown_cmd_remove_if_exists_for_test(clean_output_path)
     markdown_fixture_convert_file_for_test(input_path, clean_output_path)
-    let clean_output = @utf8.decode_lossy(
-      @fs.read_file(clean_output_path).binary(),
-    )
-    let input_bytes = @fs.read_file(input_path).binary()
+    let clean_output = @utf8.decode_lossy(@fs.read_binary(clean_output_path))
+    let input_bytes = @fs.read_binary(input_path)
     let mut case_index = 0
     for
       corrupted in [
@@ -1347,7 +1333,7 @@ async test "markdown command repairs optional cpdf source manual fixture with ma
       )
       markdown_cmd_remove_if_exists_for_test(corrupt_input_path)
       markdown_cmd_remove_if_exists_for_test(corrupt_output_path)
-      @fs.write_file(
+      @fs.write_binary(
         corrupt_input_path,
         corrupted,
         create_mode=CreateOrTruncate,
@@ -1357,7 +1343,7 @@ async test "markdown command repairs optional cpdf source manual fixture with ma
         corrupt_input_path, corrupt_output_path,
       )
       let corrupt_output = @utf8.decode_lossy(
-        @fs.read_file(corrupt_output_path).binary(),
+        @fs.read_binary(corrupt_output_path),
       )
       markdown_cmd_assert_contains_for_test(corrupt_output, "Coherent PDF")
       markdown_cmd_assert_contains_for_test(
@@ -1394,7 +1380,7 @@ async test "markdown command converts optional cpdf source manual image PDF corp
       )
       markdown_cmd_remove_if_exists_for_test(output_path)
       markdown_fixture_convert_file_for_test(input_path, output_path)
-      let output = @utf8.decode_lossy(@fs.read_file(output_path).binary())
+      let output = @utf8.decode_lossy(@fs.read_binary(output_path))
       markdown_cmd_assert_cpdf_manual_image_markdown_for_test(output, path)
       if output != "# Page 1\n\n\n" {
         textful += 1
@@ -1424,16 +1410,14 @@ async test "markdown command reconstructs optional cpdf source manual image PDF 
       )
       markdown_cmd_remove_if_exists_for_test(clean_output_path)
       markdown_fixture_convert_file_for_test(input_path, clean_output_path)
-      let clean_output = @utf8.decode_lossy(
-        @fs.read_file(clean_output_path).binary(),
-      )
+      let clean_output = @utf8.decode_lossy(@fs.read_binary(clean_output_path))
       markdown_cmd_assert_cpdf_manual_image_markdown_for_test(
         clean_output, path,
       )
       if clean_output != "# Page 1\n\n\n" {
         textful += 1
       }
-      let input_bytes = @fs.read_file(input_path).binary()
+      let input_bytes = @fs.read_binary(input_path)
       let mut case_index = 0
       for
         corrupted in [
@@ -1478,7 +1462,7 @@ async test "markdown command reconstructs optional cpdf source manual image PDF 
         )
         markdown_cmd_remove_if_exists_for_test(corrupt_input_path)
         markdown_cmd_remove_if_exists_for_test(corrupt_output_path)
-        @fs.write_file(
+        @fs.write_binary(
           corrupt_input_path,
           corrupted,
           create_mode=CreateOrTruncate,
@@ -1488,7 +1472,7 @@ async test "markdown command reconstructs optional cpdf source manual image PDF 
           corrupt_input_path, corrupt_output_path,
         )
         let corrupt_output = @utf8.decode_lossy(
-          @fs.read_file(corrupt_output_path).binary(),
+          @fs.read_binary(corrupt_output_path),
         )
         markdown_cmd_assert_cpdf_manual_image_markdown_for_test(
           corrupt_output, path,
@@ -1522,7 +1506,7 @@ async test "markdown command converts optional cpdf source top-level classic PDF
       )
       markdown_cmd_remove_if_exists_for_test(output_path)
       markdown_fixture_convert_file_for_test(input_path, output_path)
-      let output = @utf8.decode_lossy(@fs.read_file(output_path).binary())
+      let output = @utf8.decode_lossy(@fs.read_binary(output_path))
       markdown_cmd_assert_cpdf_top_level_classic_markdown_for_test(output, path)
       if output != "# Page 1\n\n\n" {
         textful += 1
@@ -1552,16 +1536,14 @@ async test "markdown command reconstructs optional cpdf source top-level classic
       )
       markdown_cmd_remove_if_exists_for_test(clean_output_path)
       markdown_fixture_convert_file_for_test(input_path, clean_output_path)
-      let clean_output = @utf8.decode_lossy(
-        @fs.read_file(clean_output_path).binary(),
-      )
+      let clean_output = @utf8.decode_lossy(@fs.read_binary(clean_output_path))
       markdown_cmd_assert_cpdf_top_level_classic_markdown_for_test(
         clean_output, path,
       )
       if clean_output != "# Page 1\n\n\n" {
         textful += 1
       }
-      let input_bytes = @fs.read_file(input_path).binary()
+      let input_bytes = @fs.read_binary(input_path)
       let mut case_index = 0
       for
         corrupted in [
@@ -1606,7 +1588,7 @@ async test "markdown command reconstructs optional cpdf source top-level classic
         )
         markdown_cmd_remove_if_exists_for_test(corrupt_input_path)
         markdown_cmd_remove_if_exists_for_test(corrupt_output_path)
-        @fs.write_file(
+        @fs.write_binary(
           corrupt_input_path,
           corrupted,
           create_mode=CreateOrTruncate,
@@ -1616,7 +1598,7 @@ async test "markdown command reconstructs optional cpdf source top-level classic
           corrupt_input_path, corrupt_output_path,
         )
         let corrupt_output = @utf8.decode_lossy(
-          @fs.read_file(corrupt_output_path).binary(),
+          @fs.read_binary(corrupt_output_path),
         )
         markdown_cmd_assert_cpdf_top_level_classic_markdown_for_test(
           corrupt_output, path,
@@ -1646,7 +1628,7 @@ async test "markdown command converts optional external Adobe supplement fixture
     let output_path = markdown_cmd_output_path_for_test("adobe_supplement")
     markdown_cmd_remove_if_exists_for_test(output_path)
     markdown_fixture_convert_file_for_test(input_path, output_path)
-    let output = @utf8.decode_lossy(@fs.read_file(output_path).binary())
+    let output = @utf8.decode_lossy(@fs.read_binary(output_path))
     markdown_cmd_assert_contains_for_test(output, "Adobe® Supplement to")
     markdown_cmd_assert_contains_for_test(output, "ISO 32000-1")
     markdown_cmd_assert_contains_for_test(output, "ExtensionLevel: 5")
@@ -1664,7 +1646,7 @@ async test "markdown command converts optional external Unicode CJK chart fixtur
     let output_path = markdown_cmd_output_path_for_test("unicode_cjk_chart")
     markdown_cmd_remove_if_exists_for_test(output_path)
     markdown_fixture_convert_file_for_test(input_path, output_path)
-    let output = @utf8.decode_lossy(@fs.read_file(output_path).binary())
+    let output = @utf8.decode_lossy(@fs.read_binary(output_path))
     markdown_cmd_assert_contains_for_test(output, "CJK Unified Ideographs")
     markdown_cmd_assert_contains_for_test(output, "Range: 4E00")
     markdown_cmd_assert_contains_for_test(output, "9FFF")

@@ -114,7 +114,7 @@ When the callback returns, `transact_docx` finalizes automatically:
   bounded XML parsing for OPC structure and candidate annotation identities;
   and
 - A4 enforces the manifest, checks for concurrent source changes, and publishes
-  atomically through `moonbitlang/async`.
+  atomically through `moonbitlang/core/async`.
 
 The authoritative preservation result is the returned `TransactionReport`.
 The session's CRC/length fingerprints are descriptive; stale-plan safety uses

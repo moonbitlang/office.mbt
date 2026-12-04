@@ -1,12 +1,11 @@
 ///|
 #cfg(target="native")
 async test "excelize fixture encryptAES.xlsx opens with password" {
-  let encrypted_bytes = @async/fs.read_file(
+  let encrypted_bytes = @async/fs.read_binary(
     "fixtures/excelize/test/encryptAES.xlsx",
   ) catch {
     err => fail("read file failed: \{err}")
   }
-  let encrypted_bytes = encrypted_bytes.binary()
   let decrypted = @xlsx.decrypt(
     encrypted_bytes,
     options=@xlsx.Options::with_values(password="password"),

@@ -2,8 +2,8 @@
 package "moonbitlang/mbtexcel/xlsx"
 
 import {
-  "moonbitlang/async/io",
   "moonbitlang/core/archive/zip",
+  "moonbitlang/core/async/io",
   "moonbitlang/core/debug",
   "moonbitlang/x/time",
 }
@@ -33,7 +33,7 @@ pub fn join_cell_name(StringView, Int32) -> String raise XlsxError
 
 pub async fn open_file(String, password? : String, options? : Options, limits? : ReadLimits, transcoder? : (String, Bytes) -> String raise XlsxError) -> Workbook
 
-pub async fn[R : @io.Reader] open_reader(R, password? : String, options? : Options, limits? : ReadLimits, transcoder? : (String, Bytes) -> String raise XlsxError) -> Workbook
+pub async fn[R : @io.BinaryReader] open_reader(R, password? : String, options? : Options, limits? : ReadLimits, transcoder? : (String, Bytes) -> String raise XlsxError) -> Workbook
 
 pub fn read(BytesView, options? : Options, limits? : ReadLimits, cancelled? : () -> Bool, transcoder? : (String, Bytes) -> String raise XlsxError) -> Workbook raise XlsxError
 
@@ -41,7 +41,7 @@ pub fn read_bounded_archive(@zip.Archive, options? : Options, limits? : ReadLimi
 
 pub fn read_with_password(BytesView, String, options? : Options, limits? : ReadLimits, cancelled? : () -> Bool, transcoder? : (String, Bytes) -> String raise XlsxError) -> Workbook raise XlsxError
 
-pub async fn[R : @io.Reader] read_zip_reader(R, password? : String, options? : Options, limits? : ReadLimits, transcoder? : (String, Bytes) -> String raise XlsxError) -> Workbook
+pub async fn[R : @io.BinaryReader] read_zip_reader(R, password? : String, options? : Options, limits? : ReadLimits, transcoder? : (String, Bytes) -> String raise XlsxError) -> Workbook
 
 pub fn rgb_to_hsl(Byte, Byte, Byte) -> (Double, Double, Double)
 
@@ -2161,7 +2161,7 @@ pub fn Workbook::new_style(Self, Style) -> Int32
 pub fn Workbook::package_features(Self) -> XlsxPackageFeatures
 pub fn Workbook::protect_sheet(Self, StringView, SheetProtectionOptions) -> Unit raise XlsxError
 pub fn Workbook::protect_workbook(Self, options? : WorkbookProtectionOptions) -> Unit raise XlsxError
-pub async fn[R : @io.Reader] Workbook::read_zip_reader(Self, R, password? : String, options? : Options, limits? : ReadLimits, transcoder? : (String, Bytes) -> String raise XlsxError) -> Self
+pub async fn[R : @io.BinaryReader] Workbook::read_zip_reader(Self, R, password? : String, options? : Options, limits? : ReadLimits, transcoder? : (String, Bytes) -> String raise XlsxError) -> Self
 pub fn Workbook::remove_cell_hyperlink(Self, StringView, StringView) -> Unit raise XlsxError
 pub fn Workbook::remove_col(Self, StringView, Int32, formula_limits? : SharedFormulaLimits, cancelled? : () -> Bool) -> Unit raise XlsxError
 pub fn Workbook::remove_cols(Self, StringView, Int32, Int32, formula_limits? : SharedFormulaLimits, cancelled? : () -> Bool) -> Unit raise XlsxError
@@ -2255,8 +2255,8 @@ pub fn Workbook::unprotect_sheet(Self, StringView, password? : String) -> Unit r
 pub fn Workbook::unprotect_workbook(Self, password? : String) -> Unit raise XlsxError
 pub fn Workbook::unset_conditional_format(Self, StringView, String) -> Unit raise XlsxError
 pub fn Workbook::update_linked_value(Self) -> Unit raise XlsxError
-pub async fn[W : @io.Writer] Workbook::write(Self, W, options? : Options) -> Unit raise XlsxError
-pub async fn[W : @io.Writer] Workbook::write_to(Self, W, options? : Options) -> Int32 raise XlsxError
+pub async fn[W : @io.BinaryWriter] Workbook::write(Self, W, options? : Options) -> Unit raise XlsxError
+pub async fn[W : @io.BinaryWriter] Workbook::write_to(Self, W, options? : Options) -> Int32 raise XlsxError
 pub fn Workbook::write_to_buffer(Self, options? : Options) -> Bytes raise XlsxError
 
 pub struct WorkbookIOContext {
