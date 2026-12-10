@@ -1,6 +1,6 @@
 name = "moonbitlang/ooxml"
 
-version = "0.1.4"
+version = "0.1.5"
 
 import {
   "Milky2018/xml@0.6.1",

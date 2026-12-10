@@ -34,7 +34,7 @@ pub(all) struct Emu(Int64)
 pub extend Emu with @debug.Debug::{to_repr}
 
 ///|
-pub extend Emu with Compare::{op_lt, op_le, op_ge, compare, op_gt}
+pub extend Emu with Compare::{lt, le, ge, compare, gt}
 
 ///|
 pub extend Emu with Eq::{not_equal, equal}
