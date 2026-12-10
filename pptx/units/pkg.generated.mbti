@@ -73,11 +73,19 @@ pub(all) struct Emu(Int64)
 pub fn Emu::add(Self, Self) -> Self
 pub fn Emu::compare(Self, Self) -> Int32
 pub fn Emu::equal(Self, Self) -> Bool
+pub fn Emu::ge(Self, Self) -> Bool
+pub fn Emu::gt(Self, Self) -> Bool
+pub fn Emu::le(Self, Self) -> Bool
+pub fn Emu::lt(Self, Self) -> Bool
 pub fn Emu::neg(Self) -> Self
 pub fn Emu::not_equal(Self, Self) -> Bool
+#deprecated
 pub fn Emu::op_ge(Self, Self) -> Bool
+#deprecated
 pub fn Emu::op_gt(Self, Self) -> Bool
+#deprecated
 pub fn Emu::op_le(Self, Self) -> Bool
+#deprecated
 pub fn Emu::op_lt(Self, Self) -> Bool
 pub fn Emu::output(Self, &Logger) -> Unit
 pub fn Emu::sub(Self, Self) -> Self

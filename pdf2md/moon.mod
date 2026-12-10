@@ -1,9 +1,9 @@
 name = "moonbitlang/pdf2md"
 
-version = "0.1.6"
+version = "0.1.7"
 
 import {
-  "moonbitlang/pdflite@0.4.4",
+  "moonbitlang/pdflite@0.4.5",
 }
 
 readme = "README.md"
