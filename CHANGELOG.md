@@ -13,10 +13,10 @@ covers changes that have landed on `main` but are not yet published.
   `Archive::copy` in place of the old `read`, `add` and `clone`. Packages that
   import core ZIP directly must opt in to that experimental package in `moon.pkg`.
 
-### moonbitlang/pptx [Unreleased]
+### moonbitlang/pptx [0.2.0]
 
-Breaking changes below need a minor release (0.2.0); pagelayout and
-office-lib are updated for them.
+Contains breaking changes, hence the minor version. pagelayout and
+office-lib on `main` require it.
 
 - **BREAKING:** `ParagraphContent::MathContent(MathZone)` adds equations: OMML
   (`m:oMath` / `m:oMathPara`) in `a14:m`, with fallback runs. Shapes and table

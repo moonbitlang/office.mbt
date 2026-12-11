@@ -13,7 +13,7 @@ keywords = [ "office", "xlsx", "docx", "ooxml", "cli" ]
 description = "Agent-oriented XLSX and DOCX tooling for MoonBit"
 
 import {
-  "moonbitlang/pptx@0.1.5",
+  "moonbitlang/pptx@0.2.0",
   "moonbitlang/ooxml@0.1.5",
   "moonbitlang/mbtexcel@0.4.1",
   "moonbitlang/docx2html@0.8.1",
