@@ -228,3 +228,23 @@ test "Fill::pattern: fields set + write -> parse round-trip" {
   }
   debug_inspect(reparse_fill(f) == f, content="true")
 }
+
+///|
+test "write_fill: radial gradient keeps its fillToRect focus" {
+  let inner = "<a:gradFill>" +
+    "<a:gsLst><a:gs pos=\"0\"><a:srgbClr val=\"FFFFFF\"/></a:gs>" +
+    "<a:gs pos=\"100000\"><a:srgbClr val=\"000000\"/></a:gs></a:gsLst>" +
+    "<a:path path=\"circle\">" +
+    "<a:fillToRect l=\"25000\" t=\"50000\" r=\"75000\" b=\"50000\"/>" +
+    "</a:path>" +
+    "</a:gradFill>"
+  let f0 = parse_inner_fill(inner)
+  let f1 = roundtrip_fill(inner)
+  debug_inspect(f0 == f1, content="true")
+  inspect(
+    fill_to_xml(f1),
+    content=(
+      #|<wrapper xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><a:gradFill><a:gsLst><a:gs pos="0"><a:srgbClr val="FFFFFF"/></a:gs><a:gs pos="100000"><a:srgbClr val="000000"/></a:gs></a:gsLst><a:path path="circle"><a:fillToRect l="25000" t="50000" r="75000" b="50000"/></a:path></a:gradFill></wrapper>
+    ),
+  )
+}

@@ -54,6 +54,7 @@ pub(all) struct FontCollection {
 }
 pub fn FontCollection::equal(Self, Self) -> Bool
 pub fn FontCollection::not_equal(Self, Self) -> Bool
+pub fn FontCollection::of_typefaces(String, ea? : String, cs? : String) -> Self
 pub fn FontCollection::to_repr(Self) -> @debug.Repr
 pub fn FontCollection::typeface_for_script(Self, String) -> String
 
@@ -97,9 +98,11 @@ pub(all) struct Theme {
   name : String
   color_scheme : ColorScheme
   font_scheme : FontScheme
+  elements_extension : Array[@xml.XmlElement]
   extension : Array[@xml.XmlElement]
 }
 pub fn Theme::equal(Self, Self) -> Bool
+pub fn Theme::format_scheme(Self) -> @xml.XmlElement?
 pub fn Theme::not_equal(Self, Self) -> Bool
 pub fn Theme::parse(FixedArray[Byte]) -> Self raise ThemeError
 pub fn Theme::serialize(Self) -> FixedArray[Byte] raise ThemeError

@@ -227,3 +227,49 @@ test "txBody: bodyPr + lstStyle + paragraphs coexist in source order" {
   debug_inspect(tb.paragraphs.length(), content="2")
   debug_inspect(tb.plain_text(), content="\"One\\nTwo\"")
 }
+
+///|
+test "BodyProperties builders serialise a free wrapping text box" {
+  let bp = @slide.BodyProperties::default()
+    .with_insets(left=Emu(0L), top=Emu(0L), right=Emu(0L), bottom=Emu(0L))
+    .with_wrap(WrapSquare)
+    .with_anchor(AnchorTop)
+    .with_auto_fit(NoAutoFit)
+  let tb = @slide.TextBody::of_text("hello").with_body_properties(bp)
+  let shape = @slide.AutoShape::textbox(
+    id=2,
+    name="T",
+    x=Emu(0L),
+    y=Emu(0L),
+    cx=Emu(914400L),
+    cy=Emu(457200L),
+    "",
+  ).with_text_body(tb)
+  let s = @slide.Slide::parse(slide_with_txbody_inner("<a:bodyPr/><a:p/>"))
+  let s = { ..s, shapes: [AutoShape(shape)], }
+  let xml = @oxml.bytes_to_string(s.serialize())
+  let start = xml.find("<a:bodyPr").unwrap()
+  let end = xml.find("<a:p>").unwrap()
+  inspect(
+    xml[start:end].to_owned(),
+    content=(
+      #|<a:bodyPr wrap="square" lIns="0" tIns="0" rIns="0" bIns="0" anchor="t"><a:noAutofit/></a:bodyPr><a:lstStyle/>
+    ),
+  )
+  // Round-trips through the parser.
+  let back = txbody_of(@slide.Slide::parse(s.serialize())).body_properties.unwrap()
+  debug_inspect(back == bp, content="true")
+}
+
+///|
+test "BodyProperties::with_insets keeps omitted sides" {
+  let bp = @slide.BodyProperties::default()
+    .with_insets(left=Emu(1L), top=Emu(2L))
+    .with_insets(top=Emu(3L))
+  debug_inspect(
+    (bp.left_inset, bp.top_inset, bp.right_inset),
+    content=(
+      #|(Some(Emu(1)), Some(Emu(3)), None)
+    ),
+  )
+}

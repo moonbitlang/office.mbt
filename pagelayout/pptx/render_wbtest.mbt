@@ -255,3 +255,47 @@ test "EOT validates bounds and supports the documented XOR flag" {
     _ => fail("truncated EOT must stay an error")
   }
 }
+
+///|
+test "mc:AlternateContent shapes draw their fallback; custom dashes draw" {
+  let mc = "http://schemas.openxmlformats.org/markup-compatibility/2006"
+  let p14 = "http://schemas.microsoft.com/office/powerpoint/2010/main"
+  let wrapped = "<mc:AlternateContent xmlns:mc=\"\{mc}\"><mc:Choice xmlns:p14=\"\{p14}\" Requires=\"p14\">" +
+    source_shape(
+      "",
+      id=2,
+      fill="<a:solidFill><a:srgbClr val=\"00FF00\"/></a:solidFill>",
+    ) +
+    "</mc:Choice><mc:Fallback>" +
+    source_shape(
+      "",
+      id=2,
+      fill="<a:solidFill><a:srgbClr val=\"FF0000\"/></a:solidFill><a:ln w=\"12700\"><a:solidFill><a:srgbClr val=\"000000\"/></a:solidFill><a:custDash><a:ds d=\"300000\" sp=\"100000\"/></a:custDash></a:ln>",
+    ) +
+    "</mc:Fallback></mc:AlternateContent>"
+  let layout = layout_presentation(source_package([source_slide(wrapped)], [0]))
+  guard layout.model.pages[0].items[0] is Graphic(graphic) else {
+    fail("missing graphic")
+  }
+  let paths = graphic.ops.filter_map(op => {
+    match op {
+      Path(path) =>
+        Some(
+          (
+            path.fill.map(fill => {
+              guard fill is Solid(color) else { "other" }
+              color.to_hex()
+            }),
+            path.stroke_style.dash,
+          ),
+        )
+      _ => None
+    }
+  })
+  debug_inspect(
+    paths,
+    content=(
+      #|[(Some("#ff0000"), [3, 1])]
+    ),
+  )
+}

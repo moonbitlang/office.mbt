@@ -121,3 +121,35 @@ test "write_stroke: full kitchen-sink line round-trips" {
   let s1 = roundtrip_stroke(xml)
   debug_inspect(s0 == s1, content="true")
 }
+
+///|
+test "write_stroke: custDash round-trips in schema order" {
+  let inner = "<a:ln w=\"12700\">" +
+    "<a:solidFill><a:srgbClr val=\"000000\"/></a:solidFill>" +
+    "<a:custDash><a:ds d=\"300000\" sp=\"100000\"/>" +
+    "<a:ds d=\"100000\" sp=\"100000\"/></a:custDash>" +
+    "<a:round/>" +
+    "</a:ln>"
+  let s0 = parse_stroke_inner(inner)
+  let s1 = roundtrip_stroke(inner)
+  debug_inspect(s0 == s1, content="true")
+  debug_inspect(
+    s1.dash,
+    content=(
+      #|Some(
+      #|  DashCustom(
+      #|    [
+      #|      { dash: Percentage(300), space: Percentage(100) },
+      #|      { dash: Percentage(100), space: Percentage(100) },
+      #|    ],
+      #|  ),
+      #|)
+    ),
+  )
+  inspect(
+    stroke_to_xml(s1),
+    content=(
+      #|<wrapper xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><a:ln w="12700"><a:solidFill><a:srgbClr val="000000"/></a:solidFill><a:custDash><a:ds d="300000" sp="100000"/><a:ds d="100000" sp="100000"/></a:custDash><a:round/></a:ln></wrapper>
+    ),
+  )
+}

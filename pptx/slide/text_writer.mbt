@@ -95,6 +95,13 @@ fn write_body_properties(
     Some(a) => w.attribute(@xml.QName::unqualified("anchor"), anchor_to_xml(a))
     None => ()
   }
+  // CT_TextBodyProperties order: prstTxWarp, the auto-fit choice, then
+  // scene3d / sp3d / flatTx / extLst.
+  for ext in bp.extension {
+    if is_text_warp(ext) {
+      @oxml.write_xml_element(w, ctx, ext)
+    }
+  }
   // Auto-fit choice (NoAutoFit / NormAutoFit / SpAutoFit).
   match bp.auto_fit {
     Some(NoAutoFit) => {
@@ -120,9 +127,16 @@ fn write_body_properties(
     None => ()
   }
   for ext in bp.extension {
-    @oxml.write_xml_element(w, ctx, ext)
+    if !is_text_warp(ext) {
+      @oxml.write_xml_element(w, ctx, ext)
+    }
   }
   w.end_element()
+}
+
+///|
+fn is_text_warp(el : @xml.XmlElement) -> Bool {
+  el.name.uri == @oxml.drawing_ns && el.name.local_name == "prstTxWarp"
 }
 
 ///|
@@ -172,6 +186,7 @@ fn write_paragraph(
       RunContent(r) => write_run(w, ctx, r)
       Break(rpr) => write_break(w, ctx, rpr)
       FieldContent(f) => write_field(w, ctx, f)
+      MathContent(m) => write_math_zone(w, ctx, m)
     }
   }
   for ext in p.extension {
@@ -197,6 +212,9 @@ fn needs_p_pr(p : ParagraphProperties) -> Bool {
   p.space_before is Some(_) ||
   p.space_after is Some(_) ||
   p.bullet is Some(_) ||
+  p.bullet_color is Some(_) ||
+  p.bullet_size is Some(_) ||
+  p.bullet_font is Some(_) ||
   p.rtl is Some(_) ||
   !p.extension.is_empty()
 }
@@ -238,6 +256,61 @@ fn write_paragraph_props_with_wrapper(
   }
   match p.space_after {
     Some(ts) => write_text_spacing(w, "spcAft", ts)
+    None => ()
+  }
+  // CT_TextParagraphProperties order: buClr*, buSz*, buFont*, then the
+  // bullet itself.
+  match p.bullet_color {
+    Some(BulletColorFollowText) => {
+      w.start_element(@xml.QName::new(@oxml.drawing_ns, "buClrTx"))
+      w.end_element()
+    }
+    Some(BulletColorOf(color)) => {
+      w.start_element(@xml.QName::new(@oxml.drawing_ns, "buClr"))
+      @oxml.write_color(w, ctx, color)
+      w.end_element()
+    }
+    None => ()
+  }
+  match p.bullet_size {
+    Some(BulletSizeFollowText) => {
+      w.start_element(@xml.QName::new(@oxml.drawing_ns, "buSzTx"))
+      w.end_element()
+    }
+    Some(BulletSizePercent(pct)) => {
+      w.start_element(@xml.QName::new(@oxml.drawing_ns, "buSzPct"))
+      w.attribute(@xml.QName::unqualified("val"), pct.to_ooxml().to_string())
+      w.end_element()
+    }
+    Some(BulletSizePoints(Pt(pt))) => {
+      w.start_element(@xml.QName::new(@oxml.drawing_ns, "buSzPts"))
+      w.attribute(
+        @xml.QName::unqualified("val"),
+        (pt * 100.0).round().to_int().to_string(),
+      )
+      w.end_element()
+    }
+    None => ()
+  }
+  match p.bullet_font {
+    Some(BulletFontFollowText) => {
+      w.start_element(@xml.QName::new(@oxml.drawing_ns, "buFontTx"))
+      w.end_element()
+    }
+    Some(BulletFontTypeface(font)) => {
+      w.start_element(@xml.QName::new(@oxml.drawing_ns, "buFont"))
+      w.attribute(@xml.QName::unqualified("typeface"), font.typeface)
+      if font.panose is Some(panose) {
+        w.attribute(@xml.QName::unqualified("panose"), panose)
+      }
+      if font.pitch_family is Some(n) {
+        w.attribute(@xml.QName::unqualified("pitchFamily"), n.to_string())
+      }
+      if font.charset is Some(n) {
+        w.attribute(@xml.QName::unqualified("charset"), n.to_string())
+      }
+      w.end_element()
+    }
     None => ()
   }
   match p.bullet {

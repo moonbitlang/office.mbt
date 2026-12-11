@@ -181,17 +181,24 @@ pub fn emu_attr_opt(
 }
 
 ///|
-/// Percentage attribute lookup (OOXML 1/1000-percent units).
+/// Percentage attribute lookup: OOXML 1/1000-percent units (`80000`), or
+/// the `ST_Percentage` string form (`80%`, `12.5%`) that Strict documents
+/// use.
 pub fn pct_attr_opt(
   attrs : Array[(@xml.QName, String)],
   name : String,
 ) -> @units.Percentage? {
-  match optional_attr(attrs, name) {
-    Some(raw) =>
-      match parse_signed_int(raw) {
-        Some(n) => Some(@units.Percentage::from_ooxml(n))
-        None => None
-      }
+  guard optional_attr(attrs, name) is Some(raw) else { return None }
+  if raw.has_suffix("%") {
+    let number = raw.exact_view(start=0, end=raw.length() - 1)
+    return try @string.parse_double(number) catch {
+      _ => None
+    } noraise {
+      value => Some(Percentage(value))
+    }
+  }
+  match parse_signed_int(raw) {
+    Some(n) => Some(@units.Percentage::from_ooxml(n))
     None => None
   }
 }

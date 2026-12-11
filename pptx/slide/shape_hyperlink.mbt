@@ -76,3 +76,46 @@ fn ShapeHyperlink::resolved_element(self : ShapeHyperlink) -> @xml.XmlElement? {
     None => None
   }
 }
+
+///|
+/// The relationship id of the shape's click hyperlink, if it has one.
+///
+/// Works for built shapes (the resolved `hyperlink.click`) and for parsed
+/// shapes, whose `<a:hlinkClick>` stays in the captured `<p:cNvPr>` in
+/// `extension`. Resolve the id with `Presentation::hyperlink_target`.
+pub fn Shape::click_rid(self : Shape) -> String? {
+  let (hyperlink, extension) = match self {
+    AutoShape(s) => (s.hyperlink, s.extension)
+    Picture(p) => (p.hyperlink, p.extension)
+    Connector(c) => (c.hyperlink, c.extension)
+    Group(g) => (g.hyperlink, g.extension)
+    GraphicFrame(f) => (f.hyperlink, f.extension)
+    Unknown(_) => (None, [])
+  }
+  if hyperlink is Some({ click: Some(rid), .. }) {
+    return Some(rid)
+  }
+  for el in extension {
+    guard el.name.uri == @oxml.presentation_ns && el.name.local_name == "cNvPr" else {
+      continue
+    }
+    for child in el.children {
+      guard child is Element(c) &&
+        c.name.uri == @oxml.drawing_ns &&
+        c.name.local_name == "hlinkClick" else {
+        continue
+      }
+      for attr in c.attributes {
+        let (name, value) = attr
+        // `r:id=""` marks an action without a target (media play, end
+        // show); it names no relationship.
+        if name.uri == @oxml.office_relationships_ns &&
+          name.local_name == "id" &&
+          !value.is_empty() {
+          return Some(value)
+        }
+      }
+    }
+  }
+  None
+}

@@ -21,6 +21,11 @@ pub fn Theme::serialize(self : Theme) -> FixedArray[Byte] raise ThemeError {
 fn serialize_theme_xml(t : Theme) -> String raise @xml.XmlError {
   let w = @xml.XmlWriter::new()
   let ctx = @oxml.WriteCtx::with_well_known_prefixes()
+  // Only `a` is declared on <a:theme>. `p` and `r` (for example
+  // `r:embed` on a blip fill in the format scheme) are bound where a
+  // captured element uses them.
+  ctx.forget_namespace(@oxml.presentation_ns)
+  ctx.forget_namespace(@oxml.office_relationships_ns)
   w.bind_namespace("a", @oxml.drawing_ns)
   w.xml_declaration()
   w.start_element(@xml.QName::new(@oxml.drawing_ns, "theme"))
@@ -30,9 +35,12 @@ fn serialize_theme_xml(t : Theme) -> String raise @xml.XmlError {
   }
   write_theme_elements(w, ctx, t)
   // Theme-level extensions: <a:objectDefaults>, <a:extraClrSchemeLst>,
-  // any captured `<a:fmtScheme>`, foreign-namespace, etc.
+  // <a:custClrLst>, <a:extLst>, foreign-namespace, etc. A captured
+  // <a:fmtScheme> belongs to <a:themeElements> and was written there.
   for ext in t.extension {
-    @oxml.write_xml_element(w, ctx, ext)
+    if !is_theme_elements_child(ext) {
+      @oxml.write_xml_element(w, ctx, ext)
+    }
   }
   w.end_element()
   w.to_string()
@@ -47,7 +55,25 @@ fn write_theme_elements(
   w.start_element(@xml.QName::new(@oxml.drawing_ns, "themeElements"))
   write_color_scheme(w, ctx, t.color_scheme)
   write_font_scheme(w, ctx, t.font_scheme)
+  // <a:fmtScheme> (the required third child of CT_BaseStyles) and any
+  // <a:extLst>, in their original order.
+  for ext in t.elements_extension {
+    @oxml.write_xml_element(w, ctx, ext)
+  }
+  // An <a:fmtScheme> a caller put in `Theme.extension` belongs here too.
+  for ext in t.extension {
+    if is_theme_elements_child(ext) {
+      @oxml.write_xml_element(w, ctx, ext)
+    }
+  }
   w.end_element()
+}
+
+///|
+/// Whether a captured extension element is a child of `<a:themeElements>`
+/// rather than of `<a:theme>`.
+fn is_theme_elements_child(el : @xml.XmlElement) -> Bool {
+  el.name.uri == @oxml.drawing_ns && el.name.local_name == "fmtScheme"
 }
 
 ///|

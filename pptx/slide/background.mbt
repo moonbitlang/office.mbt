@@ -87,3 +87,49 @@ pub fn Slide::with_background_ref(
 pub fn Slide::without_background(self : Slide) -> Slide {
   { ..self, background: None, }
 }
+
+///|
+/// The background as a `<p:bg>` element, for parts that keep their common
+/// slide data as captured XML (slide masters and layouts).
+pub fn Background::to_xml_element(
+  self : Background,
+) -> @xml.XmlElement raise SlideError {
+  let xml = background_xml(self) catch { e => raise wrap_xml(e) }
+  let r = @xml.XmlReader::new(xml)
+  guard next_event(r) is StartElement(_, _) else {
+    raise Malformed("background: expected <p:cSld>")
+  }
+  guard next_event(r) is StartElement(name, attrs) else {
+    raise Malformed("background: expected <p:bg>")
+  }
+  collect_subtree_unknown(r, name, attrs)
+}
+
+///|
+/// Read a captured `<p:bg>` element.
+pub fn Background::from_xml_element(
+  el : @xml.XmlElement,
+) -> Background raise SlideError {
+  let r = @xml.XmlReader::new(serialize_standalone_xml(el))
+  guard next_event(r) is StartElement(_, _) else {
+    raise Malformed("background: expected <p:bg>")
+  }
+  parse_bg(r)
+}
+
+///|
+/// `<p:bg>` inside a `<p:cSld>` that declares the namespaces it uses.
+fn background_xml(bg : Background) -> String raise @xml.XmlError {
+  let w = @xml.XmlWriter::new()
+  let ctx = @oxml.WriteCtx::with_well_known_prefixes()
+  w.bind_namespace("p", @oxml.presentation_ns)
+  w.bind_namespace("a", @oxml.drawing_ns)
+  w.bind_namespace("r", @oxml.office_relationships_ns)
+  w.start_element(@xml.QName::new(@oxml.presentation_ns, "cSld"))
+  w.namespace_attr("p", @oxml.presentation_ns)
+  w.namespace_attr("a", @oxml.drawing_ns)
+  w.namespace_attr("r", @oxml.office_relationships_ns)
+  write_bg(w, ctx, bg)
+  w.end_element()
+  w.to_string()
+}

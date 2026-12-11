@@ -105,6 +105,19 @@ fn write_shape(
   ctx : @oxml.WriteCtx,
   shape : Shape,
 ) -> Unit raise @xml.XmlError {
+  if shape.has_math() {
+    return write_math_alternate(w, ctx, shape, write_shape_body)
+  }
+  write_shape_body(w, ctx, shape)
+}
+
+///|
+/// Write a shape's own element (no markup-compatibility wrapper).
+fn write_shape_body(
+  w : @xml.XmlWriter,
+  ctx : @oxml.WriteCtx,
+  shape : Shape,
+) -> Unit raise @xml.XmlError {
   match shape {
     AutoShape(s) => write_auto_shape(w, ctx, s)
     Picture(p) => write_picture(w, ctx, p)

@@ -188,6 +188,7 @@ pub(all) struct AutoShape {
 }
 pub fn AutoShape::ellipse(id~ : Int32, name~ : String, x~ : @units.Emu, y~ : @units.Emu, cx~ : @units.Emu, cy~ : @units.Emu) -> Self
 pub fn AutoShape::equal(Self, Self) -> Bool
+pub fn AutoShape::is_text_box(Self) -> Bool
 pub fn AutoShape::not_equal(Self, Self) -> Bool
 pub fn AutoShape::of_preset(id~ : Int32, name~ : String, PresetShape, x~ : @units.Emu, y~ : @units.Emu, cx~ : @units.Emu, cy~ : @units.Emu) -> Self
 pub fn AutoShape::rect(id~ : Int32, name~ : String, x~ : @units.Emu, y~ : @units.Emu, cx~ : @units.Emu, cy~ : @units.Emu) -> Self
@@ -211,8 +212,10 @@ pub(all) enum Background {
   StyleReference(Int32, @oxml.Color)
 }
 pub fn Background::equal(Self, Self) -> Bool
+pub fn Background::from_xml_element(@xml.XmlElement) -> Self raise SlideError
 pub fn Background::not_equal(Self, Self) -> Bool
 pub fn Background::to_repr(Self) -> @debug.Repr
+pub fn Background::to_xml_element(Self) -> @xml.XmlElement raise SlideError
 
 #derive(Eq, @debug.Debug)
 pub struct BackgroundProperties {
@@ -243,6 +246,12 @@ pub fn BodyProperties::default() -> Self
 pub fn BodyProperties::equal(Self, Self) -> Bool
 pub fn BodyProperties::not_equal(Self, Self) -> Bool
 pub fn BodyProperties::to_repr(Self) -> @debug.Repr
+pub fn BodyProperties::with_anchor(Self, Anchor) -> Self
+pub fn BodyProperties::with_auto_fit(Self, AutoFit) -> Self
+pub fn BodyProperties::with_insets(Self, left? : @units.Emu, top? : @units.Emu, right? : @units.Emu, bottom? : @units.Emu) -> Self
+pub fn BodyProperties::with_rotation(Self, @units.Angle) -> Self
+pub fn BodyProperties::with_vertical_text(Self, VerticalText) -> Self
+pub fn BodyProperties::with_wrap(Self, WrapKind) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Bullet {
@@ -254,6 +263,34 @@ pub(all) enum Bullet {
 pub fn Bullet::equal(Self, Self) -> Bool
 pub fn Bullet::not_equal(Self, Self) -> Bool
 pub fn Bullet::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BulletColor {
+  BulletColorFollowText
+  BulletColorOf(@oxml.Color)
+}
+pub fn BulletColor::equal(Self, Self) -> Bool
+pub fn BulletColor::not_equal(Self, Self) -> Bool
+pub fn BulletColor::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BulletFont {
+  BulletFontFollowText
+  BulletFontTypeface(TextFont)
+}
+pub fn BulletFont::equal(Self, Self) -> Bool
+pub fn BulletFont::not_equal(Self, Self) -> Bool
+pub fn BulletFont::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BulletSize {
+  BulletSizeFollowText
+  BulletSizePercent(@units.Percentage)
+  BulletSizePoints(@units.Pt)
+}
+pub fn BulletSize::equal(Self, Self) -> Bool
+pub fn BulletSize::not_equal(Self, Self) -> Bool
+pub fn BulletSize::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum CapsKind {
@@ -442,6 +479,17 @@ pub fn ListStyle::not_equal(Self, Self) -> Bool
 pub fn ListStyle::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) struct MathZone {
+  omml : @xml.XmlElement
+  fallback : Run
+}
+pub fn MathZone::equal(Self, Self) -> Bool
+pub fn MathZone::new(@xml.XmlElement, String, properties? : RunProperties) -> Self
+pub fn MathZone::not_equal(Self, Self) -> Bool
+pub fn MathZone::plain_text(Self) -> String
+pub fn MathZone::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) struct MediaInfo {
   kind : MediaKind
   link_id : String
@@ -521,6 +569,7 @@ pub(all) enum ParagraphContent {
   RunContent(Run)
   Break(RunProperties)
   FieldContent(Field)
+  MathContent(MathZone)
 }
 pub fn ParagraphContent::equal(Self, Self) -> Bool
 pub fn ParagraphContent::not_equal(Self, Self) -> Bool
@@ -535,6 +584,9 @@ pub(all) struct ParagraphProperties {
   line_spacing : TextSpacing?
   space_before : TextSpacing?
   space_after : TextSpacing?
+  bullet_color : BulletColor?
+  bullet_size : BulletSize?
+  bullet_font : BulletFont?
   bullet : Bullet?
   rtl : Bool?
   extension : Array[@xml.XmlElement]
@@ -955,10 +1007,14 @@ pub(all) enum Shape {
   GraphicFrame(GraphicFrame)
   Unknown(@xml.XmlElement)
 }
+pub fn Shape::click_rid(Self) -> String?
 pub fn Shape::equal(Self, Self) -> Bool
 pub fn Shape::id(Self) -> Int32?
+pub fn Shape::is_alternate_content(Self) -> Bool
+pub fn Shape::math_choice(Self) -> Self?
 pub fn Shape::name(Self) -> String?
 pub fn Shape::not_equal(Self, Self) -> Bool
+pub fn Shape::resolve_alternate_content(Self) -> Self?
 pub fn Shape::to_repr(Self) -> @debug.Repr
 pub fn Shape::with_id(Self, Int32) -> Self
 
@@ -1141,6 +1197,7 @@ pub fn TableRow::equal(Self, Self) -> Bool
 pub fn TableRow::not_equal(Self, Self) -> Bool
 pub fn TableRow::of_cells(Array[TableCell], height~ : @units.Emu) -> Self
 pub fn TableRow::to_repr(Self) -> @debug.Repr
+pub fn TableRow::with_cells(Self, Array[TableCell]) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum TableStylePreset {
@@ -1253,6 +1310,19 @@ pub fn TextBody::of_styled_text(String, RunProperties) -> Self
 pub fn TextBody::of_text(String) -> Self
 pub fn TextBody::plain_text(Self) -> String
 pub fn TextBody::to_repr(Self) -> @debug.Repr
+pub fn TextBody::with_body_properties(Self, BodyProperties) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TextFont {
+  typeface : String
+  panose : String?
+  pitch_family : Int32?
+  charset : Int32?
+}
+pub fn TextFont::equal(Self, Self) -> Bool
+pub fn TextFont::new(String) -> Self
+pub fn TextFont::not_equal(Self, Self) -> Bool
+pub fn TextFont::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum TextSpacing {

@@ -56,6 +56,7 @@ fn ReadBudget::paragraph_text(
     size += match content {
       RunContent(run) => run.text.length()
       FieldContent(field) => field.text.length()
+      MathContent(math) => math.plain_text().length()
       Break(_) => 1
     }
   }
@@ -92,6 +93,12 @@ fn shape_text(
       Group(group) =>
         for i = group.children.length() - 1; i >= 0; i = i - 1 {
           pending.push(group.children[i])
+        }
+      // Equations and other markup-compatibility wrappers: read the
+      // equation choice, or the fallback shape.
+      Unknown(_) =>
+        if shape.resolve_alternate_content() is Some(resolved) {
+          pending.push(resolved)
         }
       GraphicFrame(frame) =>
         if frame.content is TableContent(table) {

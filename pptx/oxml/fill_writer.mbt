@@ -89,18 +89,9 @@ fn write_gradient_fill(
       )
       w.end_element()
     }
-    PathRect | PathCircle | PathShape => {
-      w.start_element(@xml.QName::new(drawing_ns, "path"))
-      let path_val = match g.direction {
-        PathRect => "rect"
-        PathCircle => "circle"
-        PathShape => "shape"
-        // Unreachable — outer match handles linear separately.
-        _ => "rect"
-      }
-      w.attribute(@xml.QName::unqualified("path"), path_val)
-      w.end_element()
-    }
+    PathRect(rect) => write_path_shade(w, "rect", rect)
+    PathCircle(rect) => write_path_shade(w, "circle", rect)
+    PathShape(rect) => write_path_shade(w, "shape", rect)
   }
   // Extension tail (e.g. <a:tileRect>).
   for ext in g.extension {
@@ -269,4 +260,21 @@ fn tile_alignment_to_xml(a : TileAlignment) -> String {
     AlignBottom => "b"
     AlignBottomRight => "br"
   }
+}
+
+///|
+/// Emit `<a:path path="…">` with its optional `<a:fillToRect>` child.
+fn write_path_shade(
+  w : @xml.XmlWriter,
+  path : String,
+  fill_to_rect : FillRect?,
+) -> Unit raise @xml.XmlError {
+  w.start_element(@xml.QName::new(drawing_ns, "path"))
+  w.attribute(@xml.QName::unqualified("path"), path)
+  if fill_to_rect is Some(rect) {
+    w.start_element(@xml.QName::new(drawing_ns, "fillToRect"))
+    write_rect_attrs(w, rect.left, rect.top, rect.right, rect.bottom)
+    w.end_element()
+  }
+  w.end_element()
 }

@@ -82,6 +82,8 @@ pub let diagram_ns : String
 
 pub let doc_props_vtypes_ns : String
 
+pub let drawing_2010_ns : String
+
 pub let drawing_ns : String
 
 pub let dublin_core_ns : String
@@ -99,6 +101,10 @@ pub let graphic_data_chart_uri : String
 pub let graphic_data_diagram_uri : String
 
 pub let graphic_data_table_uri : String
+
+pub let markup_compatibility_ns : String
+
+pub let math_ns : String
 
 pub let media_ext_uri : String
 
@@ -152,7 +158,11 @@ pub fn write_stroke_with_local_name(@xml.XmlWriter, WriteCtx, Stroke, String) ->
 
 pub fn write_xml_element(@xml.XmlWriter, WriteCtx, @xml.XmlElement) -> Unit raise @xml.XmlError
 
+pub let xml_ns : String
+
 pub let xml_schema_instance_ns : String
+
+pub fn xml_tokens(String) -> Array[String]
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -310,6 +320,8 @@ pub fn Color::scheme(@units.ThemeColor) -> Self
 pub fn Color::srgb(@units.RgbColor) -> Self
 pub fn Color::to_repr(Self) -> @debug.Repr
 pub fn Color::to_string(Self) -> String
+pub fn Color::with_alpha(Self, @units.Percentage) -> Self
+pub fn Color::with_transform(Self, @units.ColorTransform) -> Self
 pub impl Show for Color
 
 #derive(Eq, @debug.Debug)
@@ -342,6 +354,15 @@ pub fn CompoundLine::not_equal(Self, Self) -> Bool
 pub fn CompoundLine::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) struct DashStop {
+  dash : @units.Percentage
+  space : @units.Percentage
+}
+pub fn DashStop::equal(Self, Self) -> Bool
+pub fn DashStop::not_equal(Self, Self) -> Bool
+pub fn DashStop::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum DashStyle {
   DashSolid
   DashDot
@@ -354,6 +375,7 @@ pub(all) enum DashStyle {
   DashSysDot
   DashSysDashDot
   DashSysDashDotDot
+  DashCustom(Array[DashStop])
 }
 pub fn DashStyle::equal(Self, Self) -> Bool
 pub fn DashStyle::from_xml(String) -> Self?
@@ -434,9 +456,9 @@ pub fn Gradient::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub(all) enum GradientDirection {
   Linear(@units.Angle, Bool)
-  PathRect
-  PathCircle
-  PathShape
+  PathRect(FillRect?)
+  PathCircle(FillRect?)
+  PathShape(FillRect?)
 }
 pub fn GradientDirection::equal(Self, Self) -> Bool
 pub fn GradientDirection::not_equal(Self, Self) -> Bool
@@ -737,6 +759,8 @@ pub struct WriteCtx {
   // private fields
 }
 pub fn WriteCtx::bind_namespace(Self, String, String) -> Unit
+pub fn WriteCtx::forget_namespace(Self, String) -> Unit
+pub fn WriteCtx::prefix_of(Self, String) -> String?
 pub fn WriteCtx::with_well_known_prefixes() -> Self
 
 // Type aliases

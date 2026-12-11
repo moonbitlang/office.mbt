@@ -331,3 +331,125 @@ test "picture with_hyperlink_to_slide: rt_slide rel + ppaction jump" {
   )
   debug_inspect(rels.find("slide2.xml") is Some(_), content="true")
 }
+
+///|
+test "hyperlink_target: shape and run links survive save and open" {
+  let prs = @presentation.Presentation::new()
+  let _ = prs.add_slide_mut(0)
+  let _ = prs.add_slide_mut(0)
+  let _ = prs.add_slide_mut(0)
+  let to_url = @slide.AutoShape::rect(
+    id=2,
+    name="url",
+    x=Emu(0L),
+    y=Emu(0L),
+    cx=Emu(1_000_000L),
+    cy=Emu(1_000_000L),
+  ).with_hyperlink(url="https://example.com/a")
+  // A forward jump to the last slide.
+  let to_slide = @slide.AutoShape::rect(
+    id=3,
+    name="jump",
+    x=Emu(0L),
+    y=Emu(1_000_000L),
+    cx=Emu(1_000_000L),
+    cy=Emu(1_000_000L),
+  ).with_hyperlink_to_slide(slide_idx=2)
+  let run_link = @slide.RunProperties::default().with_hyperlink(
+    "https://example.com/run",
+  )
+  let text = @slide.AutoShape::textbox(
+    id=4,
+    name="text",
+    x=Emu(0L),
+    y=Emu(2_000_000L),
+    cx=Emu(1_000_000L),
+    cy=Emu(500_000L),
+    "",
+  ).with_text_body(@slide.TextBody::of_styled_text("go", run_link))
+  prs.update_slide_mut(
+    0,
+    prs.slides()[0]
+    .with_shape(AutoShape(to_url))
+    .with_shape(AutoShape(to_slide))
+    .with_shape(AutoShape(text)),
+  )
+  let reopened = @presentation.Presentation::open(prs.save())
+  let shapes = reopened.slides()[0].shapes
+  let targets = []
+  for shape in shapes {
+    match shape.click_rid() {
+      Some(rid) => targets.push(reopened.hyperlink_target(0, rid))
+      None => ()
+    }
+  }
+  guard shapes[2] is AutoShape({ text_body: Some(body), .. }) else {
+    fail("expected the text box")
+  }
+  guard body.paragraphs[0].content[0] is RunContent(run) else {
+    fail("expected a text run")
+  }
+  let run_rid = run.properties.hyperlink_click.unwrap()
+  targets.push(reopened.hyperlink_target(0, run_rid))
+  targets.push(reopened.hyperlink_target(0, "rIdMissing"))
+  debug_inspect(
+    targets,
+    content=(
+      #|[
+      #|  Some(ExternalUrl("https://example.com/a")),
+      #|  Some(InternalSlide(2)),
+      #|  Some(ExternalUrl("https://example.com/run")),
+      #|  None,
+      #|]
+    ),
+  )
+}
+
+///|
+test "hyperlinks in table cells are resolved" {
+  let prs = @presentation.Presentation::new()
+  let _ = prs.add_slide_mut(0)
+  let _ = prs.add_slide_mut(0)
+  let link = @slide.RunProperties::default().with_hyperlink(
+    "https://example.com/cell",
+  )
+  let jump = @slide.RunProperties::default().with_hyperlink_to_slide(1)
+  let cell = (props : @slide.RunProperties) => @slide.TableCell::{
+    ..@slide.TableCell::of_text(""),
+    text_body: Some(@slide.TextBody::of_styled_text("x", props)),
+  }
+  let table = @slide.Table::of_rows(
+    [@slide.TableRow::of_cells([cell(link), cell(jump)], height=Emu(400_000L))],
+    col_widths=[Emu(1_000_000L), Emu(1_000_000L)],
+  )
+  let frame = @slide.GraphicFrame::of_table(
+    id=2,
+    name="T",
+    x=Emu(0L),
+    y=Emu(0L),
+    cx=Emu(2_000_000L),
+    cy=Emu(400_000L),
+    table,
+  )
+  prs.update_slide_mut(0, prs.slides()[0].with_shape(GraphicFrame(frame)))
+  let reopened = @presentation.Presentation::open(prs.save())
+  guard reopened.slides()[0].shapes[0]
+    is GraphicFrame({ content: TableContent(t), .. }) else {
+    fail("expected the table")
+  }
+  let targets = t.rows[0].cells.map(c => {
+    guard c.text_body.unwrap().paragraphs[0].content[0] is RunContent(run) else {
+      abort("expected a run")
+    }
+    reopened.hyperlink_target(0, run.properties.hyperlink_click.unwrap())
+  })
+  debug_inspect(
+    targets,
+    content=(
+      #|[
+      #|  Some(ExternalUrl("https://example.com/cell")),
+      #|  Some(InternalSlide(1)),
+      #|]
+    ),
+  )
+}

@@ -60,16 +60,15 @@ test "Theme::serialize: fontScheme major/minor + script overrides preserved" {
 
 ///|
 test "Theme::serialize: theme-level extensions preserved" {
-  // `<a:fmtScheme>`, `<a:objectDefaults>`, `<a:extraClrSchemeLst>` are
-  // not modeled and ride on `Theme.extension`. Round-trip via
-  // `serialize` → `parse` keeps them.
+  // `<a:fmtScheme>` (inside themeElements), `<a:objectDefaults>` and
+  // `<a:extraClrSchemeLst>` are not modeled. Round-trip via `serialize` →
+  // `parse` keeps each with its parent.
   let t1 = roundtrip_theme(office_like_theme())
-  // The fixture has all three plus the fmtScheme captured inside
-  // themeElements (which goes into theme.extension).
-  // Order isn't guaranteed across the read/write boundary; check
-  // presence by local-name membership.
+  debug_inspect(
+    t1.elements_extension.map(e => e.name.local_name),
+    content="[\"fmtScheme\"]",
+  )
   let names = t1.extension.map(e => e.name.local_name)
-  debug_inspect(names.contains("fmtScheme"), content="true")
   debug_inspect(names.contains("objectDefaults"), content="true")
   debug_inspect(names.contains("extraClrSchemeLst"), content="true")
 }
@@ -103,4 +102,45 @@ test "Theme::serialize: srgbClr slot with modeled transform round-trips" {
   let t1 = roundtrip_theme(@oxml.string_to_bytes(xml))
   debug_inspect(t0 == t1, content="true")
   debug_inspect(t1.color_scheme.accent1.transforms.length(), content="1")
+}
+
+///|
+test "serialize: fmtScheme stays inside themeElements" {
+  let t = roundtrip_theme(office_like_theme())
+  let xml = @oxml.bytes_to_string(t.serialize())
+  let fmt = xml.find("<a:fmtScheme").unwrap()
+  let end = xml.find("</a:themeElements>").unwrap()
+  debug_inspect(fmt < end, content="true")
+}
+
+///|
+test "serialize: themeElements extLst and r:embed in fmtScheme round-trip" {
+  // A textured background style (`r:embed` on a blip) and an extLst inside
+  // themeElements, as Office themes carry.
+  let r_ns = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+  let xml = "<?xml version=\"1.0\"?><a:theme xmlns:a=\"" +
+    drawing +
+    "\" xmlns:r=\"" +
+    r_ns +
+    "\" name=\"T\"><a:themeElements>" +
+    "<a:clrScheme name=\"x\">" +
+    twelve_slots_body() +
+    "</a:clrScheme>" +
+    "<a:fontScheme name=\"x\"><a:majorFont><a:latin typeface=\"A\"/><a:ea typeface=\"\"/><a:cs typeface=\"\"/></a:majorFont><a:minorFont><a:latin typeface=\"B\"/><a:ea typeface=\"\"/><a:cs typeface=\"\"/></a:minorFont></a:fontScheme>" +
+    "<a:fmtScheme name=\"x\"><a:bgFillStyleLst><a:blipFill><a:blip r:embed=\"rId1\"/><a:stretch/></a:blipFill></a:bgFillStyleLst></a:fmtScheme>" +
+    "<a:extLst><a:ext uri=\"{05A4C25C-085E-4340-85A3-A5531E510DB2}\"/></a:extLst>" +
+    "</a:themeElements><a:objectDefaults/></a:theme>"
+  let theme = @theme.Theme::parse(@oxml.string_to_bytes(xml))
+  let out = @oxml.bytes_to_string(theme.serialize())
+  let start = out.find("<a:fmtScheme").unwrap()
+  inspect(
+    out[start:].to_owned(),
+    content=(
+      #|<a:fmtScheme name="x"><a:bgFillStyleLst><a:blipFill><a:blip xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:embed="rId1"/><a:stretch/></a:blipFill></a:bgFillStyleLst></a:fmtScheme><a:extLst><a:ext uri="{05A4C25C-085E-4340-85A3-A5531E510DB2}"/></a:extLst></a:themeElements><a:objectDefaults/></a:theme>
+    ),
+  )
+  debug_inspect(
+    @theme.Theme::parse(@oxml.string_to_bytes(out)) == theme,
+    content="true",
+  )
 }

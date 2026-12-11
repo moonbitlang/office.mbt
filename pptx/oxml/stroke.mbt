@@ -96,9 +96,26 @@ pub fn PenAlignment::from_xml(s : String) -> PenAlignment? {
 }
 
 ///|
-/// Preset dash style (`ST_PresetLineDashVal`, §20.1.10.49). Covers
-/// every value the spec enumerates; rare custom dashes (`<a:custDash>`)
-/// are skipped by the parser for now.
+/// One dash/space pair of a custom dash (`<a:ds d="…" sp="…"/>`). Both
+/// lengths are percentages of the line width (1/1000-percent in XML), so
+/// `{ dash: 300%, space: 100% }` is a dash three line-widths long followed
+/// by a one line-width gap.
+#derive(Eq, Debug)
+pub(all) struct DashStop {
+  dash : @units.Percentage
+  space : @units.Percentage
+}
+
+///|
+pub extend DashStop with @debug.Debug::{to_repr}
+
+///|
+pub extend DashStop with Eq::{not_equal, equal}
+
+///|
+/// Line dash style: one of the presets (`<a:prstDash val="…"/>`,
+/// `ST_PresetLineDashVal`, §20.1.10.49) or a custom pattern
+/// (`DashCustom`, `<a:custDash>`).
 #derive(Eq, Debug)
 pub(all) enum DashStyle {
   DashSolid // "solid"
@@ -112,6 +129,8 @@ pub(all) enum DashStyle {
   DashSysDot // "sysDot"
   DashSysDashDot // "sysDashDot"
   DashSysDashDotDot // "sysDashDotDot"
+  /// `<a:custDash>` with its `<a:ds>` stops, in order.
+  DashCustom(Array[DashStop])
 }
 
 ///|
@@ -121,8 +140,8 @@ pub extend DashStyle with @debug.Debug::{to_repr}
 pub extend DashStyle with Eq::{not_equal, equal}
 
 ///|
-/// Parse `DashStyle` from its OOXML attribute string. Unknown
-/// values return `None`.
+/// Parse a preset `DashStyle` from its `prstDash` attribute string.
+/// Unknown values return `None`.
 pub fn DashStyle::from_xml(s : String) -> DashStyle? {
   match s {
     "solid" => Some(DashSolid)
@@ -251,8 +270,7 @@ pub extend ArrowEnd with Eq::{not_equal, equal}
 /// - `fill` — Line fill (`<a:noFill>` / `<a:solidFill>` / `<a:gradFill>` /
 ///   `<a:pattFill>` — `<a:blipFill>` is legal but virtually never used on
 ///   lines). Reuses the unified `@oxml.Fill` from 3e2.
-/// - `dash` — `<a:prstDash val="…"/>`. The rarely-seen `<a:custDash>` variant
-///   is silently skipped for now.
+/// - `dash` — `<a:prstDash val="…"/>` or `<a:custDash>`.
 /// - `join` — Line-join geometry.
 /// - `head_end` (`<a:headEnd …/>`) — arrow on the start point.
 /// - `tail_end` (`<a:tailEnd …/>`) — arrow on the end point.
@@ -354,6 +372,7 @@ pub fn parse_stroke(
                 e => raise MalformedStroke(e.to_string())
               }
             }
+            "custDash" => dash = Some(DashCustom(parse_custom_dash(r)))
             "round" => {
               join = Some(JoinRound)
               skip_subtree(r) catch {
@@ -423,4 +442,30 @@ fn parse_arrow_end(attrs : Array[(@xml.QName, String)]) -> ArrowEnd {
   let width = enum_attr_opt(attrs, "w", ArrowSize::from_xml)
   let length = enum_attr_opt(attrs, "len", ArrowSize::from_xml)
   { arrow_type, width, length, }
+}
+
+///|
+/// Read the `<a:ds>` children of `<a:custDash>`. Consumes up to and
+/// including `</a:custDash>`; a missing `d` or `sp` attribute reads as 0.
+fn parse_custom_dash(r : @xml.XmlReader) -> Array[DashStop] raise StrokeError {
+  let stops : Array[DashStop] = []
+  while true {
+    let ev = next_event(r) catch { e => raise MalformedStroke(e.to_string()) }
+    match ev {
+      StartElement(child, child_attrs) => {
+        if child.uri == drawing_ns && child.local_name == "ds" {
+          stops.push({
+            dash: pct_attr_opt(child_attrs, "d").unwrap_or(Percentage(0.0)),
+            space: pct_attr_opt(child_attrs, "sp").unwrap_or(Percentage(0.0)),
+          })
+        }
+        skip_subtree(r) catch {
+          e => raise MalformedStroke(e.to_string())
+        }
+      }
+      EndElement(_) => break
+      _ => ()
+    }
+  }
+  stops
 }

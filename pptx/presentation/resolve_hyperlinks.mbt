@@ -87,7 +87,21 @@ fn shape_has_unresolved_hyperlinks(shape : @slide.Shape) -> Bool {
       })
     Picture(p) => shape_hyperlink_unresolved(p.hyperlink)
     Connector(c) => shape_hyperlink_unresolved(c.hyperlink)
-    GraphicFrame(gf) => shape_hyperlink_unresolved(gf.hyperlink)
+    GraphicFrame(gf) =>
+      shape_hyperlink_unresolved(gf.hyperlink) ||
+      (match gf.content {
+        TableContent(table) =>
+          table.rows
+          .iter()
+          .any(row => {
+            row.cells
+            .iter()
+            .any(cell => {
+              cell.text_body is Some(tb) && text_body_has_unresolved(tb)
+            })
+          })
+        _ => false
+      })
     Group(g) => {
       if shape_hyperlink_unresolved(g.hyperlink) {
         return true
@@ -120,6 +134,7 @@ fn text_body_has_unresolved(tb : @slide.TextBody) -> Bool {
         RunContent(r) => r.properties
         Break(rp) => rp
         FieldContent(f) => f.properties
+        MathContent(m) => m.fallback.properties
       }
       if rp.hyperlink_target is Some(_) {
         return true
@@ -160,15 +175,32 @@ fn resolve_shape_hyperlinks(
           Connector({ ..c, hyperlink: Some(resolve_shape_hyperlink(h, ctx)), })
         None => shape
       }
-    GraphicFrame(gf) =>
-      match gf.hyperlink {
-        Some(h) =>
-          GraphicFrame({
-            ..gf,
-            hyperlink: Some(resolve_shape_hyperlink(h, ctx)),
-          })
-        None => shape
+    GraphicFrame(gf) => {
+      let hyperlink = match gf.hyperlink {
+        Some(h) => Some(resolve_shape_hyperlink(h, ctx))
+        None => None
       }
+      // Runs in table cells carry hyperlinks too.
+      let content = match gf.content {
+        TableContent(table) => {
+          let rows = []
+          for row in table.rows {
+            let cells = []
+            for cell in row.cells {
+              let text_body = match cell.text_body {
+                Some(tb) => Some(resolve_text_body_hyperlinks(tb, ctx))
+                None => None
+              }
+              cells.push({ ..cell, text_body, })
+            }
+            rows.push(row.with_cells(cells))
+          }
+          @slide.GraphicFrameContent::TableContent({ ..table, rows, })
+        }
+        other => other
+      }
+      GraphicFrame({ ..gf, hyperlink, content, })
+    }
     Group(g) => {
       let new_hyperlink = match g.hyperlink {
         Some(h) => Some(resolve_shape_hyperlink(h, ctx))
@@ -214,6 +246,11 @@ fn resolve_paragraph_content(
     FieldContent(f) => {
       let new_props = resolve_run_properties(f.properties, ctx)
       FieldContent({ ..f, properties: new_props, })
+    }
+    // A link on an equation lives on its fallback run.
+    MathContent(m) => {
+      let new_props = resolve_run_properties(m.fallback.properties, ctx)
+      MathContent({ ..m, fallback: { ..m.fallback, properties: new_props, }, })
     }
   }
 }
@@ -305,4 +342,46 @@ fn resolve_shape_hyperlink(
       { target: None, click: Some(rid), action, }
     }
   }
+}
+
+///|
+/// Resolve a hyperlink relationship id on the slide at `slide_idx` (as in
+/// `Presentation::slides()`) to its target: an external URL, or the
+/// zero-based index of the slide it jumps to. Returns `None` when the id
+/// is unknown or names something other than a hyperlink or slide.
+///
+/// Use it with run-level `RunProperties::hyperlink_click` and
+/// `Shape::click_rid` to read the links of an opened presentation.
+pub fn Presentation::hyperlink_target(
+  self : Presentation,
+  slide_idx : Int32,
+  rid : String,
+) -> @slide.HyperlinkTarget? raise PptxError {
+  let parts = self.ordered_slide_parts()
+  if slide_idx < 0 || slide_idx >= parts.length() {
+    raise Malformed(
+      "hyperlink_target: slide_idx " +
+      slide_idx.to_string() +
+      " out of range (have " +
+      parts.length().to_string() +
+      " slides)",
+    )
+  }
+  let slide_name = parts[slide_idx].name
+  let rels = self.pkg.relationships_for(slide_name) catch {
+    e => raise OpcFailure(e.to_string())
+  }
+  guard rels.by_id(rid) is Some(rel) else { return None }
+  if rel.rel_type == @opc.rt_hyperlink && rel.target_mode is External {
+    return Some(ExternalUrl(rel.target))
+  }
+  if rel.rel_type == @opc.rt_slide {
+    let target = @opc.resolve_target(slide_name, rel.target, rel.target_mode)
+    for i, part in parts {
+      if part.name == target {
+        return Some(InternalSlide(i))
+      }
+    }
+  }
+  None
 }

@@ -116,12 +116,22 @@ test "Stroke captures custDash and extLst" {
       }
     _ => fail("not a start element")
   }
-  debug_inspect(stroke.extension.length(), content="2")
+  debug_inspect(
+    stroke.extension.length(),
+    content=(
+      #|1
+    ),
+  )
   let names = []
   for el in stroke.extension {
     names.push(el.name.local_name)
   }
-  debug_inspect(names.contains("custDash"), content="true")
+  debug_inspect(
+    names.contains("custDash"),
+    content=(
+      #|false
+    ),
+  )
   debug_inspect(names.contains("extLst"), content="true")
 }
 

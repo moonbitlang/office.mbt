@@ -314,6 +314,19 @@ fn draw_text(
             field.properties,
             kerning,
           )
+        // Equations are laid out as their plain text in the fallback
+        // run's style.
+        MathContent(math) =>
+          append_text(
+            context,
+            builder,
+            spans,
+            advances,
+            end_adjustments,
+            math.plain_text(),
+            math.fallback.properties,
+            kerning,
+          )
         Break(properties) =>
           append_text(
             context, builder, spans, advances, end_adjustments, "\n", properties,
@@ -541,41 +554,32 @@ fn bullet_style(
   text : String,
 ) -> TextStyle raise {
   let mut source = source
-  for extension in paragraph.extension {
-    if extension.name.uri != @oxml.drawing_ns {
-      continue
+  if paragraph.bullet_font is Some(BulletFontTypeface({ typeface: family, .. })) {
+    source = {
+      ..source,
+      latin: Some(family),
+      east_asian: Some(family),
+      complex_script: Some(family),
     }
-    match extension.name.local_name {
-      "buFont" =>
-        if attribute(extension, "typeface") is Some(family) {
-          source = {
-            ..source,
-            latin: Some(family),
-            east_asian: Some(family),
-            complex_script: Some(family),
-          }
-        }
-      "buSzPct" =>
-        if attribute(extension, "val") is Some(value) {
-          let scale = @string.parse_int(value).to_double() / 100000.0
-          source = {
-            ..source,
-            font_size: Some(
-              Pt(
-                source.font_size.map(size => size.value()).unwrap_or(18) * scale,
-              ),
-            ),
-          }
-        }
-      "buSzPts" =>
-        if attribute(extension, "val") is Some(value) {
-          source = {
-            ..source,
-            font_size: Some(Pt(@string.parse_int(value).to_double() / 100.0)),
-          }
-        }
-      _ => ()
-    }
+  }
+  match paragraph.bullet_size {
+    Some(BulletSizePercent(scale)) =>
+      source = {
+        ..source,
+        font_size: Some(
+          Pt(
+            source.font_size.map(size => size.value()).unwrap_or(18) *
+            scale.0 /
+            100.0,
+          ),
+        ),
+      }
+    Some(BulletSizePoints(size)) =>
+      source = { ..source, font_size: Some(size), }
+    Some(BulletSizeFollowText) | None => ()
+  }
+  if paragraph.bullet_color is Some(BulletColorOf(color)) {
+    source = { ..source, fill: Some(SolidFill(color)), }
   }
   let codepoint = text.get_char(0).map(ch => ch.to_int()).unwrap_or(32)
   let style = text_style(
