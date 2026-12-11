@@ -54,6 +54,7 @@ pub(all) struct FontCollection {
 }
 pub fn FontCollection::equal(Self, Self) -> Bool
 pub fn FontCollection::not_equal(Self, Self) -> Bool
+pub fn FontCollection::of_typefaces(String, ea? : String, cs? : String) -> Self
 pub fn FontCollection::to_repr(Self) -> @debug.Repr
 pub fn FontCollection::typeface_for_script(Self, String) -> String
 
