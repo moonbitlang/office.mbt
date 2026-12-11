@@ -6,4 +6,6 @@ import {
   "moonbitlang/pptx/slide",
   "moonbitlang/pptx/smartart",
   "moonbitlang/pptx/units",
+  "moonbitlang/pptx/theme",
+  "moonbitlang/ooxml/xml",
 }

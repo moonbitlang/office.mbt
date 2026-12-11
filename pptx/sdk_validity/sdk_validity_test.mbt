@@ -48,6 +48,22 @@ async test "demo and Apache POI corpus pass the shared OpenXML SDK gate" {
 }
 
 ///|
+async test "editable-export deck passes the OpenXML SDK gate" {
+  with_sdk_directory() <| directory => {
+    let path = "\{directory}/editable.pptx"
+    @afs.write_binary(
+      path,
+      Bytes::from_array(@demos.build_editable_export_deck()),
+      create_mode=CreateNew,
+    )
+    let (code, diagnostic) = validate_pptx(path)
+    debug_inspect(code, content="0") catch {
+      _ => fail(diagnostic)
+    }
+  }
+}
+
+///|
 async test "SmartArt baseline does not hide unrelated presentation schema errors" {
   with_sdk_directory() <| directory => {
     let archive = @opc.Package::open(@demos.build_sample_deck())
