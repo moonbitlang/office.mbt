@@ -133,6 +133,16 @@ pub fn TableRow::of_cells(
 }
 
 ///|
+/// Return a copy of the row with `cells` in place of its cells. The
+/// height and any captured extension XML are kept.
+pub fn TableRow::with_cells(
+  self : TableRow,
+  cells : Array[TableCell],
+) -> TableRow {
+  { ..self, cells, }
+}
+
+///|
 /// Build a table from its rows + column widths.  Caller is
 /// responsible for ensuring every row has `col_widths.length()`
 /// cells (counting covered-merge cells as occupying one column).

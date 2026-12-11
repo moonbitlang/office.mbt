@@ -404,3 +404,52 @@ test "hyperlink_target: shape and run links survive save and open" {
     ),
   )
 }
+
+///|
+test "hyperlinks in table cells are resolved" {
+  let prs = @presentation.Presentation::new()
+  let _ = prs.add_slide_mut(0)
+  let _ = prs.add_slide_mut(0)
+  let link = @slide.RunProperties::default().with_hyperlink(
+    "https://example.com/cell",
+  )
+  let jump = @slide.RunProperties::default().with_hyperlink_to_slide(1)
+  let cell = (props : @slide.RunProperties) => @slide.TableCell::{
+    ..@slide.TableCell::of_text(""),
+    text_body: Some(@slide.TextBody::of_styled_text("x", props)),
+  }
+  let table = @slide.Table::of_rows(
+    [@slide.TableRow::of_cells([cell(link), cell(jump)], height=Emu(400_000L))],
+    col_widths=[Emu(1_000_000L), Emu(1_000_000L)],
+  )
+  let frame = @slide.GraphicFrame::of_table(
+    id=2,
+    name="T",
+    x=Emu(0L),
+    y=Emu(0L),
+    cx=Emu(2_000_000L),
+    cy=Emu(400_000L),
+    table,
+  )
+  prs.update_slide_mut(0, prs.slides()[0].with_shape(GraphicFrame(frame)))
+  let reopened = @presentation.Presentation::open(prs.save())
+  guard reopened.slides()[0].shapes[0]
+    is GraphicFrame({ content: TableContent(t), .. }) else {
+    fail("expected the table")
+  }
+  let targets = t.rows[0].cells.map(c => {
+    guard c.text_body.unwrap().paragraphs[0].content[0] is RunContent(run) else {
+      abort("expected a run")
+    }
+    reopened.hyperlink_target(0, run.properties.hyperlink_click.unwrap())
+  })
+  debug_inspect(
+    targets,
+    content=(
+      #|[
+      #|  Some(ExternalUrl("https://example.com/cell")),
+      #|  Some(InternalSlide(1)),
+      #|]
+    ),
+  )
+}

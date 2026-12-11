@@ -188,6 +188,7 @@ pub(all) struct AutoShape {
 }
 pub fn AutoShape::ellipse(id~ : Int32, name~ : String, x~ : @units.Emu, y~ : @units.Emu, cx~ : @units.Emu, cy~ : @units.Emu) -> Self
 pub fn AutoShape::equal(Self, Self) -> Bool
+pub fn AutoShape::is_text_box(Self) -> Bool
 pub fn AutoShape::not_equal(Self, Self) -> Bool
 pub fn AutoShape::of_preset(id~ : Int32, name~ : String, PresetShape, x~ : @units.Emu, y~ : @units.Emu, cx~ : @units.Emu, cy~ : @units.Emu) -> Self
 pub fn AutoShape::rect(id~ : Int32, name~ : String, x~ : @units.Emu, y~ : @units.Emu, cx~ : @units.Emu, cy~ : @units.Emu) -> Self
@@ -1161,6 +1162,7 @@ pub fn TableRow::equal(Self, Self) -> Bool
 pub fn TableRow::not_equal(Self, Self) -> Bool
 pub fn TableRow::of_cells(Array[TableCell], height~ : @units.Emu) -> Self
 pub fn TableRow::to_repr(Self) -> @debug.Repr
+pub fn TableRow::with_cells(Self, Array[TableCell]) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum TableStylePreset {

@@ -87,7 +87,21 @@ fn shape_has_unresolved_hyperlinks(shape : @slide.Shape) -> Bool {
       })
     Picture(p) => shape_hyperlink_unresolved(p.hyperlink)
     Connector(c) => shape_hyperlink_unresolved(c.hyperlink)
-    GraphicFrame(gf) => shape_hyperlink_unresolved(gf.hyperlink)
+    GraphicFrame(gf) =>
+      shape_hyperlink_unresolved(gf.hyperlink) ||
+      (match gf.content {
+        TableContent(table) =>
+          table.rows
+          .iter()
+          .any(row => {
+            row.cells
+            .iter()
+            .any(cell => {
+              cell.text_body is Some(tb) && text_body_has_unresolved(tb)
+            })
+          })
+        _ => false
+      })
     Group(g) => {
       if shape_hyperlink_unresolved(g.hyperlink) {
         return true
@@ -161,15 +175,32 @@ fn resolve_shape_hyperlinks(
           Connector({ ..c, hyperlink: Some(resolve_shape_hyperlink(h, ctx)), })
         None => shape
       }
-    GraphicFrame(gf) =>
-      match gf.hyperlink {
-        Some(h) =>
-          GraphicFrame({
-            ..gf,
-            hyperlink: Some(resolve_shape_hyperlink(h, ctx)),
-          })
-        None => shape
+    GraphicFrame(gf) => {
+      let hyperlink = match gf.hyperlink {
+        Some(h) => Some(resolve_shape_hyperlink(h, ctx))
+        None => None
       }
+      // Runs in table cells carry hyperlinks too.
+      let content = match gf.content {
+        TableContent(table) => {
+          let rows = []
+          for row in table.rows {
+            let cells = []
+            for cell in row.cells {
+              let text_body = match cell.text_body {
+                Some(tb) => Some(resolve_text_body_hyperlinks(tb, ctx))
+                None => None
+              }
+              cells.push({ ..cell, text_body, })
+            }
+            rows.push(row.with_cells(cells))
+          }
+          @slide.GraphicFrameContent::TableContent({ ..table, rows, })
+        }
+        other => other
+      }
+      GraphicFrame({ ..gf, hyperlink, content, })
+    }
     Group(g) => {
       let new_hyperlink = match g.hyperlink {
         Some(h) => Some(resolve_shape_hyperlink(h, ctx))
