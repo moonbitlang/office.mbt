@@ -13,7 +13,7 @@ keywords = [ "layout", "pagination", "docx", "svg", "pdf", "typesetting" ]
 description = "Paginated document layout engine: format-neutral page-model IR with SVG/PDF backends."
 
 import {
-  "moonbitlang/pptx@0.1.5",
+  "moonbitlang/pptx@0.2.0",
   "moonbitlang/ooxml@0.1.5",
   "moonbitlang/x@0.5.10",
   "moonbitlang/docx2html@0.8.1",
