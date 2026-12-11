@@ -5,25 +5,26 @@
 //   * `themeElements` containing `clrScheme`, `fontScheme`, `fmtScheme`
 //   * optional `objectDefaults`, `extraClrSchemeLst`, `custClrLst`, `extLst`
 //
-// Modelled: `clrScheme` and `fontScheme`. Everything else (`fmtScheme`,
-// `objectDefaults`, `extraClrSchemeLst`, `custClrLst`, `extLst`)
-// round-trips via `Theme.extension`.
+// Modelled: `clrScheme` and `fontScheme`. Everything else round-trips via
+// `Theme.elements_extension` (inside `themeElements`) and `Theme.extension`.
 
 ///|
 /// Parsed `<a:theme>` document. The `name` attribute mirrors the OOXML
 /// `name` on the root element.
 ///
-/// - `extension` — captures any unmodelled child of `<a:theme>`
-///   (`<a:extraClrSchemeLst>`, `<a:custClrLst>`, `<a:extLst>`,
-///   foreign-namespace extensions) **and** any unmodelled child of the nested
-///   `<a:themeElements>` (`<a:fmtScheme>`, `<a:objectDefaults>`). The
-///   original parent is recoverable from the element's `name.uri` /
-///   `name.local_name` when writers re-emit.
+/// - `elements_extension` — unmodelled children of `<a:themeElements>`
+///   (`<a:fmtScheme>`, `<a:extLst>`, foreign-namespace extensions), written
+///   back inside it after the font scheme.
+/// - `extension` — unmodelled children of `<a:theme>` (`<a:objectDefaults>`,
+///   `<a:extraClrSchemeLst>`, `<a:custClrLst>`, `<a:extLst>`,
+///   foreign-namespace extensions). An `<a:fmtScheme>` placed here is
+///   written inside `<a:themeElements>`.
 #derive(Eq, Debug)
 pub(all) struct Theme {
   name : String
   color_scheme : ColorScheme
   font_scheme : FontScheme
+  elements_extension : Array[@xml.XmlElement]
   extension : Array[@xml.XmlElement]
 }
 

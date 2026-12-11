@@ -224,25 +224,27 @@ test "parse: unsupported color element rejected" {
 test "theme captures fmtScheme/objectDefaults/extraClrSchemeLst" {
   let theme = @theme.Theme::parse(office_like_theme())
   // The fixture has:
-  //   <a:fmtScheme> inside <a:themeElements> → folded onto Theme.extension
-  //   <a:objectDefaults/>                    → captured here too
-  //   <a:extraClrSchemeLst/>                 → and here
-  // Total: 3 distinct unmodelled children survive.
+  //   <a:fmtScheme> inside <a:themeElements> → Theme.elements_extension
+  //   <a:objectDefaults/>                    → Theme.extension
+  //   <a:extraClrSchemeLst/>                 → Theme.extension
+  debug_inspect(
+    theme.elements_extension.map(el => el.name.local_name),
+    content="[\"fmtScheme\"]",
+  )
   let names = []
   for el in theme.extension {
     names.push(el.name.local_name)
   }
-  debug_inspect(names.contains("fmtScheme"), content="true")
   debug_inspect(names.contains("objectDefaults"), content="true")
   debug_inspect(names.contains("extraClrSchemeLst"), content="true")
-  debug_inspect(theme.extension.length(), content="3")
+  debug_inspect(theme.extension.length(), content="2")
 }
 
 ///|
 test "fmtScheme subtree is preserved verbatim" {
   let theme = @theme.Theme::parse(office_like_theme())
   let mut fmt_scheme : @xml.XmlElement? = None
-  for el in theme.extension {
+  for el in theme.elements_extension {
     if el.name.local_name == "fmtScheme" {
       fmt_scheme = Some(el)
     }

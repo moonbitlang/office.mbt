@@ -40,6 +40,7 @@ fn parse_theme_xml(xml : String) -> Theme raise ThemeError {
   let mut color_scheme : ColorScheme? = None
   let mut font_scheme : FontScheme? = None
   let extension : Array[@xml.XmlElement] = []
+  let elements_extension : Array[@xml.XmlElement] = []
   // Walk children of <a:theme>.
   while true {
     let event = next_event(r)
@@ -50,7 +51,7 @@ fn parse_theme_xml(xml : String) -> Theme raise ThemeError {
         } else {
           match child.local_name {
             "themeElements" => {
-              let (cs, fs) = parse_theme_elements(r, extension)
+              let (cs, fs) = parse_theme_elements(r, elements_extension)
               color_scheme = Some(cs)
               font_scheme = Some(fs)
             }
@@ -64,7 +65,13 @@ fn parse_theme_xml(xml : String) -> Theme raise ThemeError {
   }
   match (color_scheme, font_scheme) {
     (Some(cs), Some(fs)) =>
-      { name, color_scheme: cs, font_scheme: fs, extension, }
+      {
+        name,
+        color_scheme: cs,
+        font_scheme: fs,
+        elements_extension,
+        extension,
+      }
     (None, _) => raise MalformedTheme("theme is missing <a:clrScheme>")
     (_, None) => raise MalformedTheme("theme is missing <a:fontScheme>")
   }

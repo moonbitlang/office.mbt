@@ -98,6 +98,7 @@ pub(all) struct Theme {
   name : String
   color_scheme : ColorScheme
   font_scheme : FontScheme
+  elements_extension : Array[@xml.XmlElement]
   extension : Array[@xml.XmlElement]
 }
 pub fn Theme::equal(Self, Self) -> Bool
