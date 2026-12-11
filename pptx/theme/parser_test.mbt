@@ -310,3 +310,19 @@ fn twelve_slots_body() -> String {
   "<a:hlink><a:srgbClr val=\"112233\"/></a:hlink>" +
   "<a:folHlink><a:srgbClr val=\"112233\"/></a:folHlink>"
 }
+
+///|
+test "format_scheme finds the fmtScheme parsed inside themeElements" {
+  let theme = @theme.Theme::parse(office_like_theme())
+  debug_inspect(
+    theme.format_scheme().map(el => el.name.local_name),
+    content="Some(\"fmtScheme\")",
+  )
+  // A caller-built theme with the fmtScheme in `extension` works too.
+  let moved = {
+    ..theme,
+    extension: [..theme.elements_extension, ..theme.extension],
+    elements_extension: [],
+  }
+  debug_inspect(moved.format_scheme() is Some(_), content="true")
+}

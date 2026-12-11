@@ -18,10 +18,7 @@ fn draw_background(
     }
     StyleReference(index, placeholder) => {
       guard context.theme is Some(theme) &&
-        theme.extension
-        .iter()
-        .find_first(element => element.name.local_name == "fmtScheme")
-        is Some(format) else {
+        theme.format_scheme() is Some(format) else {
         raise InvalidPresentation(
           "background style without a theme format scheme",
         )

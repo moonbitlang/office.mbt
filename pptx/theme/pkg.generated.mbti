@@ -102,6 +102,7 @@ pub(all) struct Theme {
   extension : Array[@xml.XmlElement]
 }
 pub fn Theme::equal(Self, Self) -> Bool
+pub fn Theme::format_scheme(Self) -> @xml.XmlElement?
 pub fn Theme::not_equal(Self, Self) -> Bool
 pub fn Theme::parse(FixedArray[Byte]) -> Self raise ThemeError
 pub fn Theme::serialize(Self) -> FixedArray[Byte] raise ThemeError
