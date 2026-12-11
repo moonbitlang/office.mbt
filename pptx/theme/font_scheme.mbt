@@ -225,3 +225,14 @@ pub fn FontScheme::resolve_typeface(
       }
   }
 }
+
+///|
+/// A theme font family with one typeface for Latin text and, optionally,
+/// East Asian (`ea`) and complex-script (`cs`) text.
+pub fn FontCollection::of_typefaces(
+  latin : String,
+  ea~ : String = "",
+  cs~ : String = "",
+) -> FontCollection {
+  { latin, ea, cs, scripts: [], extension: [], }
+}
