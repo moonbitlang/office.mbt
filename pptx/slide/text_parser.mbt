@@ -176,7 +176,12 @@ fn parse_paragraph(r : @xml.XmlReader) -> Paragraph raise SlideError {
     match ev {
       StartElement(child, child_attrs) =>
         if child.uri == @oxml.drawing_2010_ns && child.local_name == "m" {
-          content.push(MathContent(parse_math_zone(r)))
+          let el = collect_subtree_unknown(r, child, child_attrs)
+          match math_zone_of_element(el) {
+            Some(zone) => content.push(MathContent(zone))
+            // An equation without OMML is kept as captured XML.
+            None => extension.push(el)
+          }
         } else if child.uri != @oxml.drawing_ns {
           extension.push(collect_subtree_unknown(r, child, child_attrs))
         } else {
@@ -252,28 +257,41 @@ fn parse_paragraph_properties(
               bullet_color = Some(BulletColorFollowText)
               skip_subtree(r)
             }
-            "buClr" => bullet_color = Some(BulletColorOf(parse_bu_clr(r)))
+            "buClr" => {
+              let el = collect_subtree_unknown(r, child, child_attrs)
+              match bullet_color_of_element(el) {
+                Some(color) => bullet_color = Some(BulletColorOf(color))
+                // No readable colour: keep the element as captured XML.
+                None => extension.push(el)
+              }
+            }
             "buSzTx" => {
               bullet_size = Some(BulletSizeFollowText)
               skip_subtree(r)
             }
-            "buSzPct" => {
-              bullet_size = Some(
-                BulletSizePercent(
-                  @units.Percentage::from_ooxml(
-                    parse_int_attr_default(child_attrs, "val", 100_000),
-                  ),
-                ),
-              )
-              skip_subtree(r)
-            }
-            "buSzPts" => {
-              let hundredths = parse_int_attr_default(child_attrs, "val", 0)
-              bullet_size = Some(
-                BulletSizePoints(Pt(hundredths.to_double() / 100.0)),
-              )
-              skip_subtree(r)
-            }
+            "buSzPct" =>
+              match @oxml.pct_attr_opt(child_attrs, "val") {
+                Some(pct) => {
+                  bullet_size = Some(BulletSizePercent(pct))
+                  skip_subtree(r)
+                }
+                None =>
+                  extension.push(collect_subtree_unknown(r, child, child_attrs))
+              }
+            "buSzPts" =>
+              match
+                @oxml.optional_attr(child_attrs, "val").bind(
+                  @oxml.parse_signed_int,
+                ) {
+                Some(hundredths) => {
+                  bullet_size = Some(
+                    BulletSizePoints(Pt(hundredths.to_double() / 100.0)),
+                  )
+                  skip_subtree(r)
+                }
+                None =>
+                  extension.push(collect_subtree_unknown(r, child, child_attrs))
+              }
             "buFontTx" => {
               bullet_font = Some(BulletFontFollowText)
               skip_subtree(r)
@@ -321,28 +339,23 @@ fn parse_paragraph_properties(
 }
 
 ///|
-/// Parse the colour inside `<a:buClr>` (the reader is past its start tag).
-fn parse_bu_clr(r : @xml.XmlReader) -> @oxml.Color raise SlideError {
-  let mut found : @oxml.Color? = None
-  while true {
-    let ev = next_event(r)
-    match ev {
-      StartElement(child, child_attrs) =>
-        if child.uri == @oxml.drawing_ns && found is None {
-          found = Some(
-            @oxml.parse_color_element(r, child, child_attrs) catch {
-              e => raise Malformed("buClr: " + e.to_string())
-            },
-          )
-        } else {
-          skip_subtree(r)
-        }
-      EndElement(_) => break
-      _ => ()
+/// The colour inside a captured `<a:buClr>`, if it has a readable one.
+fn bullet_color_of_element(el : @xml.XmlElement) -> @oxml.Color? {
+  for node in el.children {
+    guard node is Element(child) && child.name.uri == @oxml.drawing_ns else {
+      continue
+    }
+    let xml = serialize_standalone_xml(child) catch { _ => return None }
+    let r = @xml.XmlReader::new(xml)
+    let first = next_event(r) catch { _ => return None }
+    guard first is StartElement(name, attrs) else { return None }
+    return try @oxml.parse_color_element(r, name, attrs) catch {
+      _ => None
+    } noraise {
+      c => Some(c)
     }
   }
-  guard found is Some(color) else { raise Malformed("buClr has no colour") }
-  color
+  None
 }
 
 ///|

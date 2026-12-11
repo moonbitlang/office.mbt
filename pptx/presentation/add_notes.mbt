@@ -29,7 +29,16 @@ pub fn Presentation::set_notes_mut(
 ) -> Unit raise PptxError {
   let paragraphs = text
     .split("\n")
-    .map(line => @slide.Paragraph::of_text(line.to_owned()))
+    .map(line => {
+      let line = line.to_owned()
+      // CRLF input: drop the carriage return.
+      let line = if line.has_suffix("\r") {
+        line.exact_view(start=0, end=line.length() - 1).to_owned()
+      } else {
+        line
+      }
+      @slide.Paragraph::of_text(line)
+    })
     .to_array()
   self.set_notes_paragraphs_mut(slide_idx, paragraphs)
 }
@@ -39,6 +48,9 @@ pub fn Presentation::set_notes_mut(
 /// carry bullets, levels and run formatting. Creates the notesSlide part on
 /// first use; replaces its body on subsequent calls. Raises `Malformed` if
 /// the slide index is out of range.
+///
+/// Hyperlinks are not resolved in notes: a run's `hyperlink_target` is not
+/// written.
 pub fn Presentation::set_notes_paragraphs_mut(
   self : Presentation,
   slide_idx : Int32,

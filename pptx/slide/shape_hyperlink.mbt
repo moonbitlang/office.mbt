@@ -107,7 +107,11 @@ pub fn Shape::click_rid(self : Shape) -> String? {
       }
       for attr in c.attributes {
         let (name, value) = attr
-        if name.uri == @oxml.office_relationships_ns && name.local_name == "id" {
+        // `r:id=""` marks an action without a target (media play, end
+        // show); it names no relationship.
+        if name.uri == @oxml.office_relationships_ns &&
+          name.local_name == "id" &&
+          !value.is_empty() {
           return Some(value)
         }
       }

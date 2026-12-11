@@ -95,6 +95,13 @@ fn write_body_properties(
     Some(a) => w.attribute(@xml.QName::unqualified("anchor"), anchor_to_xml(a))
     None => ()
   }
+  // CT_TextBodyProperties order: prstTxWarp, the auto-fit choice, then
+  // scene3d / sp3d / flatTx / extLst.
+  for ext in bp.extension {
+    if is_text_warp(ext) {
+      @oxml.write_xml_element(w, ctx, ext)
+    }
+  }
   // Auto-fit choice (NoAutoFit / NormAutoFit / SpAutoFit).
   match bp.auto_fit {
     Some(NoAutoFit) => {
@@ -120,9 +127,16 @@ fn write_body_properties(
     None => ()
   }
   for ext in bp.extension {
-    @oxml.write_xml_element(w, ctx, ext)
+    if !is_text_warp(ext) {
+      @oxml.write_xml_element(w, ctx, ext)
+    }
   }
   w.end_element()
+}
+
+///|
+fn is_text_warp(el : @xml.XmlElement) -> Bool {
+  el.name.uri == @oxml.drawing_ns && el.name.local_name == "prstTxWarp"
 }
 
 ///|

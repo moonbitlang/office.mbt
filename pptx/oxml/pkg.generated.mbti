@@ -158,7 +158,11 @@ pub fn write_stroke_with_local_name(@xml.XmlWriter, WriteCtx, Stroke, String) ->
 
 pub fn write_xml_element(@xml.XmlWriter, WriteCtx, @xml.XmlElement) -> Unit raise @xml.XmlError
 
+pub let xml_ns : String
+
 pub let xml_schema_instance_ns : String
+
+pub fn xml_tokens(String) -> Array[String]
 
 // Errors
 #derive(Eq, @debug.Debug)

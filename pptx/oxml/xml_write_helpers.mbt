@@ -78,18 +78,25 @@ pub fn write_xml_element(
   for kv in el.attributes {
     ensure_uri_bound(w, ctx, kv.0.uri, newly_bound)
   }
-  // `mc:Choice Requires="a14 p14"` names namespace *prefixes*, which must
-  // be in scope on the Choice element. Parsing keeps URIs, not prefixes, so
-  // bind each required prefix we know the URI of here, under that prefix.
-  if el.name.uri == markup_compatibility_ns && el.name.local_name == "Choice" {
-    for kv in el.attributes {
-      guard kv.0.uri == "" && kv.0.local_name == "Requires" else { continue }
-      for token in kv.1.split(" ") {
-        guard well_known_uri_of_prefix(token.to_owned()) is Some(uri) else {
-          continue
-        }
-        ensure_uri_bound(w, ctx, uri, newly_bound)
-      }
+  // Markup compatibility names namespace *prefixes* in attribute values:
+  // `mc:Choice Requires="a14 p14"`, and `mc:Ignorable` / `mc:MustUnderstand`
+  // on any element. Those prefixes must be in scope on the element. Parsing
+  // keeps URIs, not prefixes, so bind each named prefix we know the URI of
+  // here, under that prefix.
+  let is_choice = el.name.uri == markup_compatibility_ns &&
+    el.name.local_name == "Choice"
+  for kv in el.attributes {
+    let names_prefixes = (
+        is_choice && kv.0.uri == "" && kv.0.local_name == "Requires"
+      ) ||
+      (
+        kv.0.uri == markup_compatibility_ns &&
+        (kv.0.local_name == "Ignorable" || kv.0.local_name == "MustUnderstand")
+      )
+    guard names_prefixes else { continue }
+    for token in xml_tokens(kv.1) {
+      guard well_known_uri_of_prefix(token) is Some(uri) else { continue }
+      ensure_uri_bound(w, ctx, uri, newly_bound)
     }
   }
   // 2. Open the element.
@@ -140,6 +147,13 @@ fn ensure_uri_bound(
   if ctx.known_prefixes.contains(uri) {
     return
   }
+  // `xml:space` / `xml:lang`: the `xml` prefix is bound by definition and
+  // must never be declared or rebound (Namespaces in XML 1.0 §3).
+  if uri == xml_ns {
+    w.bind_namespace("xml", uri)
+    ctx.known_prefixes[uri] = "xml"
+    return
+  }
   let prefix = match well_known_prefix_of_uri(uri) {
     Some(p) if !ctx.known_prefixes.values().any(q => q == p) => p
     _ => {
@@ -184,11 +198,17 @@ pub fn string_to_bytes(s : String) -> FixedArray[Byte] {
 }
 
 ///|
+/// The namespace of the reserved `xml` prefix.
+pub let xml_ns = "http://www.w3.org/XML/1998/namespace"
+
+///|
 /// Conventional prefixes of namespaces that captured subtrees commonly
 /// use. `write_xml_element` binds these URIs under their usual prefix (when
 /// it is free) instead of `extN`, which keeps markup-compatibility
 /// `Requires` / `Ignorable` prefix lists meaningful.
 let well_known_namespace_prefixes : ReadOnlyArray[(String, String)] = [
+  ("r", "http://schemas.openxmlformats.org/officeDocument/2006/relationships"),
+  ("p", "http://schemas.openxmlformats.org/presentationml/2006/main"),
   ("mc", "http://schemas.openxmlformats.org/markup-compatibility/2006"),
   ("a14", "http://schemas.microsoft.com/office/drawing/2010/main"),
   ("a16", "http://schemas.microsoft.com/office/drawing/2014/main"),
@@ -198,7 +218,30 @@ let well_known_namespace_prefixes : ReadOnlyArray[(String, String)] = [
   ("asvg", "http://schemas.microsoft.com/office/drawing/2016/SVG/main"),
   ("c", "http://schemas.openxmlformats.org/drawingml/2006/chart"),
   ("dgm", "http://schemas.openxmlformats.org/drawingml/2006/diagram"),
+  ("p16", "http://schemas.microsoft.com/office/powerpoint/2015/main"),
+  ("p159", "http://schemas.microsoft.com/office/powerpoint/2015/09/main"),
+  ("a1611", "http://schemas.microsoft.com/office/drawing/2016/11/main"),
+  ("aink", "http://schemas.microsoft.com/office/drawing/2016/ink"),
+  ("am3d", "http://schemas.microsoft.com/office/drawing/2017/model3d"),
+  ("c14", "http://schemas.microsoft.com/office/drawing/2007/8/2/chart"),
+  ("cx", "http://schemas.microsoft.com/office/drawing/2014/chartex"),
+  ("v", "urn:schemas-microsoft-com:vml"),
+  ("o", "urn:schemas-microsoft-com:office:office"),
 ]
+
+///|
+/// The tokens of a whitespace-separated XML list (`xsd:list`), such as
+/// `mc:Ignorable` or `Requires`.
+pub fn xml_tokens(value : String) -> Array[String] {
+  value
+  .replace_all(old="\t", new=" ")
+  .replace_all(old="\n", new=" ")
+  .replace_all(old="\r", new=" ")
+  .split(" ")
+  .filter(token => !token.is_empty())
+  .map(token => token.to_owned())
+  .to_array()
+}
 
 ///|
 fn well_known_prefix_of_uri(uri : String) -> String? {

@@ -129,7 +129,10 @@ fn Presentation::image_relationship_mut(
   }
   let target = relative_target(slide_name, media_name)
   for rel in rels.by_type(@opc.rt_image) {
-    if rel.target == target && rel.target_mode is Internal {
+    // Compare resolved part names: opened decks may use absolute targets
+    // ("/ppt/media/image1.png") or "./" forms.
+    if rel.target_mode is Internal &&
+      @opc.resolve_target(slide_name, rel.target, rel.target_mode) == media_name {
       return rel.id
     }
   }

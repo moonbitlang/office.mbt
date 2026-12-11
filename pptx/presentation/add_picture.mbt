@@ -250,7 +250,8 @@ fn Presentation::ensure_default_content_type(
   ct : String,
 ) -> Unit raise PptxError {
   let cur = self.pkg.content_types()
-  if !cur.defaults().iter().any(kv => kv.0 == ext) {
+  // OPC extensions match case-insensitively ("PNG" covers "png").
+  if !cur.defaults().iter().any(kv => kv.0.to_lower() == ext.to_lower()) {
     self.pkg.set_content_types(cur.with_default(ext, ct))
     self.pkg.regenerate_content_types_part() catch {
       e => raise OpcFailure(e.to_string())

@@ -1010,9 +1010,11 @@ pub(all) enum Shape {
 pub fn Shape::click_rid(Self) -> String?
 pub fn Shape::equal(Self, Self) -> Bool
 pub fn Shape::id(Self) -> Int32?
+pub fn Shape::is_alternate_content(Self) -> Bool
 pub fn Shape::math_choice(Self) -> Self?
 pub fn Shape::name(Self) -> String?
 pub fn Shape::not_equal(Self, Self) -> Bool
+pub fn Shape::resolve_alternate_content(Self) -> Self?
 pub fn Shape::to_repr(Self) -> @debug.Repr
 pub fn Shape::with_id(Self, Int32) -> Self
 

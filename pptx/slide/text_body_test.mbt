@@ -225,3 +225,46 @@ test "bullet colour, size and font are typed and written in schema order" {
     ),
   )
 }
+
+///|
+test "unreadable bullet and equation elements stay as captured XML" {
+  // Empty <a:buClr/> and <a14:m/>, a Strict percentage, and a buSzPts
+  // without a value: the slide still parses and the odd elements round-trip.
+  let xml = "<a:bodyPr/><a:p><a:pPr><a:buClr/><a:buSzPct val=\"80%\"/><a:buSzPts/><a:buChar char=\"-\"/></a:pPr><a14:m xmlns:a14=\"http://schemas.microsoft.com/office/drawing/2010/main\"/><a:r><a:t>x</a:t></a:r></a:p>"
+  let slide = @slide.Slide::parse(slide_with_txbody_inner(xml))
+  guard slide.shapes[0] is AutoShape({ text_body: Some(tb), .. }) else {
+    fail("expected a text body")
+  }
+  let p = tb.paragraphs[0]
+  debug_inspect(
+    (
+      p.properties.bullet_color,
+      p.properties.bullet_size,
+      p.properties.extension.map(e => e.name.local_name),
+      p.extension.map(e => e.name.local_name),
+    ),
+    content=(
+      #|(
+      #|  None,
+      #|  Some(BulletSizePercent(Percentage(80))),
+      #|  ["buClr", "buSzPts"],
+      #|  ["m"],
+      #|)
+    ),
+  )
+}
+
+///|
+test "prstTxWarp is written before the auto-fit choice" {
+  let xml = "<a:bodyPr><a:prstTxWarp prst=\"textArchUp\"><a:avLst/></a:prstTxWarp><a:spAutoFit/></a:bodyPr><a:p/>"
+  let slide = @slide.Slide::parse(slide_with_txbody_inner(xml))
+  let out = @oxml.bytes_to_string(slide.serialize())
+  let start = out.find("<a:bodyPr").unwrap()
+  let end = out.find("</a:bodyPr>").unwrap()
+  inspect(
+    out[start:end].to_owned(),
+    content=(
+      #|<a:bodyPr><a:prstTxWarp prst="textArchUp"><a:avLst/></a:prstTxWarp><a:spAutoFit/>
+    ),
+  )
+}

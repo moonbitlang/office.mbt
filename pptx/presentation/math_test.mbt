@@ -119,3 +119,52 @@ test "equations: a table cell with an equation wraps the graphic frame" {
     ),
   )
 }
+
+///|
+test "equations: OMML text with xml:space survives save and re-open" {
+  let spaced = @xml.XmlElement::new(
+    @xml.QName::new(@oxml.math_ns, "oMath"),
+    [],
+    [
+      m("r", [
+        Element(
+          @xml.XmlElement::new(
+            @xml.QName::new(@oxml.math_ns, "t"),
+            [(@xml.QName::new(@oxml.xml_ns, "space"), "preserve")],
+            [Text("a + b")],
+          ),
+        ),
+      ]),
+    ],
+  )
+  let shape = {
+    ..@slide.AutoShape::textbox(
+      id=2,
+      name="Eq",
+      x=Emu(0L),
+      y=Emu(0L),
+      cx=Emu(1_000_000L),
+      cy=Emu(400_000L),
+      "",
+    ),
+    text_body: Some(
+      @slide.TextBody::of_paragraphs([
+        {
+          ..@slide.Paragraph::of_text(""),
+          content: [MathContent(@slide.MathZone::new(spaced, "a + b"))],
+        },
+      ]),
+    ),
+  }
+  let prs = @presentation.Presentation::new()
+  let _ = prs.add_slide_mut(0)
+  prs.update_slide_mut(0, prs.slides()[0].with_shape(AutoShape(shape)))
+  // Save twice: the second save replays the parsed wrapper.
+  let once = @presentation.Presentation::open(prs.save())
+  let twice = @presentation.Presentation::open(once.save())
+  guard twice.slides()[0].shapes[0].math_choice()
+    is Some(AutoShape({ text_body: Some(tb), .. })) else {
+    fail("equation lost")
+  }
+  debug_inspect(tb.plain_text(), content="\"a + b\"")
+}

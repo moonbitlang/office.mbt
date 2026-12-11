@@ -31,3 +31,18 @@ test "set_notes_mut makes a paragraph per line; set_notes_paragraphs_mut keeps f
     ),
   )
 }
+
+///|
+test "set_notes_mut drops the CR of CRLF line ends" {
+  let prs = @presentation.Presentation::new()
+  let _ = prs.add_slide_mut(0)
+  prs.set_notes_mut(0, "one\r\ntwo")
+  guard prs.notes_slides()[0].shapes[0]
+    is AutoShape({ text_body: Some(tb), .. }) else {
+    fail("expected the notes body")
+  }
+  debug_inspect(
+    tb.paragraphs.map(p => p.plain_text()),
+    content="[\"one\", \"two\"]",
+  )
+}

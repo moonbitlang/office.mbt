@@ -205,27 +205,15 @@ fn write_math_zone(
 }
 
 ///|
-/// Parse `<a14:m>` (the reader is just past its start tag) into a
-/// `MathZone` with an empty fallback run.
-fn parse_math_zone(r : @xml.XmlReader) -> MathZone raise SlideError {
-  let mut omml : @xml.XmlElement? = None
-  while true {
-    let ev = @oxml.next_event(r) catch { e => raise Malformed(e.to_string()) }
-    match ev {
-      StartElement(child, attrs) => {
-        let el = collect_subtree_unknown(r, child, attrs)
-        if omml is None && child.uri == @oxml.math_ns {
-          omml = Some(el)
-        }
-      }
-      EndElement(_) => break
-      _ => ()
+/// Read a captured `<a14:m>` element as a `MathZone` with an empty
+/// fallback run. `None` when it holds no `m:oMath` / `m:oMathPara`.
+fn math_zone_of_element(el : @xml.XmlElement) -> MathZone? {
+  for node in el.children {
+    if node is Element(child) && child.name.uri == @oxml.math_ns {
+      return Some(MathZone::new(child, ""))
     }
   }
-  guard omml is Some(omml) else {
-    raise Malformed("a14:m has no m:oMath or m:oMathPara child")
-  }
-  MathZone::new(omml, "")
+  None
 }
 
 ///|
@@ -253,7 +241,7 @@ pub fn Shape::math_choice(self : Shape) -> Shape? {
       .find_first(a => a.0.uri == "" && a.0.local_name == "Requires")
       .map(a => a.1)
       .unwrap_or("")
-    if !requires.split(" ").any(r => r == "a14") {
+    if !@oxml.xml_tokens(requires).contains("a14") {
       continue
     }
     let shapes = choice.children.filter_map(n => {
@@ -322,4 +310,44 @@ pub fn MathZone::plain_text(self : MathZone) -> String {
   } else {
     text
   }
+}
+
+///|
+/// For a shape wrapped in `<mc:AlternateContent>`, the shape a consumer
+/// that understands DrawingML 2010 equations should use: the `a14` choice
+/// with its equations (`math_choice`), else the `mc:Fallback` shape. `None`
+/// for other shapes, or when neither can be read.
+pub fn Shape::resolve_alternate_content(self : Shape) -> Shape? {
+  if self.math_choice() is Some(shape) {
+    return Some(shape)
+  }
+  guard self is Unknown(el) &&
+    el.name.uri == @oxml.markup_compatibility_ns &&
+    el.name.local_name == "AlternateContent" else {
+    return None
+  }
+  for node in el.children {
+    guard node is Element(fallback) &&
+      fallback.name.uri == @oxml.markup_compatibility_ns &&
+      fallback.name.local_name == "Fallback" else {
+      continue
+    }
+    let shapes = fallback.children.filter_map(n => {
+      match n {
+        Element(e) => Some(e)
+        _ => None
+      }
+    })
+    guard shapes is [inner] else { return None }
+    return parse_detached_shape(inner)
+  }
+  None
+}
+
+///|
+/// Whether the shape is an `<mc:AlternateContent>` wrapper kept as XML.
+pub fn Shape::is_alternate_content(self : Shape) -> Bool {
+  self is Unknown(el) &&
+  el.name.uri == @oxml.markup_compatibility_ns &&
+  el.name.local_name == "AlternateContent"
 }
