@@ -38,12 +38,31 @@ office-lib are updated for them.
   `set_theme_fonts_mut` with `FontCollection::of_typefaces`,
   `set_master_background_mut`/`master_background` and
   `set_notes_paragraphs_mut`. `set_notes_mut` now writes a paragraph per line.
+- **BREAKING:** `Theme.elements_extension` holds the unmodelled children of
+  `a:themeElements` (`a:fmtScheme`, `a:extLst`), which were mixed into
+  `Theme.extension` and partly written at the wrong level.
+- **Behaviour changes:** `mc:AlternateContent` shapes are now
+  `Shape::Unknown` entries in `Slide.shapes` / `GroupShape.children`, in
+  document order, instead of slide `extension`; use
+  `Shape::resolve_alternate_content` to get the shape to draw or read.
+  `AutoShape::textbox` carries `<p:cNvSpPr txBox="1"/>` in `extension`.
+  `a:custDash` moved from `Stroke.extension` to `DashStyle::DashCustom`.
+  `set_notes_mut` splits its text into paragraphs.
 - Fixes: theme `a:fmtScheme` is written inside `a:themeElements`;
   `AutoShape::textbox` is marked `txBox="1"`; hyperlinks in table cells are
   resolved; replayed XML keeps the `mc`, `a14`, `p14`, `m` and other
   well-known prefixes (so `mc:Choice Requires` stays valid); and
   `mc:AlternateContent` shapes stay in place in the shape tree instead of
-  moving after `p:clrMapOvr`.
+  moving after `p:clrMapOvr`. Replayed `xml:space`/`xml:lang` keep the
+  reserved `xml` prefix (they were declared as `xmlns:ext0`, which no XML
+  reader accepts); prefixes named by `mc:Ignorable` and `mc:MustUnderstand`
+  are bound too. Themes whose captured parts use `r:` (textured fills)
+  serialise. `a:prstTxWarp` is written before the auto-fit choice. Strict
+  `80%` percentages are read. Empty or unreadable `a:buClr`, `a:buSz*` and
+  `a14:m` stay as captured XML instead of failing the slide. Image
+  embedding matches content-type extensions case-insensitively and reuses
+  relationships with absolute targets. `Shape::click_rid` ignores
+  `r:id=""` actions.
 
 ### moonbitlang/pagelayout [Unreleased]
 
@@ -63,7 +82,14 @@ office-lib are updated for them.
   field offsets. DOCX table-cell and header/footer image reading, floating text
   wrapping, nested tables and multiple section geometry remain unsupported.
 - PPTX bullets use pptx's typed bullet font and size and honour a fixed
-  bullet colour; equations are laid out as their plain text.
+  bullet colour; equations are laid out as their plain text. Shapes in
+  `mc:AlternateContent` draw their equation choice or fallback, and custom
+  dashes (`a:custDash`) are drawn.
+
+### moonbitlang/office-lib [Unreleased]
+
+- PPTX text extraction includes equations and the shapes in
+  `mc:AlternateContent` wrappers.
 
 ### moonbitlang/mbtexcel [Unreleased]
 
