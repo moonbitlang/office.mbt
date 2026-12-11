@@ -13,6 +13,38 @@ covers changes that have landed on `main` but are not yet published.
   `Archive::copy` in place of the old `read`, `add` and `clone`. Packages that
   import core ZIP directly must opt in to that experimental package in `moon.pkg`.
 
+### moonbitlang/pptx [Unreleased]
+
+Breaking changes below need a minor release (0.2.0); pagelayout and
+office-lib are updated for them.
+
+- **BREAKING:** `ParagraphContent::MathContent(MathZone)` adds equations: OMML
+  (`m:oMath` / `m:oMathPara`) in `a14:m`, with fallback runs. Shapes and table
+  frames that contain an equation are written inside `mc:AlternateContent`,
+  as PowerPoint writes them. `Shape::math_choice` reads opened equations.
+  Consumers matching every `ParagraphContent` variant must handle it.
+- **BREAKING:** `ParagraphProperties` gains `bullet_color`, `bullet_size` and
+  `bullet_font` (`buClr*`, `buSz*`, `buFont*`, with `TextFont`). These were
+  extension XML written after the bullet, out of schema order.
+- **BREAKING:** `GradientDirection::PathRect`/`PathCircle`/`PathShape` take a
+  `FillRect?` (`a:fillToRect`), and `DashStyle::DashCustom(Array[DashStop])`
+  models `a:custDash`.
+- Adds `BodyProperties::with_insets`/`with_wrap`/`with_anchor`/
+  `with_auto_fit`/`with_rotation`/`with_vertical_text`,
+  `TextBody::with_body_properties`, `Color::with_transform`/`with_alpha`,
+  `TableRow::with_cells` and `AutoShape::is_text_box`.
+- Adds `Presentation::embed_image_mut` and `embed_svg_image_mut` (shared,
+  de-duplicated media parts), `hyperlink_target` with `Shape::click_rid`,
+  `set_theme_fonts_mut` with `FontCollection::of_typefaces`,
+  `set_master_background_mut`/`master_background` and
+  `set_notes_paragraphs_mut`. `set_notes_mut` now writes a paragraph per line.
+- Fixes: theme `a:fmtScheme` is written inside `a:themeElements`;
+  `AutoShape::textbox` is marked `txBox="1"`; hyperlinks in table cells are
+  resolved; replayed XML keeps the `mc`, `a14`, `p14`, `m` and other
+  well-known prefixes (so `mc:Choice Requires` stays valid); and
+  `mc:AlternateContent` shapes stay in place in the shape tree instead of
+  moving after `p:clrMapOvr`.
+
 ### moonbitlang/pagelayout [Unreleased]
 
 - DOCX body inline pictures now occupy their source position in the paragraph,
@@ -30,6 +62,8 @@ covers changes that have landed on `main` but are not yet published.
 - Inline image blocks in page furniture retain coordinates and dynamic page
   field offsets. DOCX table-cell and header/footer image reading, floating text
   wrapping, nested tables and multiple section geometry remain unsupported.
+- PPTX bullets use pptx's typed bullet font and size and honour a fixed
+  bullet colour; equations are laid out as their plain text.
 
 ### moonbitlang/mbtexcel [Unreleased]
 
