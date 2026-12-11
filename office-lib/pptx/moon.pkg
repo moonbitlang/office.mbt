@@ -13,6 +13,7 @@ import {
 
 import {
   "moonbitlang/office-lib/pptx",
+  "moonbitlang/pptx/demos",
   "moonbitlang/docx2html/core" @docx_core,
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/encoding/utf16",

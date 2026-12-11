@@ -94,6 +94,12 @@ fn shape_text(
         for i = group.children.length() - 1; i >= 0; i = i - 1 {
           pending.push(group.children[i])
         }
+      // Equations and other markup-compatibility wrappers: read the
+      // equation choice, or the fallback shape.
+      Unknown(_) =>
+        if shape.resolve_alternate_content() is Some(resolved) {
+          pending.push(resolved)
+        }
       GraphicFrame(frame) =>
         if frame.content is TableContent(table) {
           for row in table.rows {

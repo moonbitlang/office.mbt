@@ -260,3 +260,17 @@ test "PPTX rejects an XML declaration that disagrees with UTF-16 bytes" {
     content="\"invalid XML\"",
   )
 }
+
+///|
+test "PPTX text includes equations and table equations" {
+  let result = @pptx.read_presentation(
+    Bytes::from_array(@demos.build_editable_export_deck()),
+  )
+  debug_inspect(
+    result.slides.map(s => s.text),
+    content=(
+      #|<ReadOnlyArray:
+      #|  ["First point\nEnergy: E=mc2\nE=mc2", "Back to the start\nE=mc2"]>
+    ),
+  )
+}

@@ -148,6 +148,15 @@ fn paint_path(
   }
   let dash = match stroke.bind(stroke => stroke.dash) {
     None | Some(DashSolid) => []
+    // `a:custDash` stops are percentages of the line width.
+    Some(DashCustom(stops)) => {
+      let pattern = []
+      for stop in stops {
+        pattern.push(stop.dash.0 / 100.0 * width)
+        pattern.push(stop.space.0 / 100.0 * width)
+      }
+      pattern
+    }
     Some(_) => raise Unsupported("preset line dash pattern in \{context.part}")
   }
   ops.push(
@@ -335,6 +344,13 @@ fn draw_shape(
       }
       ops.push(Restore)
     }
+    Unknown(_) if shape.is_alternate_content() =>
+      // Equations and other markup-compatibility shapes: draw the choice
+      // we understand, or the fallback. Skip wrappers we can't read, as
+      // before they were part of the shape tree.
+      if shape.resolve_alternate_content() is Some(resolved) {
+        draw_shape(context, resolved, ops)
+      }
     _ => raise Unsupported("unimplemented shape in \{context.part}")
   }
 }
