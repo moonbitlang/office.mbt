@@ -171,6 +171,7 @@ pub fn Presentation::embed_image_mut(Self, Int32, FixedArray[Byte]) -> String ra
 pub fn Presentation::embed_svg_image_mut(Self, Int32, svg_bytes~ : FixedArray[Byte], fallback_bytes~ : FixedArray[Byte]) -> (String, String) raise PptxError
 pub fn Presentation::hyperlink_target(Self, Int32, String) -> @slide.HyperlinkTarget? raise PptxError
 pub fn Presentation::map_slide_shapes_mut(Self, Int32, (@slide.Shape) -> @slide.Shape) -> Unit raise PptxError
+pub fn Presentation::master_background(Self, Int32) -> @slide.Background? raise PptxError
 pub fn Presentation::move_slide_mut(Self, Int32, Int32) -> Unit raise PptxError
 pub fn Presentation::new() -> Self raise PptxError
 pub fn Presentation::notes_slides(Self) -> Array[@notes.NotesSlide] raise PptxError
@@ -184,6 +185,7 @@ pub fn Presentation::save(Self) -> FixedArray[Byte] raise PptxError
 pub fn Presentation::sections(Self) -> Array[Section] raise PptxError
 pub fn Presentation::set_app_properties_mut(Self, AppProperties) -> Unit raise PptxError
 pub fn Presentation::set_core_properties_mut(Self, CoreProperties) -> Unit raise PptxError
+pub fn Presentation::set_master_background_mut(Self, Int32, @slide.Background) -> Unit raise PptxError
 pub fn Presentation::set_notes_mut(Self, Int32, String) -> Unit raise PptxError
 pub fn Presentation::set_sections_mut(Self, Array[Section]) -> Unit raise PptxError
 pub fn Presentation::set_slide_size_mut(Self, SlideSizeKind) -> Unit raise PptxError

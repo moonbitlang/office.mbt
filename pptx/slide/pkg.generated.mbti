@@ -212,8 +212,10 @@ pub(all) enum Background {
   StyleReference(Int32, @oxml.Color)
 }
 pub fn Background::equal(Self, Self) -> Bool
+pub fn Background::from_xml_element(@xml.XmlElement) -> Self raise SlideError
 pub fn Background::not_equal(Self, Self) -> Bool
 pub fn Background::to_repr(Self) -> @debug.Repr
+pub fn Background::to_xml_element(Self) -> @xml.XmlElement raise SlideError
 
 #derive(Eq, @debug.Debug)
 pub struct BackgroundProperties {
