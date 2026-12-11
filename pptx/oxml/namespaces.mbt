@@ -119,3 +119,17 @@ pub let dublin_core_terms_ns : String = "http://purl.org/dc/terms/"
 /// `docProps/core.xml` only for the `xsi:type="dcterms:W3CDTF"` attribute
 /// the date elements carry.
 pub let xml_schema_instance_ns : String = "http://www.w3.org/2001/XMLSchema-instance"
+
+///|
+/// Office Math Markup Language (OMML), ECMA-376 Part 1 §22.1 — the
+/// content of PowerPoint equations.
+pub let math_ns : String = "http://schemas.openxmlformats.org/officeDocument/2006/math"
+
+///|
+/// Office 2010 DrawingML extensions (`a14:`), which include the `a14:m`
+/// equation wrapper ([MS-ODRAWXML] 2.2.5).
+pub let drawing_2010_ns : String = "http://schemas.microsoft.com/office/drawing/2010/main"
+
+///|
+/// Markup Compatibility (`mc:`), ECMA-376 Part 3 — `mc:AlternateContent`.
+pub let markup_compatibility_ns : String = "http://schemas.openxmlformats.org/markup-compatibility/2006"

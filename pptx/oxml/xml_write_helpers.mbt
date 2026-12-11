@@ -78,6 +78,20 @@ pub fn write_xml_element(
   for kv in el.attributes {
     ensure_uri_bound(w, ctx, kv.0.uri, newly_bound)
   }
+  // `mc:Choice Requires="a14 p14"` names namespace *prefixes*, which must
+  // be in scope on the Choice element. Parsing keeps URIs, not prefixes, so
+  // bind each required prefix we know the URI of here, under that prefix.
+  if el.name.uri == markup_compatibility_ns && el.name.local_name == "Choice" {
+    for kv in el.attributes {
+      guard kv.0.uri == "" && kv.0.local_name == "Requires" else { continue }
+      for token in kv.1.split(" ") {
+        guard well_known_uri_of_prefix(token.to_owned()) is Some(uri) else {
+          continue
+        }
+        ensure_uri_bound(w, ctx, uri, newly_bound)
+      }
+    }
+  }
   // 2. Open the element.
   w.start_element(el.name)
   // 3. Emit xmlns declarations for the freshly-bound URIs at this
@@ -126,8 +140,14 @@ fn ensure_uri_bound(
   if ctx.known_prefixes.contains(uri) {
     return
   }
-  let prefix = "ext" + ctx.next_ext.to_string()
-  ctx.next_ext = ctx.next_ext + 1
+  let prefix = match well_known_prefix_of_uri(uri) {
+    Some(p) if !ctx.known_prefixes.values().any(q => q == p) => p
+    _ => {
+      let p = "ext" + ctx.next_ext.to_string()
+      ctx.next_ext = ctx.next_ext + 1
+      p
+    }
+  }
   ctx.known_prefixes[uri] = prefix
   w.bind_namespace(prefix, uri)
   newly_bound.push((prefix, uri))
@@ -161,4 +181,54 @@ pub fn string_to_bytes(s : String) -> FixedArray[Byte] {
     }
   }
   FixedArray::makei(buf.length(), i => buf[i])
+}
+
+///|
+/// Conventional prefixes of namespaces that captured subtrees commonly
+/// use. `write_xml_element` binds these URIs under their usual prefix (when
+/// it is free) instead of `extN`, which keeps markup-compatibility
+/// `Requires` / `Ignorable` prefix lists meaningful.
+let well_known_namespace_prefixes : ReadOnlyArray[(String, String)] = [
+  ("mc", "http://schemas.openxmlformats.org/markup-compatibility/2006"),
+  ("a14", "http://schemas.microsoft.com/office/drawing/2010/main"),
+  ("a16", "http://schemas.microsoft.com/office/drawing/2014/main"),
+  ("p14", "http://schemas.microsoft.com/office/powerpoint/2010/main"),
+  ("p15", "http://schemas.microsoft.com/office/powerpoint/2012/main"),
+  ("m", "http://schemas.openxmlformats.org/officeDocument/2006/math"),
+  ("asvg", "http://schemas.microsoft.com/office/drawing/2016/SVG/main"),
+  ("c", "http://schemas.openxmlformats.org/drawingml/2006/chart"),
+  ("dgm", "http://schemas.openxmlformats.org/drawingml/2006/diagram"),
+]
+
+///|
+fn well_known_prefix_of_uri(uri : String) -> String? {
+  for entry in well_known_namespace_prefixes {
+    if entry.1 == uri {
+      return Some(entry.0)
+    }
+  }
+  None
+}
+
+///|
+fn well_known_uri_of_prefix(prefix : String) -> String? {
+  for entry in well_known_namespace_prefixes {
+    if entry.0 == prefix {
+      return Some(entry.1)
+    }
+  }
+  None
+}
+
+///|
+/// The prefix `uri` is currently bound to in this context, if any.
+pub fn WriteCtx::prefix_of(self : WriteCtx, uri : String) -> String? {
+  self.known_prefixes.get(uri)
+}
+
+///|
+/// Forget the binding of `uri`, e.g. after closing the element that
+/// declared it, so later siblings declare it again.
+pub fn WriteCtx::forget_namespace(self : WriteCtx, uri : String) -> Unit {
+  self.known_prefixes.remove(uri)
 }

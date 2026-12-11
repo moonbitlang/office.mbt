@@ -82,6 +82,8 @@ pub let diagram_ns : String
 
 pub let doc_props_vtypes_ns : String
 
+pub let drawing_2010_ns : String
+
 pub let drawing_ns : String
 
 pub let dublin_core_ns : String
@@ -99,6 +101,10 @@ pub let graphic_data_chart_uri : String
 pub let graphic_data_diagram_uri : String
 
 pub let graphic_data_table_uri : String
+
+pub let markup_compatibility_ns : String
+
+pub let math_ns : String
 
 pub let media_ext_uri : String
 
@@ -749,6 +755,8 @@ pub struct WriteCtx {
   // private fields
 }
 pub fn WriteCtx::bind_namespace(Self, String, String) -> Unit
+pub fn WriteCtx::forget_namespace(Self, String) -> Unit
+pub fn WriteCtx::prefix_of(Self, String) -> String?
 pub fn WriteCtx::with_well_known_prefixes() -> Self
 
 // Type aliases
