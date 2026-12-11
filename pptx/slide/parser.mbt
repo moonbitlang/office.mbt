@@ -351,7 +351,11 @@ fn parse_sp_tree(
     let ev = next_event(r)
     match ev {
       StartElement(child, attrs) =>
-        if child.uri != @oxml.presentation_ns {
+        if is_alternate_content(child) {
+          // A shape wrapped in markup compatibility (e.g. an equation's
+          // `a14` choice). It must stay at its place in the shape tree.
+          shapes.push(Unknown(collect_subtree_unknown(r, child, attrs)))
+        } else if child.uri != @oxml.presentation_ns {
           extension.push(collect_subtree_unknown(r, child, attrs))
         } else {
           match child.local_name {
@@ -554,7 +558,9 @@ fn parse_group_shape(r : @xml.XmlReader) -> GroupShape raise SlideError {
     let ev = next_event(r)
     match ev {
       StartElement(child, child_attrs) =>
-        if child.uri != @oxml.presentation_ns {
+        if is_alternate_content(child) {
+          children.push(Unknown(collect_subtree_unknown(r, child, child_attrs)))
+        } else if child.uri != @oxml.presentation_ns {
           extension.push(collect_subtree_unknown(r, child, child_attrs))
         } else {
           match child.local_name {
@@ -1340,4 +1346,12 @@ fn bytes_to_string(bytes : FixedArray[Byte]) -> String raise SlideError {
   @oxml.bytes_to_string(bytes) catch {
     e => raise Malformed(e.to_string())
   }
+}
+
+///|
+/// Whether an element is `<mc:AlternateContent>`. In a shape tree it wraps
+/// a shape, so it is kept as an `Unknown` shape in document order.
+fn is_alternate_content(name : @xml.QName) -> Bool {
+  name.uri == @oxml.markup_compatibility_ns &&
+  name.local_name == "AlternateContent"
 }
