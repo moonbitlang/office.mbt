@@ -344,6 +344,15 @@ pub fn CompoundLine::not_equal(Self, Self) -> Bool
 pub fn CompoundLine::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) struct DashStop {
+  dash : @units.Percentage
+  space : @units.Percentage
+}
+pub fn DashStop::equal(Self, Self) -> Bool
+pub fn DashStop::not_equal(Self, Self) -> Bool
+pub fn DashStop::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum DashStyle {
   DashSolid
   DashDot
@@ -356,6 +365,7 @@ pub(all) enum DashStyle {
   DashSysDot
   DashSysDashDot
   DashSysDashDotDot
+  DashCustom(Array[DashStop])
 }
 pub fn DashStyle::equal(Self, Self) -> Bool
 pub fn DashStyle::from_xml(String) -> Self?

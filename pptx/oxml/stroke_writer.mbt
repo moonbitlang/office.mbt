@@ -55,6 +55,22 @@ pub fn write_stroke_with_local_name(
   }
   // Dash.
   match s.dash {
+    Some(DashCustom(stops)) => {
+      w.start_element(@xml.QName::new(drawing_ns, "custDash"))
+      for stop in stops {
+        w.start_element(@xml.QName::new(drawing_ns, "ds"))
+        w.attribute(
+          @xml.QName::unqualified("d"),
+          stop.dash.to_ooxml().to_string(),
+        )
+        w.attribute(
+          @xml.QName::unqualified("sp"),
+          stop.space.to_ooxml().to_string(),
+        )
+        w.end_element()
+      }
+      w.end_element()
+    }
     Some(d) => {
       w.start_element(@xml.QName::new(drawing_ns, "prstDash"))
       w.attribute(@xml.QName::unqualified("val"), dash_style_to_xml(d))
@@ -160,6 +176,8 @@ fn dash_style_to_xml(d : DashStyle) -> String {
     DashSysDot => "sysDot"
     DashSysDashDot => "sysDashDot"
     DashSysDashDotDot => "sysDashDotDot"
+    // Written as <a:custDash> by `write_stroke`; not a preset value.
+    DashCustom(_) => "solid"
   }
 }
 

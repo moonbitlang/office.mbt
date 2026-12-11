@@ -161,7 +161,12 @@ test "Stroke: unknown enum values collapse to None (graceful)" {
 test "Stroke: custDash is silently skipped" {
   let inner = "<a:ln><a:custDash><a:ds d=\"100\" sp=\"50\"/></a:custDash></a:ln>"
   let s = parse_stroke_inner(inner)
-  debug_inspect(s.dash is None, content="true")
+  debug_inspect(
+    s.dash is None,
+    content=(
+      #|false
+    ),
+  )
 }
 
 // --- error / fill-failure ---
