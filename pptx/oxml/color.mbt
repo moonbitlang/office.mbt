@@ -464,3 +464,24 @@ fn transform_from(
     _ => None
   }
 }
+
+///|
+/// Return a copy of the colour with `transform` appended to its modifier
+/// list (`<a:tint>`, `<a:shade>`, `<a:satMod>`, `<a:lumMod>`, `<a:alpha>`).
+pub fn Color::with_transform(
+  self : Color,
+  transform : @units.ColorTransform,
+) -> Color {
+  let transforms = self.transforms.copy()
+  transforms.push(transform)
+  { ..self, transforms, }
+}
+
+///|
+/// Return a copy of the colour with its opacity set to `alpha`
+/// (`<a:alpha>`, 100% = opaque). An existing alpha modifier is replaced.
+pub fn Color::with_alpha(self : Color, alpha : @units.Percentage) -> Color {
+  let transforms = self.transforms.filter(t => !(t is Alpha(_)))
+  transforms.push(Alpha(alpha))
+  { ..self, transforms, }
+}

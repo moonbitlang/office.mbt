@@ -133,3 +133,17 @@ test "write_color: modeled transform + unmodelled modifier coexist" {
   let c1 = roundtrip_color(xml)
   debug_inspect(c0 == c1, content="true")
 }
+
+///|
+test "Color::with_alpha replaces an existing alpha and keeps other modifiers" {
+  let c = @oxml.Color::srgb(@units.RgbColor::new(0x11, 0x22, 0x33))
+    .with_transform(LumMod(Percentage(75.0)))
+    .with_alpha(Percentage(20.0))
+    .with_alpha(Percentage(50.0))
+  inspect(
+    color_to_xml(c),
+    content=(
+      #|<a:srgbClr val="112233"><a:lumMod val="75000"/><a:alpha val="50000"/></a:srgbClr>
+    ),
+  )
+}

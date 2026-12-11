@@ -243,6 +243,12 @@ pub fn BodyProperties::default() -> Self
 pub fn BodyProperties::equal(Self, Self) -> Bool
 pub fn BodyProperties::not_equal(Self, Self) -> Bool
 pub fn BodyProperties::to_repr(Self) -> @debug.Repr
+pub fn BodyProperties::with_anchor(Self, Anchor) -> Self
+pub fn BodyProperties::with_auto_fit(Self, AutoFit) -> Self
+pub fn BodyProperties::with_insets(Self, left? : @units.Emu, top? : @units.Emu, right? : @units.Emu, bottom? : @units.Emu) -> Self
+pub fn BodyProperties::with_rotation(Self, @units.Angle) -> Self
+pub fn BodyProperties::with_vertical_text(Self, VerticalText) -> Self
+pub fn BodyProperties::with_wrap(Self, WrapKind) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Bullet {
@@ -1253,6 +1259,7 @@ pub fn TextBody::of_styled_text(String, RunProperties) -> Self
 pub fn TextBody::of_text(String) -> Self
 pub fn TextBody::plain_text(Self) -> String
 pub fn TextBody::to_repr(Self) -> @debug.Repr
+pub fn TextBody::with_body_properties(Self, BodyProperties) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum TextSpacing {

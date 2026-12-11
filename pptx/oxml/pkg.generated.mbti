@@ -310,6 +310,8 @@ pub fn Color::scheme(@units.ThemeColor) -> Self
 pub fn Color::srgb(@units.RgbColor) -> Self
 pub fn Color::to_repr(Self) -> @debug.Repr
 pub fn Color::to_string(Self) -> String
+pub fn Color::with_alpha(Self, @units.Percentage) -> Self
+pub fn Color::with_transform(Self, @units.ColorTransform) -> Self
 pub impl Show for Color
 
 #derive(Eq, @debug.Debug)
