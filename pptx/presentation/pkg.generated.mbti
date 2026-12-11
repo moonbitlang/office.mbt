@@ -167,6 +167,7 @@ pub fn Presentation::comment_lists(Self) -> Array[@comments.CommentList] raise P
 pub fn Presentation::core_properties(Self) -> CoreProperties raise PptxError
 pub fn Presentation::define_master(Self, MasterDefinition) -> Int32 raise PptxError
 pub fn Presentation::duplicate_slide_mut(Self, Int32) -> String raise PptxError
+pub fn Presentation::hyperlink_target(Self, Int32, String) -> @slide.HyperlinkTarget? raise PptxError
 pub fn Presentation::map_slide_shapes_mut(Self, Int32, (@slide.Shape) -> @slide.Shape) -> Unit raise PptxError
 pub fn Presentation::move_slide_mut(Self, Int32, Int32) -> Unit raise PptxError
 pub fn Presentation::new() -> Self raise PptxError

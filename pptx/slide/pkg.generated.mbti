@@ -961,6 +961,7 @@ pub(all) enum Shape {
   GraphicFrame(GraphicFrame)
   Unknown(@xml.XmlElement)
 }
+pub fn Shape::click_rid(Self) -> String?
 pub fn Shape::equal(Self, Self) -> Bool
 pub fn Shape::id(Self) -> Int32?
 pub fn Shape::name(Self) -> String?
