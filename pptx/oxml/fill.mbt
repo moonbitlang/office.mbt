@@ -262,12 +262,17 @@ pub extend GradientStop with Eq::{not_equal, equal}
 ///
 /// - `Linear` (`<a:lin ang="…" scaled="0"/>`) — linear gradient at `angle`.
 ///   `scaled` is `True` when the linear extent scales with the shape.
+///
+/// - `PathRect` / `PathCircle` / `PathShape` (`<a:path path="…">`) — path
+///   gradient. The payload is the optional `<a:fillToRect>`: the focus
+///   rectangle the gradient radiates from, as insets of the shape's
+///   bounding box (`None` = the spec default, all zero).
 #derive(Eq, Debug)
 pub(all) enum GradientDirection {
   Linear(@units.Angle, Bool)
-  PathRect
-  PathCircle
-  PathShape
+  PathRect(FillRect?)
+  PathCircle(FillRect?)
+  PathShape(FillRect?)
 }
 
 ///|
@@ -548,14 +553,12 @@ fn parse_gradient_fill(
               let path_raw = require_attr(child_attrs, "path", "path") catch {
                 e => raise MalformedFill(e.to_string())
               }
+              let fill_to_rect = parse_path_shade(r)
               direction = match path_raw {
-                "rect" => PathRect
-                "circle" => PathCircle
-                "shape" => PathShape
+                "rect" => PathRect(fill_to_rect)
+                "circle" => PathCircle(fill_to_rect)
+                "shape" => PathShape(fill_to_rect)
                 other => raise MalformedFill("unknown gradient path: " + other)
-              }
-              skip_subtree(r) catch {
-                e => raise MalformedFill(e.to_string())
               }
             }
             // tileRect and any other unmodelled <a:gradFill> child.
@@ -714,6 +717,41 @@ fn parse_blip_fill(r : @xml.XmlReader) -> BlipFill raise FillError {
     raise MalformedFill("blipFill is missing both r:embed and r:link")
   }
   { embed_id, link_id, src_rect, fill_mode, extension, }
+}
+
+///|
+/// Read the children of `<a:path>` (`CT_PathShadeProperties`): the
+/// optional `<a:fillToRect>`. Consumes up to and including `</a:path>`.
+fn parse_path_shade(r : @xml.XmlReader) -> FillRect? raise FillError {
+  let mut rect : FillRect? = None
+  while true {
+    let ev = next_event(r) catch { e => raise MalformedFill(e.to_string()) }
+    match ev {
+      StartElement(child, child_attrs) => {
+        if child.uri == drawing_ns && child.local_name == "fillToRect" {
+          rect = Some(parse_fill_to_rect(child_attrs))
+        }
+        skip_subtree(r) catch {
+          e => raise MalformedFill(e.to_string())
+        }
+      }
+      EndElement(_) => break
+      _ => ()
+    }
+  }
+  rect
+}
+
+///|
+fn parse_fill_to_rect(
+  attrs : Array[(@xml.QName, String)],
+) -> FillRect raise FillError {
+  {
+    left: parse_percent_attr_strict(attrs, "l", "fillToRect"),
+    top: parse_percent_attr_strict(attrs, "t", "fillToRect"),
+    right: parse_percent_attr_strict(attrs, "r", "fillToRect"),
+    bottom: parse_percent_attr_strict(attrs, "b", "fillToRect"),
+  }
 }
 
 ///|

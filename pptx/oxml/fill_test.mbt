@@ -100,7 +100,8 @@ test "Fill: path gradient" {
     "</a:gradFill>"
   let f = parse_inner_fill(inner)
   match f {
-    GradientFill(g) => debug_inspect(g.direction is PathCircle, content="true")
+    GradientFill(g) =>
+      debug_inspect(g.direction is PathCircle(None), content="true")
     _ => fail("expected GradientFill")
   }
 }
