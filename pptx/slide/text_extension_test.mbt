@@ -74,7 +74,7 @@ test "RunProperties captures hlinkMouseOver; effectLst now typed" {
 }
 
 ///|
-test "ParagraphProperties captures buFont and tabLst" {
+test "ParagraphProperties types buFont and captures tabLst" {
   let inner = "<a:p>" +
     "<a:pPr lvl=\"1\">" +
     "<a:buFont typeface=\"Symbol\" panose=\"05050102010706020507\"/>" +
@@ -85,13 +85,24 @@ test "ParagraphProperties captures buFont and tabLst" {
   let slide = @slide.Slide::parse(slide_with_txbody(inner))
   let p = first_auto_shape(slide).text_body.unwrap().paragraphs[0]
   debug_inspect(p.properties.level, content="1")
-  debug_inspect(p.properties.extension.length(), content="2")
-  let names = []
-  for el in p.properties.extension {
-    names.push(el.name.local_name)
-  }
-  debug_inspect(names.contains("buFont"), content="true")
-  debug_inspect(names.contains("tabLst"), content="true")
+  // buFont is typed; tabLst is still captured.
+  debug_inspect(
+    p.properties.bullet_font,
+    content=(
+      #|Some(
+      #|  BulletFontTypeface(
+      #|    {
+      #|      typeface: "Symbol",
+      #|      panose: Some("05050102010706020507"),
+      #|      pitch_family: None,
+      #|      charset: None,
+      #|    },
+      #|  ),
+      #|)
+    ),
+  )
+  debug_inspect(p.properties.extension.length(), content="1")
+  debug_inspect(p.properties.extension[0].name.local_name, content="\"tabLst\"")
 }
 
 ///|

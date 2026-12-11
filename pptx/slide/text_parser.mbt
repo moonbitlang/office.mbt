@@ -214,6 +214,9 @@ fn parse_paragraph_properties(
   let mut space_before : TextSpacing? = None
   let mut space_after : TextSpacing? = None
   let mut bullet : Bullet? = None
+  let mut bullet_color : BulletColor? = None
+  let mut bullet_size : BulletSize? = None
+  let mut bullet_font : BulletFont? = None
   let extension : Array[@xml.XmlElement] = []
   while true {
     let ev = next_event(r)
@@ -245,8 +248,54 @@ fn parse_paragraph_properties(
               skip_subtree(r)
             }
             "buBlip" => bullet = Some(parse_bu_blip(r))
-            // buFont, buSzPct, buClr, buClrTx, tabLst, defRPr, extLst —
-            // preserved verbatim for round-trip.
+            "buClrTx" => {
+              bullet_color = Some(BulletColorFollowText)
+              skip_subtree(r)
+            }
+            "buClr" => bullet_color = Some(BulletColorOf(parse_bu_clr(r)))
+            "buSzTx" => {
+              bullet_size = Some(BulletSizeFollowText)
+              skip_subtree(r)
+            }
+            "buSzPct" => {
+              bullet_size = Some(
+                BulletSizePercent(
+                  @units.Percentage::from_ooxml(
+                    parse_int_attr_default(child_attrs, "val", 100_000),
+                  ),
+                ),
+              )
+              skip_subtree(r)
+            }
+            "buSzPts" => {
+              let hundredths = parse_int_attr_default(child_attrs, "val", 0)
+              bullet_size = Some(
+                BulletSizePoints(Pt(hundredths.to_double() / 100.0)),
+              )
+              skip_subtree(r)
+            }
+            "buFontTx" => {
+              bullet_font = Some(BulletFontFollowText)
+              skip_subtree(r)
+            }
+            "buFont" => {
+              let int_attr = (name : String) => {
+                guard @oxml.optional_attr(child_attrs, name) is Some(v) else {
+                  None
+                }
+                @oxml.parse_signed_int(v)
+              }
+              bullet_font = Some(
+                BulletFontTypeface({
+                  typeface: optional_attr(child_attrs, "typeface"),
+                  panose: @oxml.optional_attr(child_attrs, "panose"),
+                  pitch_family: int_attr("pitchFamily"),
+                  charset: int_attr("charset"),
+                }),
+              )
+              skip_subtree(r)
+            }
+            // tabLst, defRPr, extLst — preserved verbatim for round-trip.
             _ => extension.push(collect_subtree_unknown(r, child, child_attrs))
           }
         }
@@ -262,10 +311,38 @@ fn parse_paragraph_properties(
     line_spacing,
     space_before,
     space_after,
+    bullet_color,
+    bullet_size,
+    bullet_font,
     bullet,
     rtl,
     extension,
   }
+}
+
+///|
+/// Parse the colour inside `<a:buClr>` (the reader is past its start tag).
+fn parse_bu_clr(r : @xml.XmlReader) -> @oxml.Color raise SlideError {
+  let mut found : @oxml.Color? = None
+  while true {
+    let ev = next_event(r)
+    match ev {
+      StartElement(child, child_attrs) =>
+        if child.uri == @oxml.drawing_ns && found is None {
+          found = Some(
+            @oxml.parse_color_element(r, child, child_attrs) catch {
+              e => raise Malformed("buClr: " + e.to_string())
+            },
+          )
+        } else {
+          skip_subtree(r)
+        }
+      EndElement(_) => break
+      _ => ()
+    }
+  }
+  guard found is Some(color) else { raise Malformed("buClr has no colour") }
+  color
 }
 
 ///|

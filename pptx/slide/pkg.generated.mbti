@@ -263,6 +263,34 @@ pub fn Bullet::not_equal(Self, Self) -> Bool
 pub fn Bullet::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum BulletColor {
+  BulletColorFollowText
+  BulletColorOf(@oxml.Color)
+}
+pub fn BulletColor::equal(Self, Self) -> Bool
+pub fn BulletColor::not_equal(Self, Self) -> Bool
+pub fn BulletColor::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BulletFont {
+  BulletFontFollowText
+  BulletFontTypeface(TextFont)
+}
+pub fn BulletFont::equal(Self, Self) -> Bool
+pub fn BulletFont::not_equal(Self, Self) -> Bool
+pub fn BulletFont::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BulletSize {
+  BulletSizeFollowText
+  BulletSizePercent(@units.Percentage)
+  BulletSizePoints(@units.Pt)
+}
+pub fn BulletSize::equal(Self, Self) -> Bool
+pub fn BulletSize::not_equal(Self, Self) -> Bool
+pub fn BulletSize::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum CapsKind {
   CapsNone
   CapsSmall
@@ -554,6 +582,9 @@ pub(all) struct ParagraphProperties {
   line_spacing : TextSpacing?
   space_before : TextSpacing?
   space_after : TextSpacing?
+  bullet_color : BulletColor?
+  bullet_size : BulletSize?
+  bullet_font : BulletFont?
   bullet : Bullet?
   rtl : Bool?
   extension : Array[@xml.XmlElement]
@@ -1276,6 +1307,18 @@ pub fn TextBody::of_text(String) -> Self
 pub fn TextBody::plain_text(Self) -> String
 pub fn TextBody::to_repr(Self) -> @debug.Repr
 pub fn TextBody::with_body_properties(Self, BodyProperties) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TextFont {
+  typeface : String
+  panose : String?
+  pitch_family : Int32?
+  charset : Int32?
+}
+pub fn TextFont::equal(Self, Self) -> Bool
+pub fn TextFont::new(String) -> Self
+pub fn TextFont::not_equal(Self, Self) -> Bool
+pub fn TextFont::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum TextSpacing {

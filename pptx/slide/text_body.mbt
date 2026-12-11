@@ -463,6 +463,10 @@ pub extend Bullet with Eq::{not_equal, equal}
 /// - `line_spacing` (`<a:lnSpc>`) — line height, percent or absolute points.
 /// - `space_before` (`<a:spcBef>`) — extra space above the paragraph.
 /// - `space_after` (`<a:spcAft>`) — extra space below the paragraph.
+/// - `bullet_color` (`<a:buClrTx>` / `<a:buClr>`) — bullet colour.
+/// - `bullet_size` (`<a:buSzTx>` / `<a:buSzPct>` / `<a:buSzPts>`) — bullet
+///   size.
+/// - `bullet_font` (`<a:buFontTx>` / `<a:buFont>`) — bullet typeface.
 /// - `bullet` — Bullet specification — `None` means "inherit from list
 ///   style".
 /// - `rtl` — right-to-left paragraph direction. `None` inherits from the list
@@ -476,10 +480,82 @@ pub(all) struct ParagraphProperties {
   line_spacing : TextSpacing?
   space_before : TextSpacing?
   space_after : TextSpacing?
+  bullet_color : BulletColor?
+  bullet_size : BulletSize?
+  bullet_font : BulletFont?
   bullet : Bullet?
   rtl : Bool?
   extension : Array[@xml.XmlElement]
 }
+
+///|
+/// Bullet colour: the first run's text colour (`<a:buClrTx/>`) or a fixed
+/// colour (`<a:buClr>`).
+#derive(Eq, Debug)
+pub(all) enum BulletColor {
+  BulletColorFollowText
+  BulletColorOf(@oxml.Color)
+}
+
+///|
+pub extend BulletColor with @debug.Debug::{to_repr}
+
+///|
+pub extend BulletColor with Eq::{not_equal, equal}
+
+///|
+/// Bullet size: the first run's size (`<a:buSzTx/>`), a percentage of it
+/// (`<a:buSzPct>`, 25%–400%), or fixed points (`<a:buSzPts>`).
+#derive(Eq, Debug)
+pub(all) enum BulletSize {
+  BulletSizeFollowText
+  BulletSizePercent(@units.Percentage)
+  BulletSizePoints(@units.Pt)
+}
+
+///|
+pub extend BulletSize with @debug.Debug::{to_repr}
+
+///|
+pub extend BulletSize with Eq::{not_equal, equal}
+
+///|
+/// Bullet typeface: the first run's font (`<a:buFontTx/>`) or a named
+/// typeface (`<a:buFont typeface="…"/>`).
+#derive(Eq, Debug)
+pub(all) enum BulletFont {
+  BulletFontFollowText
+  BulletFontTypeface(TextFont)
+}
+
+///|
+/// `CT_TextFont`: a typeface plus the optional `panose`, `pitchFamily` and
+/// `charset` hints PowerPoint writes next to it.
+#derive(Eq, Debug)
+pub(all) struct TextFont {
+  typeface : String
+  panose : String?
+  pitch_family : Int32?
+  charset : Int32?
+}
+
+///|
+pub extend TextFont with @debug.Debug::{to_repr}
+
+///|
+pub extend TextFont with Eq::{not_equal, equal}
+
+///|
+/// A typeface with no hints.
+pub fn TextFont::new(typeface : String) -> TextFont {
+  { typeface, panose: None, pitch_family: None, charset: None, }
+}
+
+///|
+pub extend BulletFont with @debug.Debug::{to_repr}
+
+///|
+pub extend BulletFont with Eq::{not_equal, equal}
 
 ///|
 pub extend ParagraphProperties with @debug.Debug::{to_repr}
@@ -520,6 +596,9 @@ pub fn ParagraphProperties::default() -> ParagraphProperties {
     line_spacing: None,
     space_before: None,
     space_after: None,
+    bullet_color: None,
+    bullet_size: None,
+    bullet_font: None,
     bullet: None,
     rtl: None,
     extension: [],

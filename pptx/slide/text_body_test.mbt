@@ -171,3 +171,57 @@ test "parse: text with XML-escaped characters round-trips" {
     _ => fail("expected Run")
   }
 }
+
+///|
+test "bullet colour, size and font are typed and written in schema order" {
+  let xml = "<a:bodyPr/><a:p><a:pPr marL=\"342900\" indent=\"-342900\"><a:buClr><a:schemeClr val=\"accent1\"/></a:buClr><a:buSzPct val=\"80000\"/><a:buFont typeface=\"Arial\" panose=\"020B0604020202020204\" pitchFamily=\"34\" charset=\"0\"/><a:buChar char=\"•\"/></a:pPr><a:r><a:t>x</a:t></a:r></a:p><a:p><a:pPr><a:buClrTx/><a:buSzPts val=\"1400\"/><a:buFontTx/><a:buAutoNum type=\"arabicPeriod\"/></a:pPr><a:r><a:t>y</a:t></a:r></a:p>"
+  let slide = @slide.Slide::parse(slide_with_txbody_inner(xml))
+  guard slide.shapes[0] is AutoShape({ text_body: Some(tb), .. }) else {
+    fail("expected a text body")
+  }
+  let pp = tb.paragraphs.map(p => {
+    (
+      p.properties.bullet_color,
+      p.properties.bullet_size,
+      p.properties.bullet_font,
+      p.properties.extension.length(),
+    )
+  })
+  debug_inspect(
+    pp,
+    content=(
+      #|[
+      #|  (
+      #|    Some(BulletColorOf({ base: Scheme(Accent1), transforms: [], extension: [] })),
+      #|    Some(BulletSizePercent(Percentage(80))),
+      #|    Some(
+      #|      BulletFontTypeface(
+      #|        {
+      #|          typeface: "Arial",
+      #|          panose: Some("020B0604020202020204"),
+      #|          pitch_family: Some(34),
+      #|          charset: Some(0),
+      #|        },
+      #|      ),
+      #|    ),
+      #|    0,
+      #|  ),
+      #|  (
+      #|    Some(BulletColorFollowText),
+      #|    Some(BulletSizePoints(Pt(14))),
+      #|    Some(BulletFontFollowText),
+      #|    0,
+      #|  ),
+      #|]
+    ),
+  )
+  let out = @oxml.bytes_to_string(slide.serialize())
+  let start = out.find("<a:pPr").unwrap()
+  let end = out.find("</a:p></p:txBody>").unwrap()
+  inspect(
+    out[start:end].to_owned(),
+    content=(
+      #|<a:pPr marL="342900" indent="-342900"><a:buClr><a:schemeClr val="accent1"/></a:buClr><a:buSzPct val="80000"/><a:buFont typeface="Arial" panose="020B0604020202020204" pitchFamily="34" charset="0"/><a:buChar char="•"/></a:pPr><a:r><a:rPr/><a:t>x</a:t></a:r></a:p><a:p><a:pPr><a:buClrTx/><a:buSzPts val="1400"/><a:buFontTx/><a:buAutoNum type="arabicPeriod"/></a:pPr><a:r><a:rPr/><a:t>y</a:t></a:r>
+    ),
+  )
+}
