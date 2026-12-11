@@ -187,6 +187,7 @@ pub fn Presentation::set_app_properties_mut(Self, AppProperties) -> Unit raise P
 pub fn Presentation::set_core_properties_mut(Self, CoreProperties) -> Unit raise PptxError
 pub fn Presentation::set_master_background_mut(Self, Int32, @slide.Background) -> Unit raise PptxError
 pub fn Presentation::set_notes_mut(Self, Int32, String) -> Unit raise PptxError
+pub fn Presentation::set_notes_paragraphs_mut(Self, Int32, Array[@slide.Paragraph]) -> Unit raise PptxError
 pub fn Presentation::set_sections_mut(Self, Array[Section]) -> Unit raise PptxError
 pub fn Presentation::set_slide_size_mut(Self, SlideSizeKind) -> Unit raise PptxError
 pub fn Presentation::set_theme_fonts_mut(Self, major~ : @theme.FontCollection, minor~ : @theme.FontCollection) -> Unit raise PptxError

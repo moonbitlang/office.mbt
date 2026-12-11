@@ -19,10 +19,30 @@
 /// underlying notesSlide part on first use; replaces its body on
 /// subsequent calls. Raises `Malformed` if the slide index is out of
 /// range.
+///
+/// Each line of `text` becomes its own paragraph, as when typing the notes
+/// in PowerPoint.
 pub fn Presentation::set_notes_mut(
   self : Presentation,
   slide_idx : Int32,
   text : String,
+) -> Unit raise PptxError {
+  let paragraphs = text
+    .split("\n")
+    .map(line => @slide.Paragraph::of_text(line.to_owned()))
+    .to_array()
+  self.set_notes_paragraphs_mut(slide_idx, paragraphs)
+}
+
+///|
+/// Set the speaker notes on slide `slide_idx` to `paragraphs`, which may
+/// carry bullets, levels and run formatting. Creates the notesSlide part on
+/// first use; replaces its body on subsequent calls. Raises `Malformed` if
+/// the slide index is out of range.
+pub fn Presentation::set_notes_paragraphs_mut(
+  self : Presentation,
+  slide_idx : Int32,
+  paragraphs : Array[@slide.Paragraph],
 ) -> Unit raise PptxError {
   let slide_parts = self.ordered_slide_parts()
   if slide_idx < 0 || slide_idx >= slide_parts.length() {
@@ -43,7 +63,7 @@ pub fn Presentation::set_notes_mut(
 
   // Build the typed NotesSlide value first — text escaping comes for
   // free through the XML writer.
-  let notes = build_notes_slide(text)
+  let notes = build_notes_slide(paragraphs)
   let notes_bytes = notes.serialize() catch {
     e => raise NotesFailure(e.to_string())
   }
@@ -274,27 +294,22 @@ let blank_notes_master_xml : String = "<?xml version=\"1.0\" encoding=\"UTF-8\" 
 // --- helpers ---
 
 ///|
-/// Construct a `NotesSlide` whose body placeholder carries `text` as
-/// a single paragraph. The minimal-but-realistic shape tree matches
+/// Construct a `NotesSlide` whose body placeholder carries
+/// `paragraphs`. The minimal-but-realistic shape tree matches
 /// what PowerPoint emits when you click "Add Notes" on a fresh slide
 /// (a body-type placeholder at idx 1; the slide-image placeholder is
 /// omitted — neither PowerPoint nor LibreOffice mind).
-fn build_notes_slide(text : String) -> @notes.NotesSlide {
-  let run : @slide.Run = {
-    properties: @slide.RunProperties::default(),
-    text,
-    extension: [],
-  }
-  let para : @slide.Paragraph = {
-    properties: @slide.ParagraphProperties::default(),
-    content: [RunContent(run)],
-    end_run_properties: None,
-    extension: [],
+fn build_notes_slide(paragraphs : Array[@slide.Paragraph]) -> @notes.NotesSlide {
+  // An empty body still needs one paragraph.
+  let paragraphs = if paragraphs.is_empty() {
+    [@slide.Paragraph::of_text("")]
+  } else {
+    paragraphs
   }
   let body : @slide.TextBody = {
     body_properties: Some(@slide.BodyProperties::default()),
     list_style: Some(@slide.ListStyle::empty()),
-    paragraphs: [para],
+    paragraphs,
     extension: [],
   }
   let placeholder_shape : @slide.AutoShape = {
