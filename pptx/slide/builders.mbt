@@ -458,7 +458,8 @@ pub fn AutoShape::round_rect(
 /// Text box — a rectangle with text content. Unlike the geometric
 /// builders this leaves `fill` and `stroke` as `None` so the box
 /// renders as plain text without a background or border (matching
-/// the typical "TextBox" tool in PowerPoint).
+/// the typical "TextBox" tool in PowerPoint). The shape is marked as a
+/// text box (`<p:cNvSpPr txBox="1"/>`), so PowerPoint treats it as one.
 pub fn AutoShape::textbox(
   id~ : Int32,
   name~ : String,
@@ -469,7 +470,30 @@ pub fn AutoShape::textbox(
   text : String,
 ) -> AutoShape {
   let s = AutoShape::of_preset(id~, name~, Rect, x~, y~, cx~, cy~)
-  { ..s, text_body: Some(TextBody::of_text(text)), }
+  let text_box_marker = @xml.XmlElement::new(
+    @xml.QName::new(@oxml.presentation_ns, "cNvSpPr"),
+    [(@xml.QName::unqualified("txBox"), "1")],
+    [],
+  )
+  {
+    ..s,
+    text_body: Some(TextBody::of_text(text)),
+    extension: [..s.extension, text_box_marker],
+  }
+}
+
+///|
+/// Whether the shape is a text box (`<p:cNvSpPr txBox="1"/>`).
+pub fn AutoShape::is_text_box(self : AutoShape) -> Bool {
+  self.extension
+  .iter()
+  .any(el => {
+    el.name.uri == @oxml.presentation_ns &&
+    el.name.local_name == "cNvSpPr" &&
+    el.attributes
+    .iter()
+    .any(a => a.0.local_name == "txBox" && (a.1 == "1" || a.1 == "true"))
+  })
 }
 
 // --- AutoShape fluent setters ----------------------------------------------

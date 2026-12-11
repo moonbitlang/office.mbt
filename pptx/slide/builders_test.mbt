@@ -424,3 +424,36 @@ test "Paragraph::of_styled_text + with_properties" {
   debug_inspect(levelled.properties.level, content="2")
   debug_inspect(para.properties.level, content="0") // original unchanged
 }
+
+///|
+test "AutoShape::textbox is marked txBox and stays one after parsing" {
+  let tb = @slide.AutoShape::textbox(
+    id=2,
+    name="T",
+    x=Emu(0L),
+    y=Emu(0L),
+    cx=Emu(100L),
+    cy=Emu(100L),
+    "hi",
+  )
+  debug_inspect(tb.is_text_box(), content="true")
+  let base = @slide.Slide::parse(slide_with_txbody_inner("<a:bodyPr/><a:p/>"))
+  let xml = @oxml.bytes_to_string(
+    { ..base, shapes: [AutoShape(tb)], }.serialize(),
+  )
+  debug_inspect(xml.contains("<p:cNvSpPr txBox=\"1\"/>"), content="true")
+  guard @slide.Slide::parse(@oxml.string_to_bytes(xml)).shapes[0]
+    is AutoShape(back) else {
+    fail("expected an AutoShape")
+  }
+  debug_inspect(back.is_text_box(), content="true")
+  let rect = @slide.AutoShape::rect(
+    id=3,
+    name="R",
+    x=Emu(0L),
+    y=Emu(0L),
+    cx=Emu(100L),
+    cy=Emu(100L),
+  )
+  debug_inspect(rect.is_text_box(), content="false")
+}
