@@ -172,6 +172,7 @@ fn write_paragraph(
       RunContent(r) => write_run(w, ctx, r)
       Break(rpr) => write_break(w, ctx, rpr)
       FieldContent(f) => write_field(w, ctx, f)
+      MathContent(m) => write_math_zone(w, ctx, m)
     }
   }
   for ext in p.extension {

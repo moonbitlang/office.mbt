@@ -581,6 +581,8 @@ pub(all) enum ParagraphContent {
   RunContent(Run)
   Break(RunProperties)
   FieldContent(Field)
+  /// An equation (`<a14:m>`). See `math.mbt`.
+  MathContent(MathZone)
 }
 
 ///|
@@ -620,6 +622,7 @@ pub fn Paragraph::plain_text(self : Paragraph) -> String {
       RunContent(r) => buf.write_string(r.text)
       Break(_) => buf.write_char('\n')
       FieldContent(f) => buf.write_string(f.text)
+      MathContent(m) => buf.write_string(m.plain_text())
     }
   }
   buf.to_string()

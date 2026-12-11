@@ -56,6 +56,7 @@ fn ReadBudget::paragraph_text(
     size += match content {
       RunContent(run) => run.text.length()
       FieldContent(field) => field.text.length()
+      MathContent(math) => math.plain_text().length()
       Break(_) => 1
     }
   }

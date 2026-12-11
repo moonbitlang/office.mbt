@@ -120,6 +120,7 @@ fn text_body_has_unresolved(tb : @slide.TextBody) -> Bool {
         RunContent(r) => r.properties
         Break(rp) => rp
         FieldContent(f) => f.properties
+        MathContent(m) => m.fallback.properties
       }
       if rp.hyperlink_target is Some(_) {
         return true
@@ -214,6 +215,11 @@ fn resolve_paragraph_content(
     FieldContent(f) => {
       let new_props = resolve_run_properties(f.properties, ctx)
       FieldContent({ ..f, properties: new_props, })
+    }
+    // A link on an equation lives on its fallback run.
+    MathContent(m) => {
+      let new_props = resolve_run_properties(m.fallback.properties, ctx)
+      MathContent({ ..m, fallback: { ..m.fallback, properties: new_props, }, })
     }
   }
 }

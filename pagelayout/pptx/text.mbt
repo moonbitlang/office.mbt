@@ -314,6 +314,19 @@ fn draw_text(
             field.properties,
             kerning,
           )
+        // Equations are laid out as their plain text in the fallback
+        // run's style.
+        MathContent(math) =>
+          append_text(
+            context,
+            builder,
+            spans,
+            advances,
+            end_adjustments,
+            math.plain_text(),
+            math.fallback.properties,
+            kerning,
+          )
         Break(properties) =>
           append_text(
             context, builder, spans, advances, end_adjustments, "\n", properties,

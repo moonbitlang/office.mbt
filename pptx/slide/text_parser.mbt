@@ -175,7 +175,9 @@ fn parse_paragraph(r : @xml.XmlReader) -> Paragraph raise SlideError {
     let ev = next_event(r)
     match ev {
       StartElement(child, child_attrs) =>
-        if child.uri != @oxml.drawing_ns {
+        if child.uri == @oxml.drawing_2010_ns && child.local_name == "m" {
+          content.push(MathContent(parse_math_zone(r)))
+        } else if child.uri != @oxml.drawing_ns {
           extension.push(collect_subtree_unknown(r, child, child_attrs))
         } else {
           match child.local_name {
