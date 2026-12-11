@@ -104,3 +104,12 @@ test "Theme::serialize: srgbClr slot with modeled transform round-trips" {
   debug_inspect(t0 == t1, content="true")
   debug_inspect(t1.color_scheme.accent1.transforms.length(), content="1")
 }
+
+///|
+test "serialize: fmtScheme stays inside themeElements" {
+  let t = roundtrip_theme(office_like_theme())
+  let xml = @oxml.bytes_to_string(t.serialize())
+  let fmt = xml.find("<a:fmtScheme").unwrap()
+  let end = xml.find("</a:themeElements>").unwrap()
+  debug_inspect(fmt < end, content="true")
+}

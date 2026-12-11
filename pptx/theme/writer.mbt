@@ -30,9 +30,12 @@ fn serialize_theme_xml(t : Theme) -> String raise @xml.XmlError {
   }
   write_theme_elements(w, ctx, t)
   // Theme-level extensions: <a:objectDefaults>, <a:extraClrSchemeLst>,
-  // any captured `<a:fmtScheme>`, foreign-namespace, etc.
+  // <a:custClrLst>, <a:extLst>, foreign-namespace, etc. A captured
+  // <a:fmtScheme> belongs to <a:themeElements> and was written there.
   for ext in t.extension {
-    @oxml.write_xml_element(w, ctx, ext)
+    if !is_theme_elements_child(ext) {
+      @oxml.write_xml_element(w, ctx, ext)
+    }
   }
   w.end_element()
   w.to_string()
@@ -47,7 +50,21 @@ fn write_theme_elements(
   w.start_element(@xml.QName::new(@oxml.drawing_ns, "themeElements"))
   write_color_scheme(w, ctx, t.color_scheme)
   write_font_scheme(w, ctx, t.font_scheme)
+  // <a:fmtScheme> is the required third child of CT_BaseStyles. The parser
+  // keeps it in `Theme.extension`.
+  for ext in t.extension {
+    if is_theme_elements_child(ext) {
+      @oxml.write_xml_element(w, ctx, ext)
+    }
+  }
   w.end_element()
+}
+
+///|
+/// Whether a captured extension element is a child of `<a:themeElements>`
+/// rather than of `<a:theme>`.
+fn is_theme_elements_child(el : @xml.XmlElement) -> Bool {
+  el.name.uri == @oxml.drawing_ns && el.name.local_name == "fmtScheme"
 }
 
 ///|
