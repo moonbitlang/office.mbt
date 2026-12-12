@@ -365,3 +365,23 @@ test "findings carry their slide and outcome as data" {
     ),
   )
 }
+
+///|
+test "unknown geometry with an empty text body is left out like bare artwork" {
+  let arrow = source_shape(
+    "<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang=\"en-US\"/></a:p></p:txBody>",
+    id=8,
+    fill="<a:solidFill><a:srgbClr val=\"FF0000\"/></a:solidFill>",
+  ).replace(old="prst=\"rect\"", new="prst=\"rightArrow\"")
+  let layout = layout_presentation(
+    source_package([source_slide(arrow)], [0]),
+    skip_unsupported=true,
+  )
+  debug_inspect(
+    findings(layout),
+    content=(
+      #|["slide 1, omitted: shape geometry in /ppt/slides/slide0.xml, object 8"]
+    ),
+  )
+  debug_inspect(graphic_ops(layout.model, 0).length(), content="0")
+}

@@ -23,7 +23,7 @@ pub impl Show for RenderError
 
 // Types and methods
 #derive(Eq, @debug.Debug, @json.ToJson)
-pub enum FindingOutcome {
+pub(all) enum FindingOutcome {
   Approximated
   Omitted
 }

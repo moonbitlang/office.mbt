@@ -254,6 +254,26 @@ fn begin_transform(
 }
 
 ///|
+/// Whether a text body shows anything. PowerPoint writes an empty body, with
+/// only paragraph-end properties, on most shapes that hold no text.
+fn has_text(body : @slide.TextBody) -> Bool {
+  body.paragraphs
+  .iter()
+  .any(paragraph => {
+    paragraph.content
+    .iter()
+    .any(content => {
+      match content {
+        RunContent(run) => run.text != ""
+        FieldContent(field) => field.text != ""
+        MathContent(_) => true
+        Break(_) => false
+      }
+    })
+  })
+}
+
+///|
 fn draw_shape(
   context : SlideContext,
   shape : @slide.Shape,
@@ -287,7 +307,9 @@ fn draw_shape_content(
           let feature = "shape geometry in \{context.part}, object \{shape.id}"
           // A shape with text is painted as its bounding box, so light text
           // on a dark shape stays readable. Bare artwork is left out.
-          guard shape.text_body is Some(_) else { raise Unsupported(feature) }
+          guard shape.text_body is Some(body) && has_text(body) else {
+            raise Unsupported(feature)
+          }
           approximate(context, feature)
           [Rectangle(0, 0, width, height)]
         }

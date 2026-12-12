@@ -37,7 +37,7 @@ pub struct PresentationLayout {
 ///|
 /// How a finding changed the rendered slide.
 #derive(Eq, Debug, ToJson)
-pub enum FindingOutcome {
+pub(all) enum FindingOutcome {
   /// Drawn without the feature, or with a close substitute for it.
   Approximated
   /// The shape or background was left out.
