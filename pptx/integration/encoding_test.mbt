@@ -51,9 +51,9 @@ test "UTF-16 XML parts preserve presentation, slide and notes text" {
         .opc_package()
         .require_part("/ppt/notesSlides/notesSlide1.xml")
       let notes = @notes.NotesSlide::parse(part.bytes())
-      let notes_text = match notes.shapes[0] {
-        AutoShape(shape) => shape.text_body.unwrap().paragraphs[0].plain_text()
-        _ => "unexpected notes shape"
+      let notes_text = match notes.body() {
+        Some(shape) => shape.text_body.unwrap().paragraphs[0].plain_text()
+        None => "no notes body"
       }
       debug_inspect(notes_text, content="\"中文 😀\"")
       debug_inspect(reopened.slide_w() == original.slide_w(), content="true")

@@ -173,7 +173,7 @@ fn Presentation::ensure_notes_master(
   let master_part = @opc.Part::new(
     notes_master_name,
     @oxml.ct_notes_master,
-    @oxml.string_to_bytes(blank_notes_master_xml),
+    @oxml.string_to_bytes(self.notes_master_xml()),
   ) catch {
     e => raise OpcFailure(e.to_string())
   }
@@ -280,13 +280,57 @@ fn find_theme_part_name(pkg : @opc.Package) -> String {
 }
 
 ///|
-/// Minimal notes-master body. ECMA-376 §19.3.1.27 marks `<p:cSld>` +
-/// `<p:clrMap>` as required; everything else (notes styles, header /
-/// footer / date / slide-number placeholders) is optional. We emit
-/// the absolute minimum so PowerPoint stops flagging notes slides
-/// as needing repair without bloating decks that don't use notes
-/// styling.
-let blank_notes_master_xml : String = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>" +
+/// The notes master: the slide's picture above the notes, as PowerPoint
+/// lays out a notes page, and its 12pt notes text. ECMA-376 §19.3.1.27
+/// requires only `<p:cSld>` and `<p:clrMap>`, but a notes page takes its
+/// slide image and its notes' place and size from the master's
+/// placeholders: without them, printed notes pages and notes exported to
+/// PDF are blank in LibreOffice.
+///
+/// The slide image keeps the slide's shape, so it is sized for the slide
+/// size the deck has when its first notes are set.
+fn Presentation::notes_master_xml(self : Presentation) -> String {
+  let slide = self.slide_size_or_default()
+  let part = self.presentation_part() catch { _ => None }
+  let notes = match part {
+    Some({ notes_sz: Some(size), .. }) => size
+    _ => { cx: Emu(6_858_000L), cy: Emu(9_144_000L), }
+  }
+  let page_w = notes.cx.0
+  let page_h = notes.cy.0
+  // PowerPoint's own margins on a portrait notes page: a tenth of its
+  // width on the sides; the picture in the upper part, the notes in the
+  // lower.
+  let margin = page_w / 10L
+  let band_w = page_w - 2L * margin
+  let band_h = page_h * 3L / 8L
+  let scale_w = band_w.to_double() / slide.cx.0.to_double()
+  let scale_h = band_h.to_double() / slide.cy.0.to_double()
+  let scale = if scale_w < scale_h { scale_w } else { scale_h }
+  let image_w = (slide.cx.0.to_double() * scale).to_int64()
+  let image_h = (slide.cy.0.to_double() * scale).to_int64()
+  let image_x = (page_w - image_w) / 2L
+  let image_y = margin + (band_h - image_h) / 2L
+  let body_y = page_h * 77L / 160L
+  let body_h = page_h * 63L / 160L
+  let xfrm = (x : Int64, y : Int64, w : Int64, h : Int64) => {
+    "<a:xfrm><a:off x=\"\{x}\" y=\"\{y}\"/><a:ext cx=\"\{w}\" cy=\"\{h}\"/></a:xfrm>"
+  }
+  // The notes' size in the body's own list style too: LibreOffice does not
+  // read `<p:notesStyle>`.
+  let sizes = StringBuilder()
+  let levels = StringBuilder()
+  for level in 1..<=9 {
+    sizes.write_string(
+      "<a:lvl\{level}pPr><a:defRPr sz=\"1200\"/></a:lvl\{level}pPr>",
+    )
+    levels.write_string(
+      "<a:lvl\{level}pPr marL=\"\{(level - 1) * 457200}\" algn=\"l\" defTabSz=\"914400\" rtl=\"0\" eaLnBrk=\"1\" latinLnBrk=\"0\" hangingPunct=\"1\">" +
+      "<a:defRPr sz=\"1200\" kern=\"1200\"><a:solidFill><a:schemeClr val=\"tx1\"/></a:solidFill>" +
+      "<a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/></a:defRPr></a:lvl\{level}pPr>",
+    )
+  }
+  "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>" +
   "<p:notesMaster xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\"" +
   " xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\"" +
   " xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">" +
@@ -296,21 +340,44 @@ let blank_notes_master_xml : String = "<?xml version=\"1.0\" encoding=\"UTF-8\" 
   "<p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>" +
   "<p:grpSpPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/>" +
   "<a:chOff x=\"0\" y=\"0\"/><a:chExt cx=\"0\" cy=\"0\"/></a:xfrm></p:grpSpPr>" +
+  "<p:sp><p:nvSpPr><p:cNvPr id=\"2\" name=\"Slide Image Placeholder 1\"/>" +
+  "<p:cNvSpPr><a:spLocks noGrp=\"1\" noRot=\"1\" noChangeAspect=\"1\"/></p:cNvSpPr>" +
+  "<p:nvPr><p:ph type=\"sldImg\" idx=\"2\"/></p:nvPr></p:nvSpPr>" +
+  "<p:spPr>" +
+  xfrm(image_x, image_y, image_w, image_h) +
+  "<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom><a:noFill/>" +
+  "<a:ln w=\"12700\"><a:solidFill><a:prstClr val=\"black\"/></a:solidFill></a:ln>" +
+  "</p:spPr></p:sp>" +
+  "<p:sp><p:nvSpPr><p:cNvPr id=\"3\" name=\"Notes Placeholder 2\"/>" +
+  "<p:cNvSpPr><a:spLocks noGrp=\"1\"/></p:cNvSpPr>" +
+  "<p:nvPr><p:ph type=\"body\" sz=\"quarter\" idx=\"3\"/></p:nvPr></p:nvSpPr>" +
+  "<p:spPr>" +
+  xfrm(margin, body_y, band_w, body_h) +
+  "<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr>" +
+  "<p:txBody><a:bodyPr vert=\"horz\" lIns=\"91440\" tIns=\"45720\" rIns=\"91440\" bIns=\"45720\" rtlCol=\"0\"/>" +
+  "<a:lstStyle>" +
+  sizes.to_string() +
+  "</a:lstStyle><a:p><a:pPr lvl=\"0\"/><a:r><a:rPr lang=\"en-US\"/><a:t>Click to edit Master text styles</a:t></a:r></a:p></p:txBody>" +
+  "</p:sp>" +
   "</p:spTree>" +
   "</p:cSld>" +
   "<p:clrMap bg1=\"lt1\" tx1=\"dk1\" bg2=\"lt2\" tx2=\"dk2\"" +
   " accent1=\"accent1\" accent2=\"accent2\" accent3=\"accent3\" accent4=\"accent4\"" +
   " accent5=\"accent5\" accent6=\"accent6\" hlink=\"hlink\" folHlink=\"folHlink\"/>" +
+  "<p:notesStyle>" +
+  levels.to_string() +
+  "</p:notesStyle>" +
   "</p:notesMaster>"
+}
 
 // --- helpers ---
 
 ///|
 /// Construct a `NotesSlide` whose body placeholder carries
-/// `paragraphs`. The minimal-but-realistic shape tree matches
-/// what PowerPoint emits when you click "Add Notes" on a fresh slide
-/// (a body-type placeholder at idx 1; the slide-image placeholder is
-/// omitted — neither PowerPoint nor LibreOffice mind).
+/// `paragraphs`. The shape tree matches what PowerPoint emits when you
+/// click "Add Notes" on a fresh slide: the slide-image placeholder, then a
+/// body-type placeholder at idx 1. Both take their place from the notes
+/// master's; a notes page without the slide image prints no picture.
 fn build_notes_slide(paragraphs : Array[@slide.Paragraph]) -> @notes.NotesSlide {
   // An empty body still needs one paragraph.
   let paragraphs = if paragraphs.is_empty() {
@@ -324,9 +391,22 @@ fn build_notes_slide(paragraphs : Array[@slide.Paragraph]) -> @notes.NotesSlide 
     paragraphs,
     extension: [],
   }
-  let placeholder_shape : @slide.AutoShape = {
+  let image : @slide.AutoShape = {
     id: 2,
-    name: "Notes Placeholder 1",
+    name: "Slide Image Placeholder 1",
+    placeholder: Some({ ph_type: "sldImg", idx: 0, }),
+    transform: None,
+    geometry: None,
+    fill: None,
+    stroke: None,
+    effects: None,
+    text_body: None,
+    hyperlink: None,
+    extension: [],
+  }
+  let placeholder_shape : @slide.AutoShape = {
+    id: 3,
+    name: "Notes Placeholder 2",
     placeholder: Some({ ph_type: "body", idx: 1, }),
     transform: None,
     geometry: None,
@@ -339,7 +419,7 @@ fn build_notes_slide(paragraphs : Array[@slide.Paragraph]) -> @notes.NotesSlide 
   }
   {
     name: "",
-    shapes: [AutoShape(placeholder_shape)],
+    shapes: [AutoShape(image), AutoShape(placeholder_shape)],
     clr_map_override: MasterMapping,
     extension: [],
   }
