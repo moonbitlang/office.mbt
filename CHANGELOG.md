@@ -81,26 +81,10 @@ office-lib on `main` require it.
 
 ### moonbitlang/pagelayout [0.9.0]
 
-A minor release: it builds on `moonbitlang/pptx` 0.2.0 (from 0.1.5) and adds
-`Block::ParagraphWithImages`, so consumers matching every `Block` variant must
-handle it. PPTX layout gains the opt-in `skip_unsupported` mode for previews.
-office-cli now requires this version.
+A minor release: it requires `moonbitlang/pptx` 0.2.0 (from 0.1.5), whose API
+changed, and `PresentationLayout` gains a field, so a pattern that lists every
+field without `..` must add it. office-cli now requires this version.
 
-- DOCX body inline pictures now occupy their source position in the paragraph,
-  participate in wrapping and line height, and paginate with their text instead
-  of appearing in a separate block after it. Oversized pictures scale to the
-  paragraph measure.
-- **API:** adds `Block::ParagraphWithImages`, `Block::paragraph_with_images`,
-  `paragraph.InlineImage`, and `layout_paragraph_with_images`. Consumers matching
-  every `Block` variant must handle the new variant. Existing paragraph inputs
-  and `layout_paragraph` remain supported.
-- Body content controls retain their displayed paragraphs/tables. Unsupported
-  floating drawings, nested tables, section breaks, notes, math, text boxes and
-  alternate content are reported through `DocxDocument.unsupported`, while
-  deleted and historical property content does not trigger false warnings.
-- Inline image blocks in page furniture retain coordinates and dynamic page
-  field offsets. DOCX table-cell and header/footer image reading, floating text
-  wrapping, nested tables and multiple section geometry remain unsupported.
 - PPTX bullets use pptx's typed bullet font and size and honour a fixed
   bullet colour; equations are laid out as their plain text. Shapes in
   `mc:AlternateContent` draw their equation choice or fallback, and custom
@@ -118,6 +102,26 @@ office-cli now requires this version.
   unknown preset colors name their part, an inherited background names the
   layout or master part that defines it, and a tab is reported before other
   run-level features of the same run.
+
+### moonbitlang/pagelayout [0.8.x]
+
+Shipped in the 0.8.x patch releases (by 0.8.4) but not recorded at the time.
+
+- DOCX body inline pictures now occupy their source position in the paragraph,
+  participate in wrapping and line height, and paginate with their text instead
+  of appearing in a separate block after it. Oversized pictures scale to the
+  paragraph measure.
+- **API:** adds `Block::ParagraphWithImages`, `Block::paragraph_with_images`,
+  `paragraph.InlineImage`, and `layout_paragraph_with_images`. Consumers matching
+  every `Block` variant must handle the new variant. Existing paragraph inputs
+  and `layout_paragraph` remain supported.
+- Body content controls retain their displayed paragraphs/tables. Unsupported
+  floating drawings, nested tables, section breaks, notes, math, text boxes and
+  alternate content are reported through `DocxDocument.unsupported`, while
+  deleted and historical property content does not trigger false warnings.
+- Inline image blocks in page furniture retain coordinates and dynamic page
+  field offsets. DOCX table-cell and header/footer image reading, floating text
+  wrapping, nested tables and multiple section geometry remain unsupported.
 
 ### moonbitlang/office-lib [Unreleased]
 
