@@ -339,7 +339,6 @@ test "a shape with invalid source data is left out in skip mode only" {
     findings(layout),
     content=(
       #|["slide 1, omitted: invalid PPTX: shape 6 has no position in /ppt/slides/slide0.xml"]
-
     ),
   )
   debug_inspect(
