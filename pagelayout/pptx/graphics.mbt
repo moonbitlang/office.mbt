@@ -23,7 +23,7 @@ fn color(
         "black" => @units.RgbColor::new(0, 0, 0)
         "white" => @units.RgbColor::new(255, 255, 255)
         "red" => @units.RgbColor::new(255, 0, 0)
-        _ => raise Unsupported("preset color \{name}")
+        _ => raise Unsupported("preset color \{name} in \{context.part}")
       }
     Scrgb(r, g, b) =>
       @units.RgbColor::new(
@@ -93,7 +93,30 @@ fn fill_color(
   match fill {
     NoFill => None
     SolidFill(source) => Some(color(context, source))
-    _ => raise Unsupported("non-solid shape fill")
+    // A gradient or pattern is approximated by one of its own colors, so a
+    // dark background keeps its light text readable. The most opaque stop
+    // wins, so a fade from transparent still paints its visible end; a
+    // pattern is mostly its background color.
+    GradientFill(gradient) => {
+      approximate(context, "gradient fill in \{context.part}")
+      let mut best : (@pagelayout.Color, Double)? = None
+      for stop in gradient.stops {
+        let candidate = color(context, stop.color)
+        if best is Some((_, alpha)) && alpha >= candidate.1 {
+          continue
+        }
+        best = Some(candidate)
+      }
+      best
+    }
+    PatternFill(pattern) => {
+      approximate(context, "pattern fill in \{context.part}")
+      Some(color(context, pattern.bg))
+    }
+    BlipFillVariant(_) => {
+      approximate(context, "picture fill in \{context.part}")
+      None
+    }
   }
 }
 
@@ -122,15 +145,15 @@ fn paint_path(
   }
   let width = stroke.bind(stroke => stroke.width).map(emu).unwrap_or(1.0)
   if stroke.bind(stroke => stroke.compound) is Some(kind) && kind != CmpdSingle {
-    raise Unsupported("compound line in \{context.part}")
+    approximate(context, "compound line in \{context.part}")
   }
   if stroke.bind(stroke => stroke.head_end) is Some(end) &&
     end.arrow_type != ArrowNone {
-    raise Unsupported("line arrowhead in \{context.part}")
+    approximate(context, "line arrowhead in \{context.part}")
   }
   if stroke.bind(stroke => stroke.tail_end) is Some(end) &&
     end.arrow_type != ArrowNone {
-    raise Unsupported("line arrowhead in \{context.part}")
+    approximate(context, "line arrowhead in \{context.part}")
   }
   let cap = match stroke.bind(stroke => stroke.cap) {
     Some(CapRound) => @pagelayout.LineCap::RoundCap
@@ -157,7 +180,10 @@ fn paint_path(
       }
       pattern
     }
-    Some(_) => raise Unsupported("preset line dash pattern in \{context.part}")
+    Some(_) => {
+      approximate(context, "preset line dash pattern in \{context.part}")
+      []
+    }
   }
   ops.push(
     Alpha(
@@ -233,10 +259,20 @@ fn draw_shape(
   shape : @slide.Shape,
   ops : Array[@pagelayout.GraphicOp],
 ) -> Unit raise {
+  skippable(context, ops, context => draw_shape_content(context, shape, ops))
+}
+
+///|
+fn draw_shape_content(
+  context : SlideContext,
+  shape : @slide.Shape,
+  ops : Array[@pagelayout.GraphicOp],
+) -> Unit raise {
   match shape {
     AutoShape(shape) => {
       if shape.effects is Some(effects) && effects != @oxml.EffectList::empty() {
-        raise Unsupported(
+        approximate(
+          context,
           "shape effects in \{context.part}, object \{shape.id}",
         )
       }
@@ -247,10 +283,14 @@ fn draw_shape(
       let segments : Array[@pagelayout.PathSegment] = match shape.geometry {
         None | Some(Preset(Rect, _)) => [Rectangle(0, 0, width, height)]
         Some(Preset(Line, _)) => [MoveTo(0, 0), LineTo(width, height)]
-        _ =>
-          raise Unsupported(
-            "shape geometry in \{context.part}, object \{shape.id}",
-          )
+        _ => {
+          let feature = "shape geometry in \{context.part}, object \{shape.id}"
+          // A shape with text is painted as its bounding box, so light text
+          // on a dark shape stays readable. Bare artwork is left out.
+          guard shape.text_body is Some(_) else { raise Unsupported(feature) }
+          approximate(context, feature)
+          [Rectangle(0, 0, width, height)]
+        }
       }
       paint_path(context, ops, segments, shape.fill, shape.stroke)
       if shape.text_body is Some(body) {
@@ -261,7 +301,8 @@ fn draw_shape(
     Picture(picture) => {
       if picture.effects is Some(effects) &&
         effects != @oxml.EffectList::empty() {
-        raise Unsupported(
+        approximate(
+          context,
           "picture effects in \{context.part}, object \{picture.id}",
         )
       }
@@ -271,7 +312,9 @@ fn draw_shape(
       let (width, height) = begin_transform(ops, transform)
       match picture.geometry {
         None | Some(Preset(Rect, _)) => ()
-        _ => raise Unsupported("picture clipping geometry in \{context.part}")
+        // The picture keeps its rectangular frame.
+        _ =>
+          approximate(context, "picture clipping geometry in \{context.part}")
       }
       let fill = picture.blip_fill
       if fill.fill_mode is Tile(_) {
@@ -351,6 +394,26 @@ fn draw_shape(
       if shape.resolve_alternate_content() is Some(resolved) {
         draw_shape(context, resolved, ops)
       }
-    _ => raise Unsupported("unimplemented shape in \{context.part}")
+    Connector(connector) =>
+      raise Unsupported(
+        "unimplemented connector in \{context.part}, object \{connector.id}",
+      )
+    GraphicFrame(frame) => {
+      let kind = match frame.content {
+        TableContent(_) => "table"
+        ChartContent(_) | ChartExContent(_) => "chart"
+        OtherGraphic(uri, _) if uri == @oxml.graphic_data_diagram_uri =>
+          "SmartArt diagram"
+        OtherGraphic(uri, _) if uri.has_suffix("/ole") => "embedded object"
+        OtherGraphic(uri, _) => "graphic frame \{uri}"
+      }
+      raise Unsupported(
+        "unimplemented \{kind} in \{context.part}, object \{frame.id}",
+      )
+    }
+    Unknown(element) =>
+      raise Unsupported(
+        "unimplemented shape \{element.name.local_name} in \{context.part}",
+      )
   }
 }

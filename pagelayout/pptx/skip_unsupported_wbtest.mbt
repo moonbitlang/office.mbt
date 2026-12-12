@@ -1,0 +1,321 @@
+///|
+fn probe_body(text : String) -> String {
+  "<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr sz=\"1200\"><a:latin typeface=\"Probe\"/></a:rPr><a:t>" +
+  text +
+  "</a:t></a:r></a:p></p:txBody>"
+}
+
+///|
+fn table_frame(id : Int32) -> String {
+  "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"\{id}\" name=\"table\"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"1270000\" cy=\"1270000\"/></p:xfrm><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/table\"><a:tbl/></a:graphicData></a:graphic></p:graphicFrame>"
+}
+
+///|
+fn group_of(id : Int32, children : String) -> String {
+  "<p:grpSp><p:nvGrpSpPr><p:cNvPr id=\"\{id}\" name=\"group\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"1270000\" cy=\"1270000\"/><a:chOff x=\"0\" y=\"0\"/><a:chExt cx=\"1270000\" cy=\"1270000\"/></a:xfrm></p:grpSpPr>" +
+  children +
+  "</p:grpSp>"
+}
+
+///|
+fn graphic_ops(
+  model : @pagelayout.PageModel,
+  page : Int32,
+) -> Array[@pagelayout.GraphicOp] {
+  let result = []
+  for item in model.pages[page].items {
+    if item is Graphic(graphic) {
+      result.append(graphic.ops)
+    }
+  }
+  result
+}
+
+///|
+/// Save and Restore must pair up, also after a shape was dropped mid-draw.
+fn balanced(ops : Array[@pagelayout.GraphicOp]) -> Bool {
+  let mut depth = 0
+  for op in ops {
+    match op {
+      Save => depth += 1
+      Restore => {
+        depth -= 1
+        if depth < 0 {
+          return false
+        }
+      }
+      _ => ()
+    }
+  }
+  depth == 0
+}
+
+///|
+fn path_fills(ops : Array[@pagelayout.GraphicOp]) -> Array[String] {
+  ops.filter_map(op => {
+    match op {
+      Path({ fill: Some(Solid(color)), .. }) =>
+        Some("\{color.r},\{color.g},\{color.b}")
+      _ => None
+    }
+  })
+}
+
+///|
+test "strict layout still rejects a shape it cannot draw" {
+  let bytes = source_package(
+    [source_slide(source_shape(probe_body("A")) + table_frame(2))],
+    [0],
+  )
+  try layout_presentation(bytes, fonts=probe_fonts()) catch {
+    Unsupported(message) => assert_true(message.contains("unimplemented table"))
+    error => raise error
+  } noraise {
+    _ => fail("strict layout must not drop the table silently")
+  }
+}
+
+///|
+test "skip_unsupported leaves out undrawable shapes and keeps the rest of the slide" {
+  let slides = [
+    source_slide(source_shape(probe_body("A")) + table_frame(2)),
+    // A group whose second child cannot be drawn: the group and its first
+    // child stay, and the partial operations of the dropped child are gone.
+    source_slide(
+      group_of(3, source_shape(probe_body("B"), id=4) + table_frame(5)),
+    ),
+  ]
+  let layout = layout_presentation(
+    source_package(slides, [0, 1]),
+    fonts=probe_fonts(),
+    skip_unsupported=true,
+  )
+  debug_inspect(
+    layout.unsupported,
+    content=(
+      #|[
+      #|  "slide 1, omitted: unimplemented table in /ppt/slides/slide0.xml, object 2",
+      #|  "slide 2, omitted: unimplemented table in /ppt/slides/slide1.xml, object 5",
+      #|]
+    ),
+  )
+  debug_inspect(layout.model.pages.length(), content="2")
+  debug_inspect(
+    text_runs(layout.model, 0).map(run => run.text),
+    content=(
+      #|["A"]
+    ),
+  )
+  debug_inspect(
+    text_runs(layout.model, 1).map(run => run.text),
+    content=(
+      #|["B"]
+    ),
+  )
+  assert_true(balanced(graphic_ops(layout.model, 0)))
+  assert_true(balanced(graphic_ops(layout.model, 1)))
+  debug_inspect(layout.model.validate(), content="[]")
+}
+
+///|
+test "skip_unsupported approximates effects, geometry and gradients instead of dropping text" {
+  let glow = source_shape(probe_body("A"), id=1).replace(
+    old="</p:spPr>",
+    new="<a:effectLst><a:glow rad=\"12700\"><a:srgbClr val=\"FF0000\"/></a:glow></a:effectLst></p:spPr>",
+  )
+  let rounded = source_shape(probe_body("B"), id=2).replace(
+    old="prst=\"rect\"",
+    new="prst=\"roundRect\"",
+  )
+  let gradient = source_shape(
+    "",
+    id=3,
+    fill="<a:gradFill><a:gsLst><a:gs pos=\"0\"><a:srgbClr val=\"112233\"/></a:gs><a:gs pos=\"100000\"><a:srgbClr val=\"FFFFFF\"/></a:gs></a:gsLst><a:lin ang=\"0\" scaled=\"0\"/></a:gradFill>",
+  )
+  let layout = layout_presentation(
+    source_package([source_slide(glow + rounded + gradient)], [0]),
+    fonts=probe_fonts(),
+    skip_unsupported=true,
+  )
+  debug_inspect(
+    layout.unsupported,
+    content=(
+      #|[
+      #|  "slide 1, approximated: shape effects in /ppt/slides/slide0.xml, object 1",
+      #|  "slide 1, approximated: shape geometry in /ppt/slides/slide0.xml, object 2",
+      #|  "slide 1, approximated: gradient fill in /ppt/slides/slide0.xml",
+      #|]
+    ),
+  )
+  // Both texts survive; the rounded shape has no outline, and the gradient
+  // is painted with its first stop.
+  debug_inspect(
+    text_runs(layout.model, 0).map(run => run.text),
+    content=(
+      #|["A", "B"]
+    ),
+  )
+  debug_inspect(
+    path_fills(graphic_ops(layout.model, 0)),
+    content=(
+      #|["17,34,51"]
+    ),
+  )
+  assert_true(balanced(graphic_ops(layout.model, 0)))
+}
+
+///|
+test "strict layout reports nothing as approximated" {
+  let layout = layout_presentation(
+    source_package([source_slide(source_shape(probe_body("A")))], [0]),
+    fonts=probe_fonts(),
+  )
+  debug_inspect(layout.unsupported, content="[]")
+}
+
+///|
+test "a shape dropped mid-draw leaves no paint and no approximations behind" {
+  // The fill is painted and the glow approximated before the right-to-left
+  // paragraph makes the shape undrawable.
+  let shape = source_shape(
+    "<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:pPr rtl=\"1\"/><a:r><a:rPr sz=\"1200\"><a:latin typeface=\"Probe\"/></a:rPr><a:t>A</a:t></a:r></a:p></p:txBody>",
+    id=7,
+    fill="<a:solidFill><a:srgbClr val=\"FF0000\"/></a:solidFill>",
+  ).replace(
+    old="</p:spPr>",
+    new="<a:effectLst><a:glow rad=\"12700\"><a:srgbClr val=\"FF0000\"/></a:glow></a:effectLst></p:spPr>",
+  )
+  let layout = layout_presentation(
+    source_package([source_slide(shape + source_shape(probe_body("B")))], [0]),
+    fonts=probe_fonts(),
+    skip_unsupported=true,
+  )
+  debug_inspect(
+    layout.unsupported,
+    content=(
+      #|["slide 1, omitted: right-to-left paragraph in /ppt/slides/slide0.xml"]
+    ),
+  )
+  debug_inspect(path_fills(graphic_ops(layout.model, 0)), content="[]")
+  debug_inspect(
+    text_runs(layout.model, 0).map(run => run.text),
+    content=(
+      #|["B"]
+    ),
+  )
+  assert_true(balanced(graphic_ops(layout.model, 0)))
+}
+
+///|
+test "an inherited background is reported once, against its own part" {
+  let archive = @zip.read_all(
+    source_package([source_slide(""), source_slide("")], [0, 1]),
+  )
+  let rel_ns = "http://schemas.openxmlformats.org/package/2006/relationships"
+  for index in 0..<2 {
+    archive.insert(
+      "ppt/slides/_rels/slide\{index}.xml.rels",
+      @utf8.encode(
+        "<Relationships xmlns=\"\{rel_ns}\"><Relationship Id=\"layout\" Type=\"" +
+        @opc.rt_slide_layout +
+        "\" Target=\"../slideLayouts/layout.xml\"/></Relationships>",
+      ),
+    )
+  }
+  archive.insert(
+    "ppt/slideLayouts/layout.xml",
+    @utf8.encode(
+      "<p:sldLayout xmlns:p=\"\{@oxml.presentation_ns}\" xmlns:a=\"\{@oxml.drawing_ns}\"><p:cSld><p:bg><p:bgPr><a:gradFill><a:gsLst><a:gs pos=\"0\"><a:srgbClr val=\"FFFFFF\"><a:alpha val=\"0\"/></a:srgbClr></a:gs><a:gs pos=\"100000\"><a:srgbClr val=\"112233\"/></a:gs></a:gsLst></a:gradFill></p:bgPr></p:bg><p:spTree/></p:cSld></p:sldLayout>",
+    ),
+  )
+  let layout = layout_presentation(@zip.write(archive), skip_unsupported=true)
+  debug_inspect(
+    layout.unsupported,
+    content=(
+      #|["approximated: gradient fill in /ppt/slideLayouts/layout.xml"]
+    ),
+  )
+  // The transparent first stop is passed over for the visible one.
+  debug_inspect(
+    path_fills(graphic_ops(layout.model, 0)),
+    content=(
+      #|["17,34,51"]
+    ),
+  )
+  debug_inspect(
+    path_fills(graphic_ops(layout.model, 1)),
+    content=(
+      #|["17,34,51"]
+    ),
+  )
+}
+
+///|
+test "a tab is approximated by a space instead of dropping the text box" {
+  let layout = layout_presentation(
+    source_package([source_slide(source_shape(probe_body("A\tB")))], [0]),
+    fonts=probe_fonts(),
+    skip_unsupported=true,
+  )
+  debug_inspect(
+    layout.unsupported,
+    content=(
+      #|["slide 1, approximated: text tab stops in /ppt/slides/slide0.xml"]
+    ),
+  )
+  debug_inspect(
+    text_runs(layout.model, 0).map(run => run.text),
+    content=(
+      #|["A B"]
+    ),
+  )
+}
+
+///|
+test "unknown geometry without text is left out rather than drawn as a box" {
+  let star = source_shape(
+    "",
+    id=3,
+    fill="<a:solidFill><a:srgbClr val=\"FF0000\"/></a:solidFill>",
+  ).replace(old="prst=\"rect\"", new="prst=\"star5\"")
+  let layout = layout_presentation(
+    source_package([source_slide(star)], [0]),
+    skip_unsupported=true,
+  )
+  debug_inspect(
+    layout.unsupported,
+    content=(
+      #|["slide 1, omitted: shape geometry in /ppt/slides/slide0.xml, object 3"]
+    ),
+  )
+  debug_inspect(graphic_ops(layout.model, 0).length(), content="0")
+}
+
+///|
+test "skip_unsupported still raises for missing fonts and invalid sources" {
+  let missing_font = source_package(
+    [source_slide(source_shape(probe_body("A")))],
+    [0],
+  )
+  try layout_presentation(missing_font, skip_unsupported=true) catch {
+    MissingFont(_) => ()
+    error => raise error
+  } noraise {
+    _ => fail("a missing font must not be skipped")
+  }
+  let no_position = source_shape("").replace(
+    old="<a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"1270000\" cy=\"1270000\"/></a:xfrm>",
+    new="",
+  )
+  try
+    layout_presentation(
+      source_package([source_slide(no_position)], [0]),
+      skip_unsupported=true,
+    )
+  catch {
+    InvalidPresentation(_) => ()
+    error => raise error
+  } noraise {
+    _ => fail("an invalid shape must not be skipped")
+  }
+}

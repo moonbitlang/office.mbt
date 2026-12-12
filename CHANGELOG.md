@@ -100,6 +100,15 @@ office-lib on `main` require it.
   bullet colour; equations are laid out as their plain text. Shapes in
   `mc:AlternateContent` draw their equation choice or fallback, and custom
   dashes (`a:custDash`) are drawn.
+- PPTX `layout_presentation` takes an opt-in `skip_unsupported~` flag for
+  previews: instead of failing the whole deck on the first unsupported
+  feature, it draws close approximations (effects, auto-fit, text decorations,
+  tabs, gradients, unknown geometry that holds text) and leaves out shapes it
+  cannot draw (tables, charts, SmartArt, connectors). **API:** the new
+  `PresentationLayout.unsupported` lists each finding as `approximated:` or
+  `omitted:` with its slide or part; it is empty in strict mode. Strict mode,
+  the default, is unchanged apart from naming the kind of an unimplemented
+  shape (table, chart, SmartArt diagram, connector) and of a non-solid fill.
 
 ### moonbitlang/office-lib [Unreleased]
 

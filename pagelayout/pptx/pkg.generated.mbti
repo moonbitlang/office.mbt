@@ -7,7 +7,7 @@ import {
 }
 
 // Values
-pub fn layout_presentation(Bytes, fonts? : @fonts.FontRegistry, font_fallbacks? : Map[String, Array[String]], allow_bundled_fallbacks? : Bool) -> PresentationLayout raise
+pub fn layout_presentation(Bytes, fonts? : @fonts.FontRegistry, font_fallbacks? : Map[String, Array[String]], allow_bundled_fallbacks? : Bool, skip_unsupported? : Bool) -> PresentationLayout raise
 
 // Errors
 pub suberror RenderError {
@@ -25,6 +25,7 @@ pub struct PresentationLayout {
   fonts : @fonts.FontRegistry
   slide_parts : Array[String]
   font_substitutions : Array[String]
+  unsupported : Array[String]
 }
 
 // Type aliases
