@@ -173,3 +173,31 @@ test "parse: empty bytes raises SlideFailure" {
     _ => fail("expected SlideFailure")
   }
 }
+
+///|
+test "body: the body placeholder, after the slide image" {
+  let notes = @notes.NotesSlide::parse(typical_notes())
+  let body = notes.body().unwrap()
+  debug_inspect(body.name, content="\"Notes Placeholder 2\"")
+  debug_inspect(body.text_body is Some(_), content="true")
+}
+
+///|
+test "body: none without a body placeholder" {
+  let notes = @notes.NotesSlide::parse(typical_notes())
+  let image_only = { ..notes, shapes: [notes.shapes[0]], }
+  debug_inspect(image_only.body() is None, content="true")
+  debug_inspect({ ..notes, shapes: [], }.body() is None, content="true")
+}
+
+///|
+test "body: the first of several body placeholders" {
+  let notes = @notes.NotesSlide::parse(typical_notes())
+  let body = notes.shapes[1]
+  let second = match body {
+    AutoShape(shape) => @slide.Shape::AutoShape({ ..shape, name: "Second", })
+    other => other
+  }
+  let two = { ..notes, shapes: [notes.shapes[0], body, second], }
+  debug_inspect(two.body().unwrap().name, content="\"Notes Placeholder 2\"")
+}

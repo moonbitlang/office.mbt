@@ -21,6 +21,9 @@ covers changes that have landed on `main` but are not yet published.
   without them. New notes slides start with a slide-image placeholder, as
   PowerPoint's do: find the notes text with the new `NotesSlide::body()`,
   not `shapes[0]`.
+  The slide image fits above the notes on portrait and landscape notes
+  pages alike, and its size is taken from the slide size when the first
+  notes are set: set the slide size before.
 
 ### moonbitlang/pptx [0.2.0]
 

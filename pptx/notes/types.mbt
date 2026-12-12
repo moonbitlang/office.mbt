@@ -43,8 +43,10 @@ pub extend NotesSlide with @debug.Debug::{to_repr}
 pub extend NotesSlide with Eq::{not_equal, equal}
 
 ///|
-/// The notes' text: the slide's body placeholder (`ph type="body"`), as
-/// PowerPoint's notes pane shows it. `None` when the notes slide has none.
+/// The shape that holds the notes' text: the first body placeholder
+/// (`ph type="body"`), whose `text_body` PowerPoint's notes pane shows.
+/// `None` when the notes slide has none. Other shapes, such as the slide
+/// image placeholder, may come before it.
 pub fn NotesSlide::body(self : NotesSlide) -> @slide.AutoShape? {
   for shape in self.shapes {
     if shape

@@ -297,3 +297,67 @@ test "set_notes_mut: the notes master places the slide image and the notes" {
     content="true",
   )
 }
+
+///|
+test "set_notes_mut: on a landscape notes page the image stays above the notes" {
+  let prs = @presentation.Presentation::new()
+  let _ = prs.add_slide_mut(0)
+  let pkg = prs.opc_package()
+  let part = pkg.require_part("/ppt/presentation.xml")
+  let presentation = prs.presentation_part().unwrap()
+  let landscape = {
+    ..presentation,
+    notes_sz: Some({ cx: Emu(9_144_000L), cy: Emu(6_858_000L), }),
+  }
+  debug_inspect(
+    pkg.replace_part(
+      @opc.Part::new(part.name, part.content_type, landscape.serialize()),
+    ),
+    content="true",
+  )
+  prs.set_notes_mut(0, "x")
+  let master = @utf8.decode(
+    prs.opc_package().require_part("/ppt/notesMasters/notesMaster1.xml").bytes()
+    |> Bytes::from_array,
+  )
+  // The master is well-formed, its elements in the schema's order, and its
+  // placeholders' boxes are where the page has room.
+  let reader = @xml.XmlReader::new(master)
+  let top = []
+  let offsets = []
+  let mut depth = 0
+  while reader.next() is Some(event) {
+    match event {
+      StartElement(name, attributes) => {
+        depth += 1
+        if depth == 2 {
+          top.push(name.local_name)
+        }
+        if name.local_name == "off" || name.local_name == "ext" {
+          offsets.push(
+            attributes.map(a => "\{a.0.local_name}=\{a.1}").join(" "),
+          )
+        }
+      }
+      EndElement(_) => depth -= 1
+      _ => ()
+    }
+  }
+  debug_inspect(top, content="[\"cSld\", \"clrMap\", \"notesStyle\"]")
+  // The root group's, then the image's, then the notes': the image (4:3,
+  // as large as fits) ends at 514350 + 2571750 = 3086100 EMU, above the
+  // notes at 3300412.
+  debug_inspect(
+    offsets,
+    content=(
+      #|[
+      #|  "x=0 y=0",
+      #|  "cx=0 cy=0",
+      #|  "x=2857500 y=514350",
+      #|  "cx=3429000 cy=2571750",
+      #|  "x=914400 y=3300412",
+      #|  "cx=7315200 cy=2700337",
+      #|]
+    ),
+  )
+}

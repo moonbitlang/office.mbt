@@ -22,6 +22,9 @@
 ///
 /// Each line of `text` becomes its own paragraph, as when typing the notes
 /// in PowerPoint.
+///
+/// The first notes of a deck create its notes master, whose slide image is
+/// sized for the deck's slide size at that time: set the slide size first.
 pub fn Presentation::set_notes_mut(
   self : Presentation,
   slide_idx : Int32,
@@ -50,7 +53,8 @@ pub fn Presentation::set_notes_mut(
 /// the slide index is out of range.
 ///
 /// Hyperlinks are not resolved in notes: a run's `hyperlink_target` is not
-/// written.
+/// written. As with `set_notes_mut`, set the slide size before the first
+/// notes.
 pub fn Presentation::set_notes_paragraphs_mut(
   self : Presentation,
   slide_idx : Int32,
@@ -296,25 +300,14 @@ fn Presentation::notes_master_xml(self : Presentation) -> String {
     Some({ notes_sz: Some(size), .. }) => size
     _ => { cx: Emu(6_858_000L), cy: Emu(9_144_000L), }
   }
-  let page_w = notes.cx.0
-  let page_h = notes.cy.0
-  // PowerPoint's own margins on a portrait notes page: a tenth of its
-  // width on the sides; the picture in the upper part, the notes in the
-  // lower.
-  let margin = page_w / 10L
-  let band_w = page_w - 2L * margin
-  let band_h = page_h * 3L / 8L
-  let scale_w = band_w.to_double() / slide.cx.0.to_double()
-  let scale_h = band_h.to_double() / slide.cy.0.to_double()
-  let scale = if scale_w < scale_h { scale_w } else { scale_h }
-  let image_w = (slide.cx.0.to_double() * scale).to_int64()
-  let image_h = (slide.cy.0.to_double() * scale).to_int64()
-  let image_x = (page_w - image_w) / 2L
-  let image_y = margin + (band_h - image_h) / 2L
-  let body_y = page_h * 77L / 160L
-  let body_h = page_h * 63L / 160L
-  let xfrm = (x : Int64, y : Int64, w : Int64, h : Int64) => {
-    "<a:xfrm><a:off x=\"\{x}\" y=\"\{y}\"/><a:ext cx=\"\{w}\" cy=\"\{h}\"/></a:xfrm>"
+  let (image, body) = notes_page_boxes(
+    slide.cx.0,
+    slide.cy.0,
+    notes.cx.0,
+    notes.cy.0,
+  )
+  let xfrm = (box : NotesBox) => {
+    "<a:xfrm><a:off x=\"\{box.x}\" y=\"\{box.y}\"/><a:ext cx=\"\{box.w}\" cy=\"\{box.h}\"/></a:xfrm>"
   }
   // The notes' size in the body's own list style too: LibreOffice does not
   // read `<p:notesStyle>`.
@@ -344,7 +337,7 @@ fn Presentation::notes_master_xml(self : Presentation) -> String {
   "<p:cNvSpPr><a:spLocks noGrp=\"1\" noRot=\"1\" noChangeAspect=\"1\"/></p:cNvSpPr>" +
   "<p:nvPr><p:ph type=\"sldImg\" idx=\"2\"/></p:nvPr></p:nvSpPr>" +
   "<p:spPr>" +
-  xfrm(image_x, image_y, image_w, image_h) +
+  xfrm(image) +
   "<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom><a:noFill/>" +
   "<a:ln w=\"12700\"><a:solidFill><a:prstClr val=\"black\"/></a:solidFill></a:ln>" +
   "</p:spPr></p:sp>" +
@@ -352,7 +345,7 @@ fn Presentation::notes_master_xml(self : Presentation) -> String {
   "<p:cNvSpPr><a:spLocks noGrp=\"1\"/></p:cNvSpPr>" +
   "<p:nvPr><p:ph type=\"body\" sz=\"quarter\" idx=\"3\"/></p:nvPr></p:nvSpPr>" +
   "<p:spPr>" +
-  xfrm(margin, body_y, band_w, body_h) +
+  xfrm(body) +
   "<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr>" +
   "<p:txBody><a:bodyPr vert=\"horz\" lIns=\"91440\" tIns=\"45720\" rIns=\"91440\" bIns=\"45720\" rtlCol=\"0\"/>" +
   "<a:lstStyle>" +
@@ -368,6 +361,73 @@ fn Presentation::notes_master_xml(self : Presentation) -> String {
   levels.to_string() +
   "</p:notesStyle>" +
   "</p:notesMaster>"
+}
+
+///|
+/// A box on a notes page, in EMU.
+priv struct NotesBox {
+  x : Int64
+  y : Int64
+  w : Int64
+  h : Int64
+}
+
+///|
+/// The slide image's and the notes' boxes on a notes page of `page_w` by
+/// `page_h` for slides of `slide_w` by `slide_h`, as PowerPoint places
+/// them: a tenth of the page's width at the sides, the slide image as large
+/// as fits in the upper band and centered in it, the notes below. A size
+/// that is not positive counts as PowerPoint's default (4:3 slides, a
+/// portrait notes page).
+///
+/// The upper band ends at 72/160 of the page's height and the notes start
+/// at 77/160, whatever the page's orientation, so the two never overlap.
+/// The arithmetic does not overflow for any `Int64` size.
+fn notes_page_boxes(
+  slide_w : Int64,
+  slide_h : Int64,
+  page_w : Int64,
+  page_h : Int64,
+) -> (NotesBox, NotesBox) {
+  let (slide_w, slide_h) = if slide_w > 0L && slide_h > 0L {
+    (slide_w, slide_h)
+  } else {
+    (9_144_000L, 6_858_000L)
+  }
+  let (page_w, page_h) = if page_w > 0L && page_h > 0L {
+    (page_w, page_h)
+  } else {
+    (6_858_000L, 9_144_000L)
+  }
+  // `v * n / d` without the overflow of `v * n`, for `n <= d`.
+  let part = (v : Int64, n : Int64, d : Int64) => v / d * n + v % d * n / d
+  let side = part(page_w, 1L, 10L)
+  let top = part(page_h, 3L, 40L)
+  let band_w = page_w - 2L * side
+  let band_h = part(page_h, 3L, 8L)
+  let scale_w = band_w.to_double() / slide_w.to_double()
+  let scale_h = band_h.to_double() / slide_h.to_double()
+  let scale = if scale_w < scale_h { scale_w } else { scale_h }
+  // Truncated, so never larger than the band.
+  let image_w = (slide_w.to_double() * scale)
+    .to_int64()
+    .clamp(min=0L, max=band_w)
+  let image_h = (slide_h.to_double() * scale)
+    .to_int64()
+    .clamp(min=0L, max=band_h)
+  let image = {
+    x: side + (band_w - image_w) / 2L,
+    y: top + (band_h - image_h) / 2L,
+    w: image_w,
+    h: image_h,
+  }
+  let body = {
+    x: side,
+    y: part(page_h, 77L, 160L),
+    w: band_w,
+    h: part(page_h, 63L, 160L),
+  }
+  (image, body)
 }
 
 // --- helpers ---
