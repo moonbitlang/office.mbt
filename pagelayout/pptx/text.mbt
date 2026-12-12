@@ -200,13 +200,13 @@ fn append_text(
       if resolved.font != style.font {
         break
       }
-      if code != 10 && code != 9 && !style.face.has_char(code) {
+      if code != 10 && !style.face.has_char(code) {
         raise MissingFont(
           "\{style.font.family} lacks U+\{code.to_string(radix=16)}",
         )
       }
       let glyph_index = advances.length()
-      if code == 10 || code == 9 {
+      if code == 10 {
         kerning.previous = None
       } else {
         if kerning.previous is Some((previous, previous_style, previous_index)) &&

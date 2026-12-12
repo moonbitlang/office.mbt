@@ -18,6 +18,11 @@ fn group_of(id : Int32, children : String) -> String {
 }
 
 ///|
+fn findings(layout : PresentationLayout) -> Array[String] {
+  layout.unsupported.map(finding => finding.to_string())
+}
+
+///|
 fn graphic_ops(
   model : @pagelayout.PageModel,
   page : Int32,
@@ -91,7 +96,7 @@ test "skip_unsupported leaves out undrawable shapes and keeps the rest of the sl
     skip_unsupported=true,
   )
   debug_inspect(
-    layout.unsupported,
+    findings(layout),
     content=(
       #|[
       #|  "slide 1, omitted: unimplemented table in /ppt/slides/slide0.xml, object 2",
@@ -138,7 +143,7 @@ test "skip_unsupported approximates effects, geometry and gradients instead of d
     skip_unsupported=true,
   )
   debug_inspect(
-    layout.unsupported,
+    findings(layout),
     content=(
       #|[
       #|  "slide 1, approximated: shape effects in /ppt/slides/slide0.xml, object 1",
@@ -170,7 +175,7 @@ test "strict layout reports nothing as approximated" {
     source_package([source_slide(source_shape(probe_body("A")))], [0]),
     fonts=probe_fonts(),
   )
-  debug_inspect(layout.unsupported, content="[]")
+  debug_inspect(findings(layout), content="[]")
 }
 
 ///|
@@ -191,7 +196,7 @@ test "a shape dropped mid-draw leaves no paint and no approximations behind" {
     skip_unsupported=true,
   )
   debug_inspect(
-    layout.unsupported,
+    findings(layout),
     content=(
       #|["slide 1, omitted: right-to-left paragraph in /ppt/slides/slide0.xml"]
     ),
@@ -230,7 +235,7 @@ test "an inherited background is reported once, against its own part" {
   )
   let layout = layout_presentation(@zip.write(archive), skip_unsupported=true)
   debug_inspect(
-    layout.unsupported,
+    findings(layout),
     content=(
       #|["approximated: gradient fill in /ppt/slideLayouts/layout.xml"]
     ),
@@ -258,7 +263,7 @@ test "a tab is approximated by a space instead of dropping the text box" {
     skip_unsupported=true,
   )
   debug_inspect(
-    layout.unsupported,
+    findings(layout),
     content=(
       #|["slide 1, approximated: text tab stops in /ppt/slides/slide0.xml"]
     ),
@@ -283,7 +288,7 @@ test "unknown geometry without text is left out rather than drawn as a box" {
     skip_unsupported=true,
   )
   debug_inspect(
-    layout.unsupported,
+    findings(layout),
     content=(
       #|["slide 1, omitted: shape geometry in /ppt/slides/slide0.xml, object 3"]
     ),
@@ -292,7 +297,7 @@ test "unknown geometry without text is left out rather than drawn as a box" {
 }
 
 ///|
-test "skip_unsupported still raises for missing fonts and invalid sources" {
+test "skip_unsupported still raises for missing fonts" {
   let missing_font = source_package(
     [source_slide(source_shape(probe_body("A")))],
     [0],
@@ -303,19 +308,61 @@ test "skip_unsupported still raises for missing fonts and invalid sources" {
   } noraise {
     _ => fail("a missing font must not be skipped")
   }
-  let no_position = source_shape("").replace(
+}
+
+///|
+test "a shape with invalid source data is left out in skip mode only" {
+  let no_position = source_shape(
+    probe_body("A"),
+    id=6,
+    fill="<a:solidFill><a:srgbClr val=\"FF0000\"/></a:solidFill>",
+  ).replace(
     old="<a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"1270000\" cy=\"1270000\"/></a:xfrm>",
     new="",
   )
-  try
-    layout_presentation(
-      source_package([source_slide(no_position)], [0]),
-      skip_unsupported=true,
-    )
-  catch {
+  let bytes = source_package(
+    [source_slide(no_position + source_shape(probe_body("B")))],
+    [0],
+  )
+  try layout_presentation(bytes, fonts=probe_fonts()) catch {
     InvalidPresentation(_) => ()
     error => raise error
   } noraise {
-    _ => fail("an invalid shape must not be skipped")
+    _ => fail("strict layout must reject an invalid shape")
   }
+  let layout = layout_presentation(
+    bytes,
+    fonts=probe_fonts(),
+    skip_unsupported=true,
+  )
+  debug_inspect(
+    findings(layout),
+    content=(
+      #|["slide 1, omitted: invalid PPTX: shape 6 has no position in /ppt/slides/slide0.xml"]
+
+    ),
+  )
+  debug_inspect(
+    text_runs(layout.model, 0).map(run => run.text),
+    content=(
+      #|["B"]
+    ),
+  )
+}
+
+///|
+test "findings carry their slide and outcome as data" {
+  let layout = layout_presentation(
+    source_package([source_slide(table_frame(2))], [0]),
+    skip_unsupported=true,
+  )
+  guard layout.unsupported is [finding] else { fail("expected one finding") }
+  assert_eq(finding.slide, Some(1))
+  assert_true(finding.outcome == Omitted)
+  debug_inspect(
+    finding.detail,
+    content=(
+      #|"unimplemented table in /ppt/slides/slide0.xml, object 2"
+    ),
+  )
 }

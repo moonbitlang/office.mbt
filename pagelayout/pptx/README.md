@@ -33,20 +33,13 @@ error naming the feature. Animation and transition playback are outside the
 static `PageModel`.
 
 Previews that prefer an incomplete slide to no slide can pass
-`skip_unsupported=true`. Features with a close approximation are then drawn
-approximately: effects and auto-fit are ignored, complex underlines become
-single underlines, other text decorations, arrowheads and preset dashes are
-left off, a tab becomes a space, gradients use their most opaque stop and
-patterns their background color, picture fills are left empty, justified text
-is left-aligned, numbered and picture bullets are omitted, and a shape with
-unknown geometry and text is painted as its bounding box. Shapes that cannot be
-drawn at all are left out: tables, charts, SmartArt, connectors, unknown
-geometry without text, vertical, rotated or right-to-left text, tiled
-pictures and unknown preset colors. `unsupported` lists each distinct finding
-once as `approximated:` or `omitted:`; slide findings carry the slide number,
-master and layout findings name their part. A left-out shape reports neither its
-approximations nor its font substitutions. Package, XML and font failures,
-including unsupported embedded font containers, still raise in both modes. This is not a claim of complete PowerPoint compatibility.
+`skip_unsupported=true`. A feature with a close substitute is then drawn
+approximately, and a shape or background that cannot be drawn, or whose own
+source data is invalid, is left out with everything it would have added.
+`unsupported` lists each distinct finding as a `PresentationFinding`: its slide
+(`None` for master and layout artwork), whether it was approximated or omitted,
+and a description that names the part and object. Package, slide XML and font
+failures still raise in both modes. This is not a claim of complete PowerPoint compatibility.
 SVG font embedding covers registered faces with outline programs; applications
 using metrics-only or bundled fallback faces must provide their browser fonts.
 

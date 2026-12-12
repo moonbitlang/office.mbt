@@ -104,11 +104,15 @@ office-lib on `main` require it.
   previews: instead of failing the whole deck on the first unsupported
   feature, it draws close approximations (effects, auto-fit, text decorations,
   tabs, gradients, unknown geometry that holds text) and leaves out shapes it
-  cannot draw (tables, charts, SmartArt, connectors). **API:** the new
-  `PresentationLayout.unsupported` lists each finding as `approximated:` or
-  `omitted:` with its slide or part; it is empty in strict mode. Strict mode,
-  the default, is unchanged apart from naming the kind of an unimplemented
-  shape (table, chart, SmartArt diagram, connector) and of a non-solid fill.
+  cannot draw (tables, charts, SmartArt, connectors) or whose own source data
+  is invalid. **API:** adds `PresentationLayout.unsupported`, a list of
+  `PresentationFinding { slide, outcome, detail }` with `FindingOutcome`
+  `Approximated | Omitted`; it is empty in strict mode. Strict mode, the
+  default, renders the same slides and fails on the same decks; only some
+  messages change: unimplemented shapes and non-solid fills name their kind,
+  unknown preset colors name their part, an inherited background names the
+  layout or master part that defines it, and a tab is reported before other
+  run-level features of the same run.
 
 ### moonbitlang/office-lib [Unreleased]
 
