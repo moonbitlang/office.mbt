@@ -2,12 +2,14 @@
 package "moonbitlang/pagelayout/pptx"
 
 import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
   "moonbitlang/pagelayout",
   "moonbitlang/pagelayout/fonts",
 }
 
 // Values
-pub fn layout_presentation(Bytes, fonts? : @fonts.FontRegistry, font_fallbacks? : Map[String, Array[String]], allow_bundled_fallbacks? : Bool) -> PresentationLayout raise
+pub fn layout_presentation(Bytes, fonts? : @fonts.FontRegistry, font_fallbacks? : Map[String, Array[String]], allow_bundled_fallbacks? : Bool, skip_unsupported? : Bool) -> PresentationLayout raise
 
 // Errors
 pub suberror RenderError {
@@ -20,11 +22,32 @@ pub fn RenderError::to_string(Self) -> String
 pub impl Show for RenderError
 
 // Types and methods
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) enum FindingOutcome {
+  Approximated
+  Omitted
+}
+pub fn FindingOutcome::equal(Self, Self) -> Bool
+pub fn FindingOutcome::not_equal(Self, Self) -> Bool
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub struct PresentationFinding {
+  slide : Int32?
+  outcome : FindingOutcome
+  detail : String
+}
+pub fn PresentationFinding::equal(Self, Self) -> Bool
+pub fn PresentationFinding::not_equal(Self, Self) -> Bool
+pub fn PresentationFinding::output(Self, &Logger) -> Unit
+pub fn PresentationFinding::to_string(Self) -> String
+pub impl Show for PresentationFinding
+
 pub struct PresentationLayout {
   model : @pagelayout.PageModel
   fonts : @fonts.FontRegistry
   slide_parts : Array[String]
   font_substitutions : Array[String]
+  unsupported : Array[PresentationFinding]
 }
 
 // Type aliases

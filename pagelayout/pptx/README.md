@@ -30,7 +30,16 @@ This package is still under development. Unsupported geometry, graphic frames
 vertical or right-to-left text, text auto-fit, tab stops, preset dash patterns,
 complex text decorations and automatic/picture bullets currently raise an
 error naming the feature. Animation and transition playback are outside the
-static `PageModel`. This is not a claim of complete PowerPoint compatibility.
+static `PageModel`.
+
+Previews that prefer an incomplete slide to no slide can pass
+`skip_unsupported=true`. A feature with a close substitute is then drawn
+approximately, and a shape or background that cannot be drawn, or whose own
+source data is invalid, is left out with everything it would have added.
+`unsupported` lists each distinct finding as a `PresentationFinding`: its slide
+(`None` for master and layout artwork), whether it was approximated or omitted,
+and a description that names the part and object. Package, slide XML and font
+failures still raise in both modes. This is not a claim of complete PowerPoint compatibility.
 SVG font embedding covers registered faces with outline programs; applications
 using metrics-only or bundled fallback faces must provide their browser fonts.
 

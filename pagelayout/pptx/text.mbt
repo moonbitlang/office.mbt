@@ -44,23 +44,23 @@ fn text_style(
   codepoint~ : Int32 = 32,
 ) -> TextStyle raise {
   if properties.underline is Some(kind) && kind != UlNone && kind != UlSingle {
-    raise Unsupported("underline style in \{context.part}")
+    approximate(context, "underline style in \{context.part}")
   }
   if properties.strikethrough is Some(kind) && kind != StNoStrike {
-    raise Unsupported("strikethrough in \{context.part}")
+    approximate(context, "strikethrough in \{context.part}")
   }
   if properties.caps is Some(kind) && kind != CapsNone {
-    raise Unsupported("capitalisation transform in \{context.part}")
+    approximate(context, "capitalisation transform in \{context.part}")
   }
   if properties.baseline is Some(value) && value.value() != 0 {
-    raise Unsupported("superscript or subscript in \{context.part}")
+    approximate(context, "superscript or subscript in \{context.part}")
   }
   if properties.text_effects is Some(effects) &&
     effects != @oxml.EffectList::empty() {
-    raise Unsupported("text effects in \{context.part}")
+    approximate(context, "text effects in \{context.part}")
   }
   if properties.highlight is Some(_) || properties.outline is Some(_) {
-    raise Unsupported("text highlight or outline in \{context.part}")
+    approximate(context, "text highlight or outline in \{context.part}")
   }
   let family = if cjk {
     properties.east_asian.unwrap_or(properties.latin.unwrap_or("Arial"))
@@ -140,7 +140,9 @@ fn text_style(
     context.font_substitutions[family + " → " + face.family] = ()
   }
   let (color, alpha) = match properties.fill {
-    Some(fill) => fill_color(context, fill).unwrap_or((@pagelayout.black, 0.0))
+    Some(NoFill) => (@pagelayout.black, 0.0)
+    // An approximated fill without a usable color keeps the text visible.
+    Some(fill) => fill_color(context, fill).unwrap_or((@pagelayout.black, 1.0))
     None => (@pagelayout.black, 1.0)
   }
   {
@@ -169,6 +171,13 @@ fn append_text(
   properties : @slide.RunProperties,
   kerning : KerningState,
 ) -> Unit raise {
+  // Tab stops are not laid out; a tab is approximated by one space.
+  let text = if text.contains("\t") {
+    approximate(context, "text tab stops in \{context.part}")
+    text.replace_all(old="\t", new=" ")
+  } else {
+    text
+  }
   let mut start = 0
   while start < text.length() {
     let first = text.get_char(start).unwrap()
@@ -187,20 +196,17 @@ fn append_text(
         break
       }
       let code = ch.to_int()
-      if code == 9 {
-        raise Unsupported("text tab stops in \{context.part}")
-      }
       let resolved = text_style(context, properties, is_cjk, codepoint=code)
       if resolved.font != style.font {
         break
       }
-      if code != 10 && code != 9 && !style.face.has_char(code) {
+      if code != 10 && !style.face.has_char(code) {
         raise MissingFont(
           "\{style.font.family} lacks U+\{code.to_string(radix=16)}",
         )
       }
       let glyph_index = advances.length()
-      if code == 10 || code == 9 {
+      if code == 10 {
         kerning.previous = None
       } else {
         if kerning.previous is Some((previous, previous_style, previous_index)) &&
@@ -274,8 +280,8 @@ fn draw_text(
   match properties.auto_fit {
     Some(NormAutoFit(scale, reduction)) if scale.value() != 100 ||
       reduction.value() != 0 =>
-      raise Unsupported("text auto-fit in \{context.part}")
-    Some(SpAutoFit) => raise Unsupported("shape auto-fit in \{context.part}")
+      approximate(context, "text auto-fit in \{context.part}")
+    Some(SpAutoFit) => approximate(context, "shape auto-fit in \{context.part}")
     _ => ()
   }
   let left = properties.left_inset.map(emu).unwrap_or(7.2)
@@ -381,7 +387,7 @@ fn draw_text(
     }
     match p.alignment {
       None | Some(AlignLeft | AlignCenter | AlignRight) => ()
-      _ => raise Unsupported("paragraph justification in \{context.part}")
+      _ => approximate(context, "paragraph justification in \{context.part}")
     }
     let line_height = spacing_value(
       p.line_spacing,
@@ -431,8 +437,13 @@ fn draw_text(
               left + margin + indent,
             ),
           )
-        Some(AutoNum(_, _) | Picture(_)) =>
-          raise Unsupported("automatic or picture bullets in \{context.part}")
+        Some(AutoNum(_, _) | Picture(_)) if index == 0 => {
+          approximate(
+            context,
+            "automatic or picture bullets in \{context.part}",
+          )
+          None
+        }
         _ => None
       }
       let mut visible_end = range.end

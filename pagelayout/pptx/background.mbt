@@ -10,7 +10,7 @@ fn draw_background(
     Properties(properties) => {
       if properties.effects is Some(effects) &&
         effects != @oxml.EffectList::empty() {
-        raise Unsupported("background effects in \{context.part}")
+        approximate(context, "background effects in \{context.part}")
       }
       if properties.fill is Some(fill) {
         paint_rectangle(context, ops, 0, 0, width, height, fill, None)

@@ -29,6 +29,56 @@ pub struct PresentationLayout {
   fonts : @fonts.FontRegistry
   slide_parts : Array[String]
   font_substitutions : Array[String]
+  /// What `skip_unsupported` changed, each distinct finding once, in the order
+  /// it was met. Always empty in strict mode.
+  unsupported : Array[PresentationFinding]
+}
+
+///|
+/// How a finding changed the rendered slide.
+#derive(Eq, Debug, ToJson)
+pub(all) enum FindingOutcome {
+  /// Drawn without the feature, or with a close substitute for it.
+  Approximated
+  /// The shape or background was left out.
+  Omitted
+}
+
+///|
+pub extend FindingOutcome with Eq::{equal, not_equal}
+
+///|
+/// Something `skip_unsupported` did instead of failing.
+#derive(Eq, Debug, ToJson)
+pub struct PresentationFinding {
+  /// The 1-based slide, or `None` for master and layout artwork, which is
+  /// reported once for every slide that shows it.
+  slide : Int32?
+  outcome : FindingOutcome
+  /// The feature, with the part and, where known, the object it is in.
+  detail : String
+}
+
+///|
+pub extend PresentationFinding with Eq::{equal, not_equal}
+
+///|
+pub extend PresentationFinding with Show::{to_string, output}
+
+///|
+/// One line for a warning list, e.g. `slide 3, omitted: unimplemented table
+/// in /ppt/slides/slide3.xml, object 4`.
+pub impl Show for PresentationFinding with fn output(self, logger) {
+  if self.slide is Some(slide) {
+    logger.write_string("slide \{slide}, ")
+  }
+  logger.write_string(
+    match self.outcome {
+      Approximated => "approximated: "
+      Omitted => "omitted: "
+    },
+  )
+  logger.write_string(self.detail)
 }
 
 ///|
@@ -43,6 +93,77 @@ priv struct SlideContext {
   kinsoku : KinsokuSettings?
   allow_bundled_fallbacks : Bool
   font_substitutions : Map[String, Unit]
+  slide : Int32
+  slide_part : String
+  skip_unsupported : Bool
+  unsupported : Map[String, PresentationFinding]
+}
+
+///|
+fn record_unsupported(
+  context : SlideContext,
+  outcome : FindingOutcome,
+  detail : String,
+) -> Unit {
+  // Master and layout artwork repeats on every slide that uses it; its part
+  // name already identifies it, so it is listed once.
+  let finding = PresentationFinding::{
+    slide: if context.part == context.slide_part {
+      Some(context.slide)
+    } else {
+      None
+    },
+    outcome,
+    detail,
+  }
+  context.unsupported[finding.to_string()] = finding
+}
+
+///|
+/// A feature the renderer can approximate. In strict mode it fails exactly as
+/// before; with `skip_unsupported` the slide is drawn without it and the
+/// feature is recorded once.
+fn approximate(context : SlideContext, feature : String) -> Unit raise {
+  guard context.skip_unsupported else { raise Unsupported(feature) }
+  record_unsupported(context, Approximated, feature)
+}
+
+///|
+/// Run one drawing step: a shape or a background. With `skip_unsupported`, a
+/// step that is unsupported or whose own source data is invalid is left out
+/// completely: its operations and the fonts it added are removed, so
+/// Save/Restore pairs stay balanced, and neither its approximations nor its
+/// font substitutions are reported. The rest of the slide still renders.
+/// Missing fonts are a document input, not a property of one shape, and
+/// still raise.
+fn skippable(
+  context : SlideContext,
+  ops : Array[@pagelayout.GraphicOp],
+  draw : (SlideContext) -> Unit raise,
+) -> Unit raise {
+  guard context.skip_unsupported else { return draw(context) }
+  let mark = ops.length()
+  // `PageModel::add_font` appends, so fonts added by this step are a suffix.
+  let font_mark = context.model.fonts.length()
+  let step = { ..context, unsupported: Map([]), font_substitutions: Map([]), }
+  fn leave_out(detail : String) {
+    ops.truncate(mark)
+    context.model.fonts.truncate(font_mark)
+    record_unsupported(context, Omitted, detail)
+  }
+  draw(step) catch {
+    Unsupported(feature) => return leave_out(feature)
+    // Source-data messages do not all name their part; add it.
+    InvalidPresentation(_) as error =>
+      return leave_out("\{error} in \{context.part}")
+    error => raise error
+  }
+  for key, finding in step.unsupported {
+    context.unsupported[key] = finding
+  }
+  for key, _ in step.font_substitutions {
+    context.font_substitutions[key] = ()
+  }
 }
 
 ///|
@@ -129,11 +250,21 @@ fn emu(value : @units.Emu) -> Double {
 /// `font_fallbacks` supplies ordered, explicit substitutions for missing families
 /// or glyphs. Use the returned catalog with `@svg.render_pages` so that the same
 /// TrueType or CFF programs are measured and embedded in the output.
+///
+/// By default a recognized but unsupported feature raises `Unsupported`, so no
+/// incomplete slide is returned. Previews can pass `skip_unsupported=true`:
+/// features with a close approximation (effects, auto-fit, text decorations,
+/// line ends, non-solid fills, unknown geometry) are drawn approximately, and
+/// shapes that cannot be drawn at all (tables, charts, SmartArt) are left out.
+/// A shape whose own source data is invalid is also left out. Each is listed
+/// in `unsupported`. Package, slide XML and font failures, including
+/// unsupported embedded font containers, still raise in both modes.
 pub fn layout_presentation(
   bytes : Bytes,
   fonts? : @fonts.FontRegistry,
   font_fallbacks~ : Map[String, Array[String]] = {},
   allow_bundled_fallbacks~ : Bool = false,
+  skip_unsupported~ : Bool = false,
 ) -> PresentationLayout raise {
   let pkg = open_package(bytes)
   guard related(pkg, @opc.package_root, @opc.rt_office_document) is Some(main) else {
@@ -148,6 +279,7 @@ pub fn layout_presentation(
   register_embedded_fonts(pkg, main, root, fonts)
   let model = @pagelayout.PageModel::new()
   let font_substitutions : Map[String, Unit] = Map([])
+  let unsupported : Map[String, PresentationFinding] = Map([])
   let kinsoku = match child(root, "kinsoku") {
     Some(settings) => {
       guard attribute(settings, "lang") is Some(language) &&
@@ -172,7 +304,7 @@ pub fn layout_presentation(
   guard width > 0 && height > 0 else {
     raise InvalidPresentation("invalid slide dimensions")
   }
-  for id in ids {
+  for slide_index, id in ids {
     let r_id = attribute(id, "id").unwrap_or("")
     // sldId has both an unqualified numeric id and a relationship-qualified id.
     let r_id = id.attributes
@@ -255,18 +387,31 @@ pub fn layout_presentation(
       kinsoku,
       allow_bundled_fallbacks,
       font_substitutions,
+      slide: slide_index + 1,
+      slide_part: part,
+      skip_unsupported,
+      unsupported,
     }
     let ops : Array[@pagelayout.GraphicOp] = []
+    // An inherited background is reported against the part that defines it.
     let background = match slide.background {
-      Some(background) => Some(background)
+      Some(background) => Some((background, part))
       None =>
-        match layout.bind(layout => layout.background) {
-          Some(background) => Some(background)
-          None => master.bind(master => master.background)
+        match (layout.bind(layout => layout.background), layout_part) {
+          (Some(background), Some(layout_part)) =>
+            Some((background, layout_part))
+          _ =>
+            match (master.bind(master => master.background), master_part) {
+              (Some(background), Some(master_part)) =>
+                Some((background, master_part))
+              _ => None
+            }
         }
     }
-    if background is Some(background) {
-      draw_background(context, background, width, height, ops)
+    if background is Some((background, background_part)) {
+      skippable({ ..context, part: background_part, }, ops, context => {
+        draw_background(context, background, width, height, ops)
+      })
     }
     if attribute(slide_root, "showMasterSp") != Some("0") &&
       attribute(slide_root, "showMasterSp") != Some("false") &&
@@ -299,7 +444,13 @@ pub fn layout_presentation(
   }
   let substitutions = font_substitutions.keys().to_array()
   substitutions.sort()
-  { model, fonts, slide_parts: parts, font_substitutions: substitutions, }
+  {
+    model,
+    fonts,
+    slide_parts: parts,
+    font_substitutions: substitutions,
+    unsupported: unsupported.values().to_array(),
+  }
 }
 
 ///|
