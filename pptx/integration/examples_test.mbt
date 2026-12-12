@@ -92,13 +92,13 @@ test "example 4: speaker notes" {
     0, "Remember to thank the team — XML-special chars like <&> are escaped automatically.",
   )
   debug_inspect(prs.notes_slides().length(), content="1")
-  match prs.notes_slides()[0].shapes[0] {
-    AutoShape(a) =>
+  match prs.notes_slides()[0].body() {
+    Some(a) =>
       debug_inspect(
         a.text_body.unwrap().paragraphs[0].plain_text(),
         content="\"Remember to thank the team — XML-special chars like <&> are escaped automatically.\"",
       )
-    _ => fail("expected notes AutoShape")
+    None => fail("expected the notes body")
   }
 }
 

@@ -41,3 +41,18 @@ pub extend NotesSlide with @debug.Debug::{to_repr}
 
 ///|
 pub extend NotesSlide with Eq::{not_equal, equal}
+
+///|
+/// The shape that holds the notes' text: the first body placeholder
+/// (`ph type="body"`), whose `text_body` PowerPoint's notes pane shows.
+/// `None` when the notes slide has none. Other shapes, such as the slide
+/// image placeholder, may come before it.
+pub fn NotesSlide::body(self : NotesSlide) -> @slide.AutoShape? {
+  for shape in self.shapes {
+    if shape
+      is AutoShape({ placeholder: Some({ ph_type: "body", .. }), .. } as body) {
+      return Some(body)
+    }
+  }
+  None
+}

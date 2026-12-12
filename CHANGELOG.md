@@ -13,6 +13,18 @@ covers changes that have landed on `main` but are not yet published.
   `Archive::copy` in place of the old `read`, `add` and `clone`. Packages that
   import core ZIP directly must opt in to that experimental package in `moon.pkg`.
 
+### moonbitlang/pptx [Unreleased]
+
+- The notes master that `set_notes_mut` creates has PowerPoint's slide-image
+  and notes placeholders, sized for the deck's slides, and 12pt notes text.
+  Printed notes pages and notes exported to PDF were blank in LibreOffice
+  without them. New notes slides start with a slide-image placeholder, as
+  PowerPoint's do: find the notes text with the new `NotesSlide::body()`,
+  not `shapes[0]`.
+  The slide image fits above the notes on portrait and landscape notes
+  pages alike, and its size is taken from the slide size when the first
+  notes are set: set the slide size before.
+
 ### moonbitlang/pptx [0.2.0]
 
 Contains breaking changes, hence the minor version. pagelayout and
