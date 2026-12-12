@@ -79,7 +79,12 @@ office-lib on `main` require it.
   relationships with absolute targets. `Shape::click_rid` ignores
   `r:id=""` actions.
 
-### moonbitlang/pagelayout [Unreleased]
+### moonbitlang/pagelayout [0.9.0]
+
+A minor release: it builds on `moonbitlang/pptx` 0.2.0 (from 0.1.5) and adds
+`Block::ParagraphWithImages`, so consumers matching every `Block` variant must
+handle it. PPTX layout gains the opt-in `skip_unsupported` mode for previews.
+office-cli now requires this version.
 
 - DOCX body inline pictures now occupy their source position in the paragraph,
   participate in wrapping and line height, and paginate with their text instead
