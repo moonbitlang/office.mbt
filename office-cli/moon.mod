@@ -18,7 +18,7 @@ import {
   "moonbitlang/office-lib@0.8.1",
   "moonbitlang/docx2html@0.8.1",
   "moonbitlang/mbtexcel@0.4.1",
-  "moonbitlang/pagelayout@0.8.5",
+  "moonbitlang/pagelayout@0.9.0",
   "moonbitlang/x@0.5.10",
   "moonbit-community/unicode@0.8.1",
 }
