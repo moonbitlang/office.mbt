@@ -13,7 +13,10 @@ covers changes that have landed on `main` but are not yet published.
   `Archive::copy` in place of the old `read`, `add` and `clone`. Packages that
   import core ZIP directly must opt in to that experimental package in `moon.pkg`.
 
-### moonbitlang/pptx [Unreleased]
+### moonbitlang/pptx [0.2.1]
+
+A patch release: no API is removed or changed. pagelayout and office-lib
+take it through their `pptx@0.2.0` requirement.
 
 - The notes master that `set_notes_mut` creates has PowerPoint's slide-image
   and notes placeholders, sized for the deck's slides, and 12pt notes text.
