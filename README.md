@@ -1,3 +1,7 @@
+<!-- moonhub-migration -->
+
+> This repository is now hosted on [MoonHub](https://moonhub-dev.mooncakes.io/moonbitlang/office.mbt). Please use MoonHub for development, issues, and merge requests.
+
 # Office for MoonBit
 
 This repository contains the Office CLI, its integration library, and the
