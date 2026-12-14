@@ -297,20 +297,7 @@ fn write_paragraph_props_with_wrapper(
       w.start_element(@xml.QName::new(@oxml.drawing_ns, "buFontTx"))
       w.end_element()
     }
-    Some(BulletFontTypeface(font)) => {
-      w.start_element(@xml.QName::new(@oxml.drawing_ns, "buFont"))
-      w.attribute(@xml.QName::unqualified("typeface"), font.typeface)
-      if font.panose is Some(panose) {
-        w.attribute(@xml.QName::unqualified("panose"), panose)
-      }
-      if font.pitch_family is Some(n) {
-        w.attribute(@xml.QName::unqualified("pitchFamily"), n.to_string())
-      }
-      if font.charset is Some(n) {
-        w.attribute(@xml.QName::unqualified("charset"), n.to_string())
-      }
-      w.end_element()
-    }
+    Some(BulletFontTypeface(font)) => write_text_font(w, "buFont", font)
     None => ()
   }
   match p.bullet {
@@ -579,29 +566,14 @@ fn write_run_properties(
     None => ()
   }
   // Typeface children.
-  match p.latin {
-    Some(face) => {
-      w.start_element(@xml.QName::new(@oxml.drawing_ns, "latin"))
-      w.attribute(@xml.QName::unqualified("typeface"), face)
-      w.end_element()
-    }
-    None => ()
+  if p.latin is Some(font) {
+    write_text_font(w, "latin", font)
   }
-  match p.east_asian {
-    Some(face) => {
-      w.start_element(@xml.QName::new(@oxml.drawing_ns, "ea"))
-      w.attribute(@xml.QName::unqualified("typeface"), face)
-      w.end_element()
-    }
-    None => ()
+  if p.east_asian is Some(font) {
+    write_text_font(w, "ea", font)
   }
-  match p.complex_script {
-    Some(face) => {
-      w.start_element(@xml.QName::new(@oxml.drawing_ns, "cs"))
-      w.attribute(@xml.QName::unqualified("typeface"), face)
-      w.end_element()
-    }
-    None => ()
+  if p.complex_script is Some(font) {
+    write_text_font(w, "cs", font)
   }
   // Hyperlink-click rId + optional tooltip + optional action. The
   // `action` attribute is critical for internal-slide jumps: PowerPoint
@@ -795,4 +767,26 @@ fn auto_num_type_to_xml(t : AutoNumType) -> String {
     HindiNumParenR => "hindiNumParenR"
     HindiAlpha1Period => "hindiAlpha1Period"
   }
+}
+
+///|
+/// Write a `CT_TextFont` element (`<a:latin>`, `<a:ea>`, `<a:cs>`,
+/// `<a:buFont>`): the typeface and whichever hints it has.
+fn write_text_font(
+  w : @xml.XmlWriter,
+  name : String,
+  font : TextFont,
+) -> Unit raise @xml.XmlError {
+  w.start_element(@xml.QName::new(@oxml.drawing_ns, name))
+  w.attribute(@xml.QName::unqualified("typeface"), font.typeface)
+  if font.panose is Some(panose) {
+    w.attribute(@xml.QName::unqualified("panose"), panose)
+  }
+  if font.pitch_family is Some(n) {
+    w.attribute(@xml.QName::unqualified("pitchFamily"), n.to_string())
+  }
+  if font.charset is Some(n) {
+    w.attribute(@xml.QName::unqualified("charset"), n.to_string())
+  }
+  w.end_element()
 }

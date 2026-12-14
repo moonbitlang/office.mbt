@@ -297,19 +297,8 @@ fn parse_paragraph_properties(
               skip_subtree(r)
             }
             "buFont" => {
-              let int_attr = (name : String) => {
-                guard @oxml.optional_attr(child_attrs, name) is Some(v) else {
-                  None
-                }
-                @oxml.parse_signed_int(v)
-              }
               bullet_font = Some(
-                BulletFontTypeface({
-                  typeface: optional_attr(child_attrs, "typeface"),
-                  panose: @oxml.optional_attr(child_attrs, "panose"),
-                  pitch_family: int_attr("pitchFamily"),
-                  charset: int_attr("charset"),
-                }),
+                BulletFontTypeface(parse_text_font(child_attrs)),
               )
               skip_subtree(r)
             }
@@ -477,9 +466,9 @@ fn parse_run_properties(
   let strikethrough = parse_enum_attr(attrs, "strike", StrikeKind::from_xml)
   let baseline = parse_baseline_attr(attrs)
   let caps = parse_enum_attr(attrs, "cap", CapsKind::from_xml)
-  let mut latin : String? = None
-  let mut east_asian : String? = None
-  let mut complex_script : String? = None
+  let mut latin : TextFont? = None
+  let mut east_asian : TextFont? = None
+  let mut complex_script : TextFont? = None
   let mut fill : @oxml.Fill? = None
   let mut outline : @oxml.Stroke? = None
   let mut text_effects : @oxml.EffectList? = None
@@ -498,15 +487,15 @@ fn parse_run_properties(
         if child.uri == @oxml.drawing_ns {
           match child.local_name {
             "latin" => {
-              latin = Some(optional_attr(child_attrs, "typeface"))
+              latin = Some(parse_text_font(child_attrs))
               skip_subtree(r)
             }
             "ea" => {
-              east_asian = Some(optional_attr(child_attrs, "typeface"))
+              east_asian = Some(parse_text_font(child_attrs))
               skip_subtree(r)
             }
             "cs" => {
-              complex_script = Some(optional_attr(child_attrs, "typeface"))
+              complex_script = Some(parse_text_font(child_attrs))
               skip_subtree(r)
             }
             "noFill" | "solidFill" | "gradFill" | "pattFill" | "blipFill" =>
@@ -813,4 +802,20 @@ fn parse_field(
     }
   }
   { id, field_type, properties, text: buf.to_string(), extension, }
+}
+
+///|
+/// Read a `CT_TextFont` element's attributes: the typeface and its hints.
+fn parse_text_font(attrs : Array[(@xml.QName, String)]) -> TextFont {
+  let int_attr = (name : String) => {
+    guard @oxml.optional_attr(attrs, name) is Some(v) else { None }
+    // XML Schema collapses the whitespace around a number.
+    @oxml.parse_signed_int(v.trim(chars=" \t\r\n").to_owned())
+  }
+  {
+    typeface: optional_attr(attrs, "typeface"),
+    panose: @oxml.optional_attr(attrs, "panose"),
+    pitch_family: int_attr("pitchFamily"),
+    charset: int_attr("charset"),
+  }
 }

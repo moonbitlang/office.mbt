@@ -256,7 +256,7 @@ pub fn RunProperties::with_font(
   self : RunProperties,
   font_name : String,
 ) -> RunProperties {
-  { ..self, latin: Some(font_name), }
+  { ..self, latin: Some(TextFont::new(font_name)), }
 }
 
 ///|
@@ -267,7 +267,7 @@ pub fn RunProperties::with_east_asian_font(
   self : RunProperties,
   font_name : String,
 ) -> RunProperties {
-  { ..self, east_asian: Some(font_name), }
+  { ..self, east_asian: Some(TextFont::new(font_name)), }
 }
 
 ///|
@@ -277,7 +277,7 @@ pub fn RunProperties::with_complex_script_font(
   self : RunProperties,
   font_name : String,
 ) -> RunProperties {
-  { ..self, complex_script: Some(font_name), }
+  { ..self, complex_script: Some(TextFont::new(font_name)), }
 }
 
 ///|
@@ -290,9 +290,9 @@ pub fn RunProperties::with_font_for_all_scripts(
 ) -> RunProperties {
   {
     ..self,
-    latin: Some(font_name),
-    east_asian: Some(font_name),
-    complex_script: Some(font_name),
+    latin: Some(TextFont::new(font_name)),
+    east_asian: Some(TextFont::new(font_name)),
+    complex_script: Some(TextFont::new(font_name)),
   }
 }
 

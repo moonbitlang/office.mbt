@@ -83,8 +83,8 @@ pub extend FontScheme with Eq::{not_equal, equal}
 ///|
 /// Which of the six theme fonts a `typeface="+mj-lt"`-style reference names.
 /// PowerPoint writes these instead of a literal font name whenever a run
-/// follows the theme, so a parsed `RunProperties.latin` very often holds
-/// `"+mn-lt"` rather than something you can render.
+/// follows the theme, so the typeface of a parsed `RunProperties.latin` is
+/// very often `"+mn-lt"` rather than something you can render.
 #derive(Eq, Debug)
 pub(all) enum ThemeFontRef {
   MajorLatin

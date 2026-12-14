@@ -121,9 +121,70 @@ test "rPr: latin / ea / cs font typefaces" {
     ),
   )
   let p = rpr_of(slide)
-  debug_inspect(p.latin.unwrap(), content="\"Calibri\"")
-  debug_inspect(p.east_asian.unwrap(), content="\"Yu Gothic\"")
-  debug_inspect(p.complex_script.unwrap(), content="\"\"")
+  inspect(p.latin.unwrap().typeface, content="Calibri")
+  inspect(p.east_asian.unwrap().typeface, content="Yu Gothic")
+  inspect(p.complex_script.unwrap().typeface, content="")
+  debug_inspect(
+    p.latin,
+    content=(
+      #|Some(
+      #|  {
+      #|    typeface: "Calibri",
+      #|    panose: None,
+      #|    pitch_family: None,
+      #|    charset: None,
+      #|  },
+      #|)
+    ),
+  )
+}
+
+///|
+test "rPr: a run's fonts keep their substitution hints" {
+  let rpr = "<a:rPr><a:latin typeface=\"Georgia\" panose=\"02040502050405020303\" pitchFamily=\"18\" charset=\"0\"/>" +
+    "<a:ea typeface=\"MS Mincho\" panose=\"02020609040205080304\" pitchFamily=\"49\" charset=\"-128\"/>" +
+    "<a:cs typeface=\"Courier New\" pitchFamily=\"49\"/></a:rPr>"
+  let slide = @slide.Slide::parse(slide_with_rpr(rpr))
+  let p = rpr_of(slide)
+  debug_inspect(
+    (p.latin, p.east_asian, p.complex_script),
+    content=(
+      #|(
+      #|  Some(
+      #|    {
+      #|      typeface: "Georgia",
+      #|      panose: Some("02040502050405020303"),
+      #|      pitch_family: Some(18),
+      #|      charset: Some(0),
+      #|    },
+      #|  ),
+      #|  Some(
+      #|    {
+      #|      typeface: "MS Mincho",
+      #|      panose: Some("02020609040205080304"),
+      #|      pitch_family: Some(49),
+      #|      charset: Some(-128),
+      #|    },
+      #|  ),
+      #|  Some(
+      #|    {
+      #|      typeface: "Courier New",
+      #|      panose: None,
+      #|      pitch_family: Some(49),
+      #|      charset: None,
+      #|    },
+      #|  ),
+      #|)
+    ),
+  )
+  // Written back as they were read.
+  let xml = @oxml.bytes_to_string(slide.serialize()) catch {
+    _ => abort("not UTF-8")
+  }
+  let start = xml.find("<a:rPr").unwrap()
+  let rest = xml.exact_view(start~)
+  let end = rest.find("</a:rPr>").unwrap() + "</a:rPr>".length()
+  inspect(rest.exact_view(end~).to_owned() == rpr, content="true")
 }
 
 ///|
@@ -680,4 +741,45 @@ test "rPr: hundredth-of-a-point values survive a round-trip exactly" {
   debug_inspect(rp.font_size.unwrap(), content="Pt(1.13)")
   debug_inspect(rp.character_spacing.unwrap(), content="Pt(-0.29)")
   debug_inspect(rp.kerning.unwrap(), content="Pt(2.01)")
+}
+
+///|
+test "rPr: font hints at the ends of their ranges, and malformed ones" {
+  let slide = @slide.Slide::parse(
+    slide_with_rpr(
+      "<a:rPr><a:latin typeface=\"A\" pitchFamily=\"0\" charset=\"1\"/>" +
+      "<a:ea typeface=\"B\" pitchFamily=\" 127 \" charset=\"-1\"/>" +
+      "<a:cs typeface=\"C\" pitchFamily=\"x\" charset=\"\"/></a:rPr>",
+    ),
+  )
+  let p = rpr_of(slide)
+  let hints = (font : @slide.TextFont?) => {
+    font.map(font => (font.typeface, font.pitch_family, font.charset))
+  }
+  debug_inspect(
+    [hints(p.latin), hints(p.east_asian), hints(p.complex_script)],
+    content=(
+      #|[
+      #|  Some(("A", Some(0), Some(1))),
+      #|  Some(("B", Some(127), Some(-1))),
+      #|  Some(("C", None, None)),
+      #|]
+    ),
+  )
+  // A run's hints do not change which font it resolves to.
+  let hinted = {
+    ..@slide.RunProperties::default(),
+    latin: Some({
+      typeface: "Georgia",
+      panose: Some("02040502050405020303"),
+      pitch_family: Some(18),
+      charset: Some(0),
+    }),
+  }
+  debug_inspect(
+    @slide.resolve_run_fonts(hinted, office_scheme()).latin,
+    content=(
+      #|"Georgia"
+    ),
+  )
 }

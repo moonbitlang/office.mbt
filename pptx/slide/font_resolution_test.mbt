@@ -47,7 +47,7 @@ test "resolve_run_fonts: major picks the heading collection" {
 
 ///|
 test "resolve_run_fonts: theme references are followed, literals are not" {
-  // This is what a parsed deck looks like: `latin` holds "+mn-lt", not a font.
+  // This is what a parsed deck looks like: `latin` is "+mn-lt", not a font.
   let themed = @slide.RunProperties::default()
     .with_font("+mn-lt")
     .with_east_asian_font("+mj-lt")
@@ -118,17 +118,23 @@ test "with_east_asian_font / with_complex_script_font set only their slot" {
     .with_font("Calibri")
     .with_east_asian_font("Meiryo")
     .with_complex_script_font("Arial")
-  debug_inspect(rp.latin, content="Some(\"Calibri\")")
-  debug_inspect(rp.east_asian, content="Some(\"Meiryo\")")
-  debug_inspect(rp.complex_script, content="Some(\"Arial\")")
+  debug_inspect(rp.latin.map(f => f.typeface), content="Some(\"Calibri\")")
+  debug_inspect(rp.east_asian.map(f => f.typeface), content="Some(\"Meiryo\")")
+  debug_inspect(
+    rp.complex_script.map(f => f.typeface),
+    content="Some(\"Arial\")",
+  )
 }
 
 ///|
 test "with_font_for_all_scripts sets all three slots" {
   let rp = @slide.RunProperties::default().with_font_for_all_scripts("Meiryo")
-  debug_inspect(rp.latin, content="Some(\"Meiryo\")")
-  debug_inspect(rp.east_asian, content="Some(\"Meiryo\")")
-  debug_inspect(rp.complex_script, content="Some(\"Meiryo\")")
+  debug_inspect(rp.latin.map(f => f.typeface), content="Some(\"Meiryo\")")
+  debug_inspect(rp.east_asian.map(f => f.typeface), content="Some(\"Meiryo\")")
+  debug_inspect(
+    rp.complex_script.map(f => f.typeface),
+    content="Some(\"Meiryo\")",
+  )
   // And that is enough for CJK to render in it whatever the theme says.
   debug_inspect(
     @slide.resolve_run_font_for_script(rp, office_scheme(), "Jpan"),

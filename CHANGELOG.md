@@ -13,6 +13,23 @@ covers changes that have landed on `main` but are not yet published.
   `Archive::copy` in place of the old `read`, `add` and `clone`. Packages that
   import core ZIP directly must opt in to that experimental package in `moon.pkg`.
 
+### moonbitlang/pptx [0.4.0]
+
+Contains an API change (the type of three `RunProperties` fields), hence
+the minor version. pagelayout and office-lib on `main` require it.
+
+- A run's typefaces keep their substitution hints. `latin`, `east_asian`
+  and `complex_script` are `TextFont?` now, like a bullet's font: the
+  typeface and the optional `panose`, `pitchFamily` and `charset` that
+  PowerPoint uses to pick a substitute when the typeface is not installed.
+  They are read from and written to `<a:latin>`, `<a:ea>` and `<a:cs>`;
+  before, the hints were dropped on reading and could not be written.
+  **API change:** code that reads these fields as `String?` takes
+  `.typeface` (`rp.latin.map(font => font.typeface)`), and a struct
+  literal or update that sets them wraps the name in `TextFont::new`.
+  `with_font`, `with_east_asian_font`, `with_complex_script_font` and
+  `with_font_for_all_scripts` still take a typeface and set no hints.
+
 ### moonbitlang/pptx [0.3.0]
 
 Contains an API change (new `RunProperties` fields), hence the minor

@@ -621,9 +621,18 @@ test "example 21: Japanese / CJK text and font resolution" {
   }
   // All three slots survive the round-trip, which is what makes the CJK
   // characters render in Meiryo rather than the theme default.
-  debug_inspect(run_props.latin, content="Some(\"Meiryo\")")
-  debug_inspect(run_props.east_asian, content="Some(\"Meiryo\")")
-  debug_inspect(run_props.complex_script, content="Some(\"Meiryo\")")
+  debug_inspect(
+    run_props.latin.map(f => f.typeface),
+    content="Some(\"Meiryo\")",
+  )
+  debug_inspect(
+    run_props.east_asian.map(f => f.typeface),
+    content="Some(\"Meiryo\")",
+  )
+  debug_inspect(
+    run_props.complex_script.map(f => f.typeface),
+    content="Some(\"Meiryo\")",
+  )
   // And the resolver agrees, against the deck's own theme.
   let scheme = reopened.themes()[0].font_scheme
   debug_inspect(

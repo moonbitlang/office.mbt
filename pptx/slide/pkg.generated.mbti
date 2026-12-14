@@ -974,9 +974,9 @@ pub(all) struct RunProperties {
   strikethrough : StrikeKind?
   baseline : @units.Percentage?
   caps : CapsKind?
-  latin : String?
-  east_asian : String?
-  complex_script : String?
+  latin : TextFont?
+  east_asian : TextFont?
+  complex_script : TextFont?
   fill : @oxml.Fill?
   outline : @oxml.Stroke?
   text_effects : @oxml.EffectList?

@@ -3,8 +3,8 @@
 // A run rarely names the font it renders with. PowerPoint writes theme
 // references — `<a:latin typeface="+mn-lt"/>` and friends — whenever text
 // follows the theme, and it picks between a run's three typeface slots by the
-// script of each character. So `RunProperties.latin` on a parsed deck is
-// usually the string `"+mn-lt"`, and Japanese text in that same run may render
+// script of each character. So the typeface of `RunProperties.latin` on a
+// parsed deck is usually `"+mn-lt"`, and Japanese text in that same run may render
 // in a font named nowhere on the run at all: the theme's
 // `<a:font script="Jpan">` entry.
 //
@@ -45,9 +45,9 @@ pub fn resolve_run_fonts(
   major~ : Bool = false,
 ) -> ResolvedFonts {
   let collection = if major { scheme.major_font } else { scheme.minor_font }
-  fn slot(override_ : String?, theme_value : String) -> String {
+  fn slot(override_ : TextFont?, theme_value : String) -> String {
     match override_ {
-      Some(t) => scheme.resolve_typeface(t)
+      Some(t) => scheme.resolve_typeface(t.typeface)
       None => theme_value
     }
   }
@@ -81,7 +81,7 @@ pub fn resolve_run_font_for_script(
   }
   match override_ {
     Some(t) => {
-      let resolved = scheme.resolve_typeface(t)
+      let resolved = scheme.resolve_typeface(t.typeface)
       if resolved.is_empty() {
         collection.typeface_for_script(script)
       } else {

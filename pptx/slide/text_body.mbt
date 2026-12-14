@@ -181,6 +181,9 @@ pub extend CapsKind with Eq::{not_equal, equal}
 /// - `latin` — `<a:latin typeface="…"/>` font for Latin script.
 /// - `east_asian` — `<a:ea typeface="…"/>` font for East Asian script.
 /// - `complex_script` — `<a:cs typeface="…"/>` font for complex script.
+///   Each is a `TextFont`: a typeface, and the `panose`, `pitchFamily` and
+///   `charset` hints PowerPoint uses to pick a substitute when the typeface
+///   is not installed.
 /// - `fill` — The text fill — the full shape-level `@oxml.Fill` ADT
 ///   (`<a:noFill>` / `<a:solidFill>` / `<a:gradFill>` / `<a:pattFill>` /
 ///   `<a:blipFill>`), so gradient / pattern text is typed. Only `<a:grpFill>`
@@ -222,9 +225,9 @@ pub(all) struct RunProperties {
   strikethrough : StrikeKind?
   baseline : @units.Percentage?
   caps : CapsKind?
-  latin : String?
-  east_asian : String?
-  complex_script : String?
+  latin : TextFont?
+  east_asian : TextFont?
+  complex_script : TextFont?
   fill : @oxml.Fill?
   outline : @oxml.Stroke?
   text_effects : @oxml.EffectList?
@@ -619,7 +622,20 @@ pub(all) enum BulletFont {
 
 ///|
 /// `CT_TextFont`: a typeface plus the optional `panose`, `pitchFamily` and
-/// `charset` hints PowerPoint writes next to it.
+/// `charset` hints PowerPoint writes next to it, and uses to pick a
+/// substitute when the typeface is not installed. They are written as
+/// given, in the schema's encodings:
+///
+/// - `panose` (`ST_Panose`) — the font's 10 PANOSE bytes as 20 hexadecimal
+///   digits, with no prefix or separators (`"020B0604020202020204"`).
+/// - `pitch_family` (`xsd:byte`) — GDI's `lfPitchAndFamily`: the pitch in
+///   the low bits (1 fixed, 2 variable), the family in the high ones
+///   (`0x10` roman, `0x20` swiss, `0x30` modern, `0x40` script, `0x50`
+///   decorative), so `34` is a proportional sans serif; `ST_PitchFamily`
+///   allows a pitch of 0 to 2 with each family (0 to 0x50).
+/// - `charset` (`xsd:byte`, -128 to 127) — GDI's character set, signed:
+///   those from 128 up are written less 256 (Shift-JIS, 128, is `-128`;
+///   GB 2312, 134, is `-122`).
 #derive(Eq, Debug)
 pub(all) struct TextFont {
   typeface : String
