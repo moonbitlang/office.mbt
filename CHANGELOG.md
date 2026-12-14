@@ -13,7 +13,10 @@ covers changes that have landed on `main` but are not yet published.
   `Archive::copy` in place of the old `read`, `add` and `clone`. Packages that
   import core ZIP directly must opt in to that experimental package in `moon.pkg`.
 
-### moonbitlang/pptx [Unreleased]
+### moonbitlang/pptx [0.3.0]
+
+Contains an API change (new `RunProperties` fields), hence the minor
+version. pagelayout and office-lib on `main` require it.
 
 - Hyperlinked text can keep its own look in PowerPoint, which otherwise
   draws it in the theme's hyperlink colour and underlined:
