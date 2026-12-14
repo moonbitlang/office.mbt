@@ -208,3 +208,129 @@ test "with_hyperlink: full save → reopen → rels survive" {
   }
   debug_inspect(r0.properties.hyperlink_tooltip is Some("docs"), content="true")
 }
+
+///|
+/// The `<a:hlinkClick>…</a:hlinkClick>` (or empty `<a:hlinkClick …/>`)
+/// element of the first slide.
+fn first_hlink_click(prs : @presentation.Presentation) -> String {
+  let name = prs
+    .opc_package()
+    .parts()
+    .iter()
+    .filter(p => p.name.has_prefix("/ppt/slides/") && p.name.has_suffix(".xml"))
+    .head()
+    .unwrap().name
+  let xml = @oxml.bytes_to_string(
+    prs.opc_package().part_by_name(name).unwrap().bytes(),
+  ) catch {
+    _ => abort("slide part is not valid UTF-8")
+  }
+  let start = xml.find("<a:hlinkClick").unwrap()
+  let rest = xml.exact_view(start~)
+  let end = match rest.find("</a:hlinkClick>") {
+    Some(i) => i + "</a:hlinkClick>".length()
+    None => rest.find("/>").unwrap() + 2
+  }
+  rest.exact_view(end~).to_owned()
+}
+
+///|
+test "with_hyperlink_color: writes ahyp:hlinkClr in the hlinkClick" {
+  let prs = @presentation.Presentation::new()
+  let _ = prs.add_slide_mut(0)
+  let _ = prs.add_slide_mut(0)
+  let rp = @slide.RunProperties::default()
+    .with_color(@units.RgbColor::new(0x33, 0x66, 0xCC))
+    .with_hyperlink_to_slide(1)
+    .with_hyperlink_color(HlinkColorText)
+  let box = @slide.AutoShape::textbox(
+    id=2,
+    name="tb",
+    x=Emu(914_400L),
+    y=Emu(914_400L),
+    cx=Emu(4_572_000L),
+    cy=Emu(914_400L),
+    "",
+  ).with_text_body(@slide.TextBody::of_styled_text("next", rp))
+  prs.update_slide_mut(0, prs.slides()[0].with_shape(AutoShape(box)))
+  inspect(
+    first_hlink_click(prs),
+    content=(
+      #|<a:hlinkClick r:id="rId2" action="ppaction://hlinksldjump"><a:extLst><a:ext uri="{A12FA001-AC4F-418D-AE19-62706E023703}"><ahyp:hlinkClr xmlns:ahyp="http://schemas.microsoft.com/office/drawing/2018/hyperlinkcolor" val="tx"/></a:ext></a:extLst></a:hlinkClick>
+    ),
+  )
+  // Saved and reopened, the colour is read back.
+  let prs2 = @presentation.Presentation::open(prs.save())
+  let r0 = match prs2.slides()[0].shapes[0] {
+    AutoShape(a) =>
+      match a.text_body.unwrap().paragraphs[0].content[0] {
+        RunContent(r) => r
+        _ => fail("expected RunContent")
+      }
+    _ => fail("expected AutoShape")
+  }
+  debug_inspect(r0.properties.hyperlink_color, content="Some(HlinkColorText)")
+  // Written again, the reopened run keeps it.
+  debug_inspect(first_hlink_click(prs2).contains("val=\"tx\""), content="true")
+}
+
+///|
+test "without with_hyperlink_color the hlinkClick has no extension" {
+  let prs = build_with_hyperlink(ExternalUrl("https://example.com"))
+  inspect(first_hlink_click(prs), content="<a:hlinkClick r:id=\"rId2\"/>")
+}
+
+///|
+test "with_underline_fill: uFill is written before the typefaces" {
+  let prs = @presentation.Presentation::new()
+  let _ = prs.add_slide_mut(0)
+  let rp = @slide.RunProperties::default()
+    .with_font("Aptos")
+    .with_hyperlink("https://example.com")
+    .with_hyperlink_color(HlinkColorText)
+    .with_underline_fill(UnderlineFillOf(NoFill))
+  let box = @slide.AutoShape::textbox(
+    id=2,
+    name="tb",
+    x=Emu(914_400L),
+    y=Emu(914_400L),
+    cx=Emu(4_572_000L),
+    cy=Emu(914_400L),
+    "",
+  ).with_text_body(@slide.TextBody::of_styled_text("link", rp))
+  prs.update_slide_mut(0, prs.slides()[0].with_shape(AutoShape(box)))
+  let name = prs
+    .opc_package()
+    .parts()
+    .iter()
+    .filter(p => p.name.has_prefix("/ppt/slides/") && p.name.has_suffix(".xml"))
+    .head()
+    .unwrap().name
+  let xml = @oxml.bytes_to_string(
+    prs.opc_package().part_by_name(name).unwrap().bytes(),
+  ) catch {
+    _ => abort("slide part is not valid UTF-8")
+  }
+  let start = xml.find("<a:rPr").unwrap()
+  let rest = xml.exact_view(start~)
+  let end = rest.find("</a:rPr>").unwrap() + "</a:rPr>".length()
+  inspect(
+    rest.exact_view(end~).to_owned(),
+    content=(
+      #|<a:rPr><a:uFill><a:noFill/></a:uFill><a:latin typeface="Aptos"/><a:hlinkClick r:id="rId2"><a:extLst><a:ext uri="{A12FA001-AC4F-418D-AE19-62706E023703}"><ahyp:hlinkClr xmlns:ahyp="http://schemas.microsoft.com/office/drawing/2018/hyperlinkcolor" val="tx"/></a:ext></a:extLst></a:hlinkClick></a:rPr>
+    ),
+  )
+  let prs2 = @presentation.Presentation::open(prs.save())
+  let r0 = match prs2.slides()[0].shapes[0] {
+    AutoShape(a) =>
+      match a.text_body.unwrap().paragraphs[0].content[0] {
+        RunContent(r) => r
+        _ => fail("expected RunContent")
+      }
+    _ => fail("expected AutoShape")
+  }
+  debug_inspect(
+    r0.properties.underline_fill,
+    content="Some(UnderlineFillOf(NoFill))",
+  )
+}

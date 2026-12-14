@@ -482,9 +482,11 @@ fn parse_run_properties(
   let mut outline : @oxml.Stroke? = None
   let mut text_effects : @oxml.EffectList? = None
   let mut highlight : @oxml.Color? = None
+  let mut underline_fill : UnderlineFill? = None
   let mut hyperlink_click : String? = None
   let mut hyperlink_tooltip : String? = None
   let mut hyperlink_action : String? = None
+  let mut hyperlink_color : HyperlinkColor? = None
   let extension : Array[@xml.XmlElement] = []
   while true {
     let ev = next_event(r)
@@ -526,6 +528,28 @@ fn parse_run_properties(
                 },
               )
             "highlight" => highlight = parse_highlight_color(r)
+            "uFillTx" => {
+              underline_fill = Some(UnderlineFillText)
+              skip_subtree(r)
+            }
+            "uFill" =>
+              match parse_underline_fill(r) {
+                Some(f) => underline_fill = Some(UnderlineFillOf(f))
+                // A group fill, which `@oxml.Fill` doesn't model, is kept
+                // as it was.
+                None =>
+                  extension.push(
+                    @xml.XmlElement::new(child, child_attrs, [
+                      Element(
+                        @xml.XmlElement::new(
+                          @xml.QName::new(@oxml.drawing_ns, "grpFill"),
+                          [],
+                          [],
+                        ),
+                      ),
+                    ]),
+                  )
+              }
             "hlinkClick" => {
               hyperlink_click = Some(extract_rid(child_attrs))
               let t = optional_attr(child_attrs, "tooltip")
@@ -536,7 +560,7 @@ fn parse_run_properties(
               if !a.is_empty() {
                 hyperlink_action = Some(a)
               }
-              skip_subtree(r)
+              hyperlink_color = parse_hyperlink_color(r)
             }
             // ln / gradFill / pattFill / blipFill / effectLst /
             // highlight / uLn / hlinkMouseOver / extLst etc.
@@ -567,12 +591,65 @@ fn parse_run_properties(
     outline,
     text_effects,
     highlight,
+    underline_fill,
     hyperlink_click,
     hyperlink_tooltip,
     hyperlink_action,
+    hyperlink_color,
     hyperlink_target: None,
     extension,
   }
+}
+
+///|
+/// Read the rest of an `<a:uFill>` for its fill. `None` for a group fill
+/// (`<a:grpFill>`), which `@oxml.Fill` doesn't model.
+fn parse_underline_fill(r : @xml.XmlReader) -> @oxml.Fill? raise SlideError {
+  let mut fill : @oxml.Fill? = None
+  while true {
+    match next_event(r) {
+      StartElement(child, child_attrs) =>
+        if child.uri == @oxml.drawing_ns &&
+          child.local_name
+          is ("noFill" | "solidFill" | "gradFill" | "pattFill" | "blipFill") {
+          let f = @oxml.parse_fill(r, child, child_attrs) catch {
+            e => raise Malformed("a:uFill: " + e.to_string())
+          }
+          if fill is None {
+            fill = Some(f)
+          }
+        } else {
+          skip_subtree(r)
+        }
+      EndElement(_) => break
+      _ => ()
+    }
+  }
+  fill
+}
+
+///|
+/// Read the rest of an `<a:hlinkClick>` for the colour its
+/// `<ahyp:hlinkClr>` extension asks for. The extension's other content,
+/// and `<a:snd>`, are skipped.
+fn parse_hyperlink_color(
+  r : @xml.XmlReader,
+) -> HyperlinkColor? raise SlideError {
+  let mut color : HyperlinkColor? = None
+  let mut depth = 1
+  while depth > 0 {
+    match next_event(r) {
+      StartElement(name, attrs) => {
+        depth = depth + 1
+        if name.uri == @oxml.hyperlink_color_ns && name.local_name == "hlinkClr" {
+          color = HyperlinkColor::from_xml(optional_attr(attrs, "val"))
+        }
+      }
+      EndElement(_) => depth = depth - 1
+      _ => ()
+    }
+  }
+  color
 }
 
 ///|

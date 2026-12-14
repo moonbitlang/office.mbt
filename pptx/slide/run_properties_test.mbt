@@ -162,6 +162,72 @@ test "rPr: hlinkClick captures r:id" {
   debug_inspect(rpr_of(slide).hyperlink_click.unwrap(), content="\"rId5\"")
 }
 
+///|
+test "rPr: hlinkClick reads the ahyp:hlinkClr colour" {
+  let slide = @slide.Slide::parse(
+    slide_with_rpr(
+      "<a:rPr><a:hlinkClick r:id=\"rId5\"><a:extLst>" +
+      "<a:ext uri=\"{A12FA001-AC4F-418D-AE19-62706E023703}\">" +
+      "<ahyp:hlinkClr xmlns:ahyp=\"http://schemas.microsoft.com/office/drawing/2018/hyperlinkcolor\" val=\"tx\"/>" +
+      "</a:ext></a:extLst></a:hlinkClick></a:rPr>",
+    ),
+  )
+  let p = rpr_of(slide)
+  debug_inspect(p.hyperlink_click, content="Some(\"rId5\")")
+  debug_inspect(p.hyperlink_color, content="Some(HlinkColorText)")
+  debug_inspect(p.extension.length(), content="0")
+}
+
+///|
+test "rPr: hlinkClick without the extension, or with an unknown colour" {
+  let plain = @slide.Slide::parse(
+    slide_with_rpr("<a:rPr><a:hlinkClick r:id=\"rId5\"/></a:rPr>"),
+  )
+  debug_inspect(rpr_of(plain).hyperlink_color, content="None")
+  let unknown = @slide.Slide::parse(
+    slide_with_rpr(
+      "<a:rPr><a:hlinkClick r:id=\"rId5\"><a:extLst><a:ext uri=\"{A12FA001-AC4F-418D-AE19-62706E023703}\">" +
+      "<ahyp:hlinkClr xmlns:ahyp=\"http://schemas.microsoft.com/office/drawing/2018/hyperlinkcolor\" val=\"accent1\"/>" +
+      "</a:ext></a:extLst></a:hlinkClick></a:rPr>",
+    ),
+  )
+  debug_inspect(rpr_of(unknown).hyperlink_color, content="None")
+}
+
+///|
+test "rPr: uFillTx and uFill are typed" {
+  let tx = @slide.Slide::parse(slide_with_rpr("<a:rPr><a:uFillTx/></a:rPr>"))
+  debug_inspect(rpr_of(tx).underline_fill, content="Some(UnderlineFillText)")
+  let none = @slide.Slide::parse(
+    slide_with_rpr("<a:rPr u=\"sng\"><a:uFill><a:noFill/></a:uFill></a:rPr>"),
+  )
+  debug_inspect(
+    rpr_of(none).underline_fill,
+    content="Some(UnderlineFillOf(NoFill))",
+  )
+  let red = @slide.Slide::parse(
+    slide_with_rpr(
+      "<a:rPr><a:uFill><a:solidFill><a:srgbClr val=\"FF0000\"/></a:solidFill></a:uFill></a:rPr>",
+    ),
+  )
+  debug_inspect(
+    rpr_of(red).underline_fill is Some(UnderlineFillOf(SolidFill(_))),
+    content="true",
+  )
+  debug_inspect(rpr_of(red).extension.length(), content="0")
+}
+
+///|
+test "rPr: a group-filled underline is kept on extension" {
+  let slide = @slide.Slide::parse(
+    slide_with_rpr("<a:rPr><a:uFill><a:grpFill/></a:uFill></a:rPr>"),
+  )
+  let p = rpr_of(slide)
+  debug_inspect(p.underline_fill, content="None")
+  debug_inspect(p.extension.length(), content="1")
+  debug_inspect(p.extension[0].name.local_name, content="\"uFill\"")
+}
+
 // --- error / absent ---
 
 ///|
