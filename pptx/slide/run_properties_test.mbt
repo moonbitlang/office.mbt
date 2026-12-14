@@ -218,14 +218,94 @@ test "rPr: uFillTx and uFill are typed" {
 }
 
 ///|
-test "rPr: a group-filled underline is kept on extension" {
+test "rPr: a group-filled underline is typed" {
   let slide = @slide.Slide::parse(
     slide_with_rpr("<a:rPr><a:uFill><a:grpFill/></a:uFill></a:rPr>"),
   )
   let p = rpr_of(slide)
-  debug_inspect(p.underline_fill, content="None")
-  debug_inspect(p.extension.length(), content="1")
-  debug_inspect(p.extension[0].name.local_name, content="\"uFill\"")
+  debug_inspect(p.underline_fill, content="Some(UnderlineFillGroup)")
+  debug_inspect(p.extension.length(), content="0")
+}
+
+///|
+test "rPr: uLnTx and uLn are typed" {
+  let tx = @slide.Slide::parse(slide_with_rpr("<a:rPr><a:uLnTx/></a:rPr>"))
+  debug_inspect(rpr_of(tx).underline_line, content="Some(UnderlineLineText)")
+  let line = @slide.Slide::parse(
+    slide_with_rpr(
+      "<a:rPr><a:uLn w=\"12700\"><a:solidFill><a:srgbClr val=\"FF0000\"/></a:solidFill></a:uLn></a:rPr>",
+    ),
+  )
+  debug_inspect(
+    rpr_of(line).underline_line is Some(UnderlineLineOf(_)),
+    content="true",
+  )
+  debug_inspect(rpr_of(line).extension.length(), content="0")
+}
+
+///|
+test "rPr: hlinkClr counts only in the hyperlink-colour extension" {
+  let other = @slide.Slide::parse(
+    slide_with_rpr(
+      "<a:rPr><a:hlinkClick r:id=\"rId5\"><a:extLst><a:ext uri=\"{00000000-0000-0000-0000-000000000000}\">" +
+      "<ahyp:hlinkClr xmlns:ahyp=\"http://schemas.microsoft.com/office/drawing/2018/hyperlinkcolor\" val=\"tx\"/>" +
+      "</a:ext></a:extLst></a:hlinkClick></a:rPr>",
+    ),
+  )
+  debug_inspect(rpr_of(other).hyperlink_color, content="None")
+  let nested = @slide.Slide::parse(
+    slide_with_rpr(
+      "<a:rPr><a:hlinkClick r:id=\"rId5\"><a:extLst><a:ext uri=\"{A12FA001-AC4F-418D-AE19-62706E023703}\"><x:wrap xmlns:x=\"urn:x\">" +
+      "<ahyp:hlinkClr xmlns:ahyp=\"http://schemas.microsoft.com/office/drawing/2018/hyperlinkcolor\" val=\"tx\"/>" +
+      "</x:wrap></a:ext></a:extLst></a:hlinkClick></a:rPr>",
+    ),
+  )
+  debug_inspect(rpr_of(nested).hyperlink_color, content="None")
+}
+
+///|
+test "rPr: underline line and fill are written in schema order" {
+  let slide = @slide.Slide::parse(
+    slide_with_rpr(
+      "<a:rPr><a:uLnTx/><a:uFillTx/><a:latin typeface=\"Aptos\"/></a:rPr>",
+    ),
+  )
+  let xml = @oxml.bytes_to_string(slide.serialize()) catch {
+    _ => abort("not UTF-8")
+  }
+  let start = xml.find("<a:rPr").unwrap()
+  let rest = xml.exact_view(start~)
+  let end = rest.find("</a:rPr>").unwrap() + "</a:rPr>".length()
+  inspect(
+    rest.exact_view(end~).to_owned(),
+    content=(
+      #|<a:rPr><a:uLnTx/><a:uFillTx/><a:latin typeface="Aptos"/></a:rPr>
+    ),
+  )
+}
+
+///|
+test "a break that holds only an underline fill keeps its rPr" {
+  let xml = "<?xml version=\"1.0\"?>" +
+    "<p:sld xmlns:p=\"" +
+    pml_ns +
+    "\" xmlns:a=\"" +
+    dml_ns +
+    "\" xmlns:r=\"" +
+    off_rel_ns +
+    "\"><p:cSld><p:spTree>" +
+    "<p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>" +
+    "<p:sp><p:nvSpPr><p:cNvPr id=\"2\" name=\"T\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr/>" +
+    "<p:txBody><a:p><a:br><a:rPr><a:uFillTx/></a:rPr></a:br></a:p></p:txBody>" +
+    "</p:sp></p:spTree></p:cSld></p:sld>"
+  let slide = @slide.Slide::parse(@oxml.string_to_bytes(xml))
+  let out = @oxml.bytes_to_string(slide.serialize()) catch {
+    _ => abort("not UTF-8")
+  }
+  debug_inspect(
+    out.contains("<a:br><a:rPr><a:uFillTx/></a:rPr></a:br>"),
+    content="true",
+  )
 }
 
 // --- error / absent ---

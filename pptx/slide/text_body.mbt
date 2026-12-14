@@ -55,6 +55,25 @@ pub extend UnderlineKind with @debug.Debug::{to_repr}
 pub extend UnderlineKind with Eq::{not_equal, equal}
 
 ///|
+/// The line of a run's underline (`EG_TextUnderlineLine`, ECMA-376
+/// §21.1.2.3.14 / §21.1.2.3.15).
+///
+/// - `UnderlineLineText` (`<a:uLnTx/>`) — the underline takes the text's
+///   outline.
+/// - `UnderlineLineOf` (`<a:uLn>`) — the underline has a line of its own.
+#derive(Eq, Debug)
+pub(all) enum UnderlineLine {
+  UnderlineLineText
+  UnderlineLineOf(@oxml.Stroke)
+}
+
+///|
+pub extend UnderlineLine with @debug.Debug::{to_repr}
+
+///|
+pub extend UnderlineLine with Eq::{not_equal, equal}
+
+///|
 /// The fill of a run's underline (`EG_TextUnderlineFill`, ECMA-376
 /// §21.1.2.3.12 / §21.1.2.3.13).
 ///
@@ -63,10 +82,13 @@ pub extend UnderlineKind with Eq::{not_equal, equal}
 /// - `UnderlineFillOf` (`<a:uFill>`) — the underline has a fill of its own.
 ///   PowerPoint draws the underline it forces on hyperlinked text with it
 ///   too, so `UnderlineFillOf(NoFill)` hides that underline.
+/// - `UnderlineFillGroup` (`<a:uFill><a:grpFill/></a:uFill>`) — the fill of
+///   the enclosing group.
 #derive(Eq, Debug)
 pub(all) enum UnderlineFill {
   UnderlineFillText
   UnderlineFillOf(@oxml.Fill)
+  UnderlineFillGroup
 }
 
 ///|
@@ -169,9 +191,10 @@ pub extend CapsKind with Eq::{not_equal, equal}
 ///   `None` = none.
 /// - `highlight` (`<a:highlight>`) — text highlight colour (a `CT_Color`, one
 ///   colour child). `None` = no highlight.
+/// - `underline_line` (`<a:uLnTx>` / `<a:uLn>`) — the underline's line.
+///   `None` = inherited.
 /// - `underline_fill` (`<a:uFillTx>` / `<a:uFill>`) — the underline's fill.
-///   `None` = inherited. (`<a:uLnTx>` / `<a:uLn>` still ride on
-///   `extension`.)
+///   `None` = inherited.
 /// The four `hyperlink_*` fields are one mechanism in two states.
 /// A builder (`with_hyperlink` / `with_hyperlink_to_slide`) sets
 /// `hyperlink_target`; `Presentation::update_slide_mut` then allocates an
@@ -204,6 +227,7 @@ pub(all) struct RunProperties {
   outline : @oxml.Stroke?
   text_effects : @oxml.EffectList?
   highlight : @oxml.Color?
+  underline_line : UnderlineLine?
   underline_fill : UnderlineFill?
   hyperlink_click : String?
   hyperlink_tooltip : String?
@@ -283,6 +307,7 @@ pub fn RunProperties::default() -> RunProperties {
     outline: None,
     text_effects: None,
     highlight: None,
+    underline_line: None,
     underline_fill: None,
     hyperlink_click: None,
     hyperlink_tooltip: None,

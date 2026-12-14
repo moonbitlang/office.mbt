@@ -981,6 +981,7 @@ pub(all) struct RunProperties {
   outline : @oxml.Stroke?
   text_effects : @oxml.EffectList?
   highlight : @oxml.Color?
+  underline_line : UnderlineLine?
   underline_fill : UnderlineFill?
   hyperlink_click : String?
   hyperlink_tooltip : String?
@@ -1510,6 +1511,7 @@ pub fn TransitionSpeed::to_xml(Self) -> String
 pub(all) enum UnderlineFill {
   UnderlineFillText
   UnderlineFillOf(@oxml.Fill)
+  UnderlineFillGroup
 }
 pub fn UnderlineFill::equal(Self, Self) -> Bool
 pub fn UnderlineFill::not_equal(Self, Self) -> Bool
@@ -1540,6 +1542,15 @@ pub fn UnderlineKind::equal(Self, Self) -> Bool
 pub fn UnderlineKind::from_xml(String) -> Self?
 pub fn UnderlineKind::not_equal(Self, Self) -> Bool
 pub fn UnderlineKind::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum UnderlineLine {
+  UnderlineLineText
+  UnderlineLineOf(@oxml.Stroke)
+}
+pub fn UnderlineLine::equal(Self, Self) -> Bool
+pub fn UnderlineLine::not_equal(Self, Self) -> Bool
+pub fn UnderlineLine::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum VerticalText {

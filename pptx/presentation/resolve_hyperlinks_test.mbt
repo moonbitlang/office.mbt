@@ -271,6 +271,7 @@ test "with_hyperlink_color: writes ahyp:hlinkClr in the hlinkClick" {
   }
   debug_inspect(r0.properties.hyperlink_color, content="Some(HlinkColorText)")
   // Written again, the reopened run keeps it.
+  prs2.update_slide_mut(0, prs2.slides()[0])
   debug_inspect(first_hlink_click(prs2).contains("val=\"tx\""), content="true")
 }
 
