@@ -223,6 +223,7 @@ let well_known_namespace_prefixes : ReadOnlyArray[(String, String)] = [
   ("a1611", "http://schemas.microsoft.com/office/drawing/2016/11/main"),
   ("aink", "http://schemas.microsoft.com/office/drawing/2016/ink"),
   ("am3d", "http://schemas.microsoft.com/office/drawing/2017/model3d"),
+  ("ahyp", "http://schemas.microsoft.com/office/drawing/2018/hyperlinkcolor"),
   ("c14", "http://schemas.microsoft.com/office/drawing/2007/8/2/chart"),
   ("cx", "http://schemas.microsoft.com/office/drawing/2014/chartex"),
   ("v", "urn:schemas-microsoft-com:vml"),

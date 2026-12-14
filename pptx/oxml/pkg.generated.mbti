@@ -102,6 +102,10 @@ pub let graphic_data_diagram_uri : String
 
 pub let graphic_data_table_uri : String
 
+pub let hyperlink_color_ext_uri : String
+
+pub let hyperlink_color_ns : String
+
 pub let markup_compatibility_ns : String
 
 pub let math_ns : String

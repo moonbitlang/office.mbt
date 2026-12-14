@@ -336,6 +336,30 @@ pub fn RunProperties::with_hyperlink_to_slide(
   }
 }
 
+///|
+/// Set the fill of this run's underline. `UnderlineFillOf(NoFill)` hides
+/// the underline PowerPoint draws under hyperlinked text, which `u="none"`
+/// doesn't.
+pub fn RunProperties::with_underline_fill(
+  self : RunProperties,
+  fill : UnderlineFill,
+) -> RunProperties {
+  { ..self, underline_fill: Some(fill), }
+}
+
+///|
+/// Choose the colour this run is drawn in when it is a hyperlink:
+/// `HlinkColorText` keeps the run's own colour where PowerPoint would
+/// use the theme's hyperlink colour. Written in the `<a:hlinkClick>`, so
+/// it takes effect together with `with_hyperlink` /
+/// `with_hyperlink_to_slide`.
+pub fn RunProperties::with_hyperlink_color(
+  self : RunProperties,
+  color : HyperlinkColor,
+) -> RunProperties {
+  { ..self, hyperlink_color: Some(color), }
+}
+
 // --- AutoShape constructors ---
 
 ///|

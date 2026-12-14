@@ -454,6 +454,8 @@ fn needs_r_pr(p : RunProperties) -> Bool {
   p.outline is Some(_) ||
   p.text_effects is Some(_) ||
   p.highlight is Some(_) ||
+  p.underline_line is Some(_) ||
+  p.underline_fill is Some(_) ||
   p.hyperlink_click is Some(_) ||
   !p.extension.is_empty()
 }
@@ -521,7 +523,8 @@ fn write_run_properties(
     None => ()
   }
   // Child elements in CT_TextCharacterProperties sequence order:
-  // ln, fill, effectLst, highlight, …, latin/ea/cs, hlinkClick.
+  // ln, fill, effectLst, highlight, uLnTx/uLn, uFillTx/uFill,
+  // latin/ea/cs, hlinkClick.
   // Outline (`<a:ln>`).
   match p.outline {
     Some(s) => @oxml.write_stroke(w, ctx, s)
@@ -542,6 +545,35 @@ fn write_run_properties(
     Some(c) => {
       w.start_element(@xml.QName::new(@oxml.drawing_ns, "highlight"))
       @oxml.write_color(w, ctx, c)
+      w.end_element()
+    }
+    None => ()
+  }
+  // Underline line (`<a:uLnTx>` / `<a:uLn>`), then fill (`<a:uFillTx>` /
+  // `<a:uFill>`).
+  match p.underline_line {
+    Some(UnderlineLineText) => {
+      w.start_element(@xml.QName::new(@oxml.drawing_ns, "uLnTx"))
+      w.end_element()
+    }
+    Some(UnderlineLineOf(s)) =>
+      @oxml.write_stroke_with_local_name(w, ctx, s, "uLn")
+    None => ()
+  }
+  match p.underline_fill {
+    Some(UnderlineFillText) => {
+      w.start_element(@xml.QName::new(@oxml.drawing_ns, "uFillTx"))
+      w.end_element()
+    }
+    Some(UnderlineFillOf(f)) => {
+      w.start_element(@xml.QName::new(@oxml.drawing_ns, "uFill"))
+      @oxml.write_fill(w, ctx, f)
+      w.end_element()
+    }
+    Some(UnderlineFillGroup) => {
+      w.start_element(@xml.QName::new(@oxml.drawing_ns, "uFill"))
+      w.start_element(@xml.QName::new(@oxml.drawing_ns, "grpFill"))
+      w.end_element()
       w.end_element()
     }
     None => ()
@@ -588,6 +620,10 @@ fn write_run_properties(
         Some(a) => w.attribute(@xml.QName::unqualified("action"), a)
         None => ()
       }
+      match p.hyperlink_color {
+        Some(c) => write_hyperlink_color(w, ctx, c)
+        None => ()
+      }
       w.end_element()
     }
     None => ()
@@ -598,7 +634,36 @@ fn write_run_properties(
   w.end_element()
 }
 
+///|
+/// Write the `<a:extLst>` of an `<a:hlinkClick>` that holds its colour:
+/// `<a:ext uri="{A12FA001-…}"><ahyp:hlinkClr val="…"/></a:ext>`.
+fn write_hyperlink_color(
+  w : @xml.XmlWriter,
+  ctx : @oxml.WriteCtx,
+  color : HyperlinkColor,
+) -> Unit raise @xml.XmlError {
+  w.start_element(@xml.QName::new(@oxml.drawing_ns, "extLst"))
+  w.start_element(@xml.QName::new(@oxml.drawing_ns, "ext"))
+  w.attribute(@xml.QName::unqualified("uri"), @oxml.hyperlink_color_ext_uri)
+  let ahyp = declare_scoped(w, ctx, "ahyp", @oxml.hyperlink_color_ns)
+  w.start_element(@xml.QName::new(@oxml.hyperlink_color_ns, "hlinkClr"))
+  ahyp.emit(w)
+  w.attribute(@xml.QName::unqualified("val"), hyperlink_color_to_xml(color))
+  w.end_element()
+  ahyp.close(ctx)
+  w.end_element()
+  w.end_element()
+}
+
 // --- enum → xml helpers ---
+
+///|
+fn hyperlink_color_to_xml(c : HyperlinkColor) -> String {
+  match c {
+    HlinkColorTheme => "hlink"
+    HlinkColorText => "tx"
+  }
+}
 
 ///|
 fn vertical_text_to_xml(v : VerticalText) -> String {

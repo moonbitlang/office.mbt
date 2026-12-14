@@ -109,6 +109,20 @@ relationships (external `TargetMode::External` + `rt_hyperlink`, internal
 `Internal` + `rt_slide`), and rewrites `<a:hlinkClick>` with the
 final rId.
 
+PowerPoint draws hyperlinked text in the theme's hyperlink colour and
+underlines it. To keep the run's own colour and hide the underline:
+
+```moonbit
+let quiet = @slide.RunProperties::default()
+  .with_color(@units.RgbColor::new(0x1B, 0x4B, 0x8F))
+  .with_hyperlink_to_slide(1)
+  .with_hyperlink_color(HlinkColorText) // <ahyp:hlinkClr val="tx"/>
+  .with_underline_fill(UnderlineFillOf(NoFill)) // <a:uFill><a:noFill/></a:uFill>
+```
+
+`u="none"` does not remove the underline of hyperlinked text in
+PowerPoint; an underline without fill does.
+
 ---
 
 ## 4. Speaker notes

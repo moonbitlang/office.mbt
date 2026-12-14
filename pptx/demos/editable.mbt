@@ -183,7 +183,12 @@ pub fn build_editable_export_deck() -> FixedArray[Byte] raise @presentation.Pptx
     text_body: Some(
       @slide.TextBody::of_styled_text(
         "Back to the start",
-        @slide.RunProperties::default().with_hyperlink_to_slide(0),
+        // Drawn in its own colour, not the theme's hyperlink colour, and
+        // without the underline PowerPoint gives a hyperlink.
+        @slide.RunProperties::default()
+        .with_hyperlink_to_slide(0)
+        .with_hyperlink_color(HlinkColorText)
+        .with_underline_fill(UnderlineFillOf(NoFill)),
       ),
     ),
   }

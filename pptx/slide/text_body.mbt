@@ -55,6 +55,81 @@ pub extend UnderlineKind with @debug.Debug::{to_repr}
 pub extend UnderlineKind with Eq::{not_equal, equal}
 
 ///|
+/// The line of a run's underline (`EG_TextUnderlineLine`, ECMA-376
+/// §21.1.2.3.14 / §21.1.2.3.15).
+///
+/// - `UnderlineLineText` (`<a:uLnTx/>`) — the underline takes the text's
+///   outline.
+/// - `UnderlineLineOf` (`<a:uLn>`) — the underline has a line of its own.
+#derive(Eq, Debug)
+pub(all) enum UnderlineLine {
+  UnderlineLineText
+  UnderlineLineOf(@oxml.Stroke)
+}
+
+///|
+pub extend UnderlineLine with @debug.Debug::{to_repr}
+
+///|
+pub extend UnderlineLine with Eq::{not_equal, equal}
+
+///|
+/// The fill of a run's underline (`EG_TextUnderlineFill`, ECMA-376
+/// §21.1.2.3.12 / §21.1.2.3.13).
+///
+/// - `UnderlineFillText` (`<a:uFillTx/>`) — the underline takes the text's
+///   fill.
+/// - `UnderlineFillOf` (`<a:uFill>`) — the underline has a fill of its own.
+///   PowerPoint draws the underline it forces on hyperlinked text with it
+///   too, so `UnderlineFillOf(NoFill)` hides that underline.
+/// - `UnderlineFillGroup` (`<a:uFill><a:grpFill/></a:uFill>`) — the fill of
+///   the enclosing group.
+#derive(Eq, Debug)
+pub(all) enum UnderlineFill {
+  UnderlineFillText
+  UnderlineFillOf(@oxml.Fill)
+  UnderlineFillGroup
+}
+
+///|
+pub extend UnderlineFill with @debug.Debug::{to_repr}
+
+///|
+pub extend UnderlineFill with Eq::{not_equal, equal}
+
+///|
+/// The colour a viewer draws a hyperlinked run in (`ST_HyperlinkColor`,
+/// [MS-ODRAWXML]). It is written as the Office 2019 extension
+/// `<ahyp:hlinkClr val="…">` in the `<a:extLst>` of the run's
+/// `<a:hlinkClick>`. Without it PowerPoint draws hyperlinked text in the
+/// theme's hyperlink colour (`hlink`) whatever the run's own fill.
+///
+/// - `HlinkColorTheme` (`hlink`) — the theme's hyperlink colour.
+/// - `HlinkColorText` (`tx`) — the run's own colour, its `fill`.
+#derive(Eq, Debug)
+pub(all) enum HyperlinkColor {
+  HlinkColorTheme // "hlink"
+  HlinkColorText // "tx"
+}
+
+///|
+pub extend HyperlinkColor with @debug.Debug::{to_repr}
+
+///|
+pub extend HyperlinkColor with Eq::{not_equal, equal}
+
+///|
+/// Parse `ST_HyperlinkColor` (an `xsd:token`, so surrounding whitespace is
+/// ignored). Returns `None` for an unrecognised value.
+pub fn HyperlinkColor::from_xml(s : String) -> HyperlinkColor? {
+  match s.trim() {
+    "hlink" => Some(HlinkColorTheme)
+    "tx" => Some(HlinkColorText)
+    _ => None
+  }
+}
+
+///|
 /// Strikethrough style (`ST_TextStrikeType`, §20.1.10.78).
 #derive(Eq, Debug)
 pub(all) enum StrikeKind {
@@ -117,7 +192,12 @@ pub extend CapsKind with Eq::{not_equal, equal}
 ///   `None` = none.
 /// - `highlight` (`<a:highlight>`) — text highlight colour (a `CT_Color`, one
 ///   colour child). `None` = no highlight.
-/// The four `hyperlink_*` fields are one mechanism in two states.
+/// - `underline_line` (`<a:uLnTx>` / `<a:uLn>`) — the underline's line.
+///   `None` = inherited.
+/// - `underline_fill` (`<a:uFillTx>` / `<a:uFill>`) — the underline's fill.
+///   `None` = inherited.
+/// `hyperlink_target`, `hyperlink_click` and `hyperlink_action` are one
+/// mechanism in two states.
 /// A builder (`with_hyperlink` / `with_hyperlink_to_slide`) sets
 /// `hyperlink_target`; `Presentation::update_slide_mut` then allocates an
 /// rId in the slide's `.rels` and rewrites it into `hyperlink_click`
@@ -125,6 +205,9 @@ pub extend CapsKind with Eq::{not_equal, equal}
 /// internal jump, external URLs stay `None`). A parsed run arrives with
 /// `hyperlink_click` already set and `hyperlink_target` `None`.
 /// `hyperlink_tooltip` is independent of both so it survives resolution.
+/// `hyperlink_color` (`<ahyp:hlinkClr>` in the `<a:hlinkClick>`) is
+/// independent too: it chooses the colour the link is drawn in, and is
+/// written only with a `hyperlink_click`.
 /// Direct attribute mappings: `bold`→`b`, `italic`→`i`, `underline`→`u`,
 /// `strikethrough`→`strike`.
 #derive(Eq, Debug)
@@ -146,9 +229,12 @@ pub(all) struct RunProperties {
   outline : @oxml.Stroke?
   text_effects : @oxml.EffectList?
   highlight : @oxml.Color?
+  underline_line : UnderlineLine?
+  underline_fill : UnderlineFill?
   hyperlink_click : String?
   hyperlink_tooltip : String?
   hyperlink_action : String?
+  hyperlink_color : HyperlinkColor?
   hyperlink_target : HyperlinkTarget?
   extension : Array[@xml.XmlElement]
 }
@@ -223,9 +309,12 @@ pub fn RunProperties::default() -> RunProperties {
     outline: None,
     text_effects: None,
     highlight: None,
+    underline_line: None,
+    underline_fill: None,
     hyperlink_click: None,
     hyperlink_tooltip: None,
     hyperlink_action: None,
+    hyperlink_color: None,
     hyperlink_target: None,
     extension: [],
   }

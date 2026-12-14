@@ -131,5 +131,15 @@ pub let math_ns : String = "http://schemas.openxmlformats.org/officeDocument/200
 pub let drawing_2010_ns : String = "http://schemas.microsoft.com/office/drawing/2010/main"
 
 ///|
+/// Office 2019 hyperlink colour (`ahyp:`, [MS-ODRAWXML]): the
+/// `<ahyp:hlinkClr>` extension of `<a:hlinkClick>`.
+pub let hyperlink_color_ns : String = "http://schemas.microsoft.com/office/drawing/2018/hyperlinkcolor"
+
+///|
+/// The `<a:ext>` URI that keys the `<ahyp:hlinkClr>` extension inside an
+/// `<a:hlinkClick>`'s `<a:extLst>`. This GUID is fixed by Office.
+pub let hyperlink_color_ext_uri : String = "{A12FA001-AC4F-418D-AE19-62706E023703}"
+
+///|
 /// Markup Compatibility (`mc:`), ECMA-376 Part 3 — `mc:AlternateContent`.
 pub let markup_compatibility_ns : String = "http://schemas.openxmlformats.org/markup-compatibility/2006"

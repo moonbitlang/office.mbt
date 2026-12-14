@@ -13,6 +13,27 @@ covers changes that have landed on `main` but are not yet published.
   `Archive::copy` in place of the old `read`, `add` and `clone`. Packages that
   import core ZIP directly must opt in to that experimental package in `moon.pkg`.
 
+### moonbitlang/pptx [Unreleased]
+
+- Hyperlinked text can keep its own look in PowerPoint, which otherwise
+  draws it in the theme's hyperlink colour and underlined:
+  - `RunProperties::with_hyperlink_color(HlinkColorText)` writes the
+    Office 2019 `<ahyp:hlinkClr val="tx">` extension in the run's
+    `<a:hlinkClick>`, so the link keeps the run's fill.
+  - `RunProperties::with_underline_fill(UnderlineFillOf(NoFill))` hides
+    the underline: PowerPoint 16.115 draws a hyperlink's underline with the
+    run's `<a:uFill>`, and ignores `u="none"` on hyperlinked text.
+
+  Both are read back when a deck is opened (`hlinkClr` only in the
+  extension with its own URI). The underline's line and fill are typed
+  now, `underline_line` (`<a:uLnTx>` / `<a:uLn>`) and `underline_fill`
+  (`<a:uFillTx>` / `<a:uFill>`, a group fill included), and written in
+  schema order; they were kept on `extension` before, which the writer
+  puts after the typefaces. **API change:** `RunProperties` has three new
+  fields, `hyperlink_color`, `underline_line` and `underline_fill`; a
+  struct literal that lists every field must add them
+  (`..RunProperties::default()` needs no change).
+
 ### moonbitlang/pptx [0.2.1]
 
 A patch release: no API is removed or changed. pagelayout and office-lib

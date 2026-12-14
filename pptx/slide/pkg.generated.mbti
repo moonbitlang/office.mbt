@@ -456,6 +456,16 @@ pub fn GroupShape::with_hyperlink_to_slide(Self, slide_idx~ : Int32) -> Self
 pub fn GroupShape::with_rotation(Self, @units.Angle) -> Self
 
 #derive(Eq, @debug.Debug)
+pub(all) enum HyperlinkColor {
+  HlinkColorTheme
+  HlinkColorText
+}
+pub fn HyperlinkColor::equal(Self, Self) -> Bool
+pub fn HyperlinkColor::from_xml(String) -> Self?
+pub fn HyperlinkColor::not_equal(Self, Self) -> Bool
+pub fn HyperlinkColor::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum HyperlinkTarget {
   ExternalUrl(String)
   InternalSlide(Int32)
@@ -971,9 +981,12 @@ pub(all) struct RunProperties {
   outline : @oxml.Stroke?
   text_effects : @oxml.EffectList?
   highlight : @oxml.Color?
+  underline_line : UnderlineLine?
+  underline_fill : UnderlineFill?
   hyperlink_click : String?
   hyperlink_tooltip : String?
   hyperlink_action : String?
+  hyperlink_color : HyperlinkColor?
   hyperlink_target : HyperlinkTarget?
   extension : Array[@xml.XmlElement]
 }
@@ -991,12 +1004,14 @@ pub fn RunProperties::with_font_for_all_scripts(Self, String) -> Self
 pub fn RunProperties::with_font_size(Self, @units.Pt) -> Self
 pub fn RunProperties::with_highlight(Self, @units.RgbColor) -> Self
 pub fn RunProperties::with_hyperlink(Self, String, tooltip? : String) -> Self
+pub fn RunProperties::with_hyperlink_color(Self, HyperlinkColor) -> Self
 pub fn RunProperties::with_hyperlink_to_slide(Self, Int32, tooltip? : String) -> Self
 pub fn RunProperties::with_italic(Self) -> Self
 pub fn RunProperties::with_kerning(Self, @units.Pt) -> Self
 pub fn RunProperties::with_text_effects(Self, @oxml.EffectList) -> Self
 pub fn RunProperties::with_text_fill(Self, @oxml.Fill) -> Self
 pub fn RunProperties::with_text_outline(Self, @oxml.Stroke) -> Self
+pub fn RunProperties::with_underline_fill(Self, UnderlineFill) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Shape {
@@ -1493,6 +1508,16 @@ pub fn TransitionSpeed::to_repr(Self) -> @debug.Repr
 pub fn TransitionSpeed::to_xml(Self) -> String
 
 #derive(Eq, @debug.Debug)
+pub(all) enum UnderlineFill {
+  UnderlineFillText
+  UnderlineFillOf(@oxml.Fill)
+  UnderlineFillGroup
+}
+pub fn UnderlineFill::equal(Self, Self) -> Bool
+pub fn UnderlineFill::not_equal(Self, Self) -> Bool
+pub fn UnderlineFill::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum UnderlineKind {
   UlNone
   UlWords
@@ -1517,6 +1542,15 @@ pub fn UnderlineKind::equal(Self, Self) -> Bool
 pub fn UnderlineKind::from_xml(String) -> Self?
 pub fn UnderlineKind::not_equal(Self, Self) -> Bool
 pub fn UnderlineKind::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum UnderlineLine {
+  UnderlineLineText
+  UnderlineLineOf(@oxml.Stroke)
+}
+pub fn UnderlineLine::equal(Self, Self) -> Bool
+pub fn UnderlineLine::not_equal(Self, Self) -> Bool
+pub fn UnderlineLine::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum VerticalText {
