@@ -708,7 +708,7 @@ rather than on the run. So ask the resolver, not the field:
 ```moonbit nocheck
 let scheme = prs.themes()[0].font_scheme
 
-// `rp.latin` here is the literal string "+mn-lt", not a font.
+// `rp.latin` here has the typeface "+mn-lt", not a font.
 @slide.resolve_run_fonts(rp, scheme).latin        // -> "Calibri"
 
 // What Japanese text in this run actually renders with. Prefers the

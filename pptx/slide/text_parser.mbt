@@ -809,7 +809,8 @@ fn parse_field(
 fn parse_text_font(attrs : Array[(@xml.QName, String)]) -> TextFont {
   let int_attr = (name : String) => {
     guard @oxml.optional_attr(attrs, name) is Some(v) else { None }
-    @oxml.parse_signed_int(v)
+    // XML Schema collapses the whitespace around a number.
+    @oxml.parse_signed_int(v.trim(chars=" \t\r\n").to_owned())
   }
   {
     typeface: optional_attr(attrs, "typeface"),

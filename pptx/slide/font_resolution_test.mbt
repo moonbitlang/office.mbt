@@ -47,7 +47,7 @@ test "resolve_run_fonts: major picks the heading collection" {
 
 ///|
 test "resolve_run_fonts: theme references are followed, literals are not" {
-  // This is what a parsed deck looks like: `latin` holds "+mn-lt", not a font.
+  // This is what a parsed deck looks like: `latin` is "+mn-lt", not a font.
   let themed = @slide.RunProperties::default()
     .with_font("+mn-lt")
     .with_east_asian_font("+mj-lt")

@@ -742,3 +742,44 @@ test "rPr: hundredth-of-a-point values survive a round-trip exactly" {
   debug_inspect(rp.character_spacing.unwrap(), content="Pt(-0.29)")
   debug_inspect(rp.kerning.unwrap(), content="Pt(2.01)")
 }
+
+///|
+test "rPr: font hints at the ends of their ranges, and malformed ones" {
+  let slide = @slide.Slide::parse(
+    slide_with_rpr(
+      "<a:rPr><a:latin typeface=\"A\" pitchFamily=\"0\" charset=\"1\"/>" +
+      "<a:ea typeface=\"B\" pitchFamily=\" 127 \" charset=\"-1\"/>" +
+      "<a:cs typeface=\"C\" pitchFamily=\"x\" charset=\"\"/></a:rPr>",
+    ),
+  )
+  let p = rpr_of(slide)
+  let hints = (font : @slide.TextFont?) => {
+    font.map(font => (font.typeface, font.pitch_family, font.charset))
+  }
+  debug_inspect(
+    [hints(p.latin), hints(p.east_asian), hints(p.complex_script)],
+    content=(
+      #|[
+      #|  Some(("A", Some(0), Some(1))),
+      #|  Some(("B", Some(127), Some(-1))),
+      #|  Some(("C", None, None)),
+      #|]
+    ),
+  )
+  // A run's hints do not change which font it resolves to.
+  let hinted = {
+    ..@slide.RunProperties::default(),
+    latin: Some({
+      typeface: "Georgia",
+      panose: Some("02040502050405020303"),
+      pitch_family: Some(18),
+      charset: Some(0),
+    }),
+  }
+  debug_inspect(
+    @slide.resolve_run_fonts(hinted, office_scheme()).latin,
+    content=(
+      #|"Georgia"
+    ),
+  )
+}

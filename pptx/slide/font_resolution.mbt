@@ -3,8 +3,8 @@
 // A run rarely names the font it renders with. PowerPoint writes theme
 // references — `<a:latin typeface="+mn-lt"/>` and friends — whenever text
 // follows the theme, and it picks between a run's three typeface slots by the
-// script of each character. So `RunProperties.latin` on a parsed deck is
-// usually the string `"+mn-lt"`, and Japanese text in that same run may render
+// script of each character. So the typeface of `RunProperties.latin` on a
+// parsed deck is usually `"+mn-lt"`, and Japanese text in that same run may render
 // in a font named nowhere on the run at all: the theme's
 // `<a:font script="Jpan">` entry.
 //

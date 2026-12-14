@@ -95,18 +95,9 @@ pub fn build_editable_export_deck() -> FixedArray[Byte] raise @presentation.Pptx
       charset: Some(0),
     }),
   }
-  let first_point = @slide.Paragraph::of_text("First point").with_properties(
+  let first_point = @slide.Paragraph::of_styled_text("First point", hinted).with_properties(
     bullet,
   )
-  let first_point = {
-    ..first_point,
-    content: first_point.content.map(content => {
-      match content {
-        RunContent(run) => RunContent({ ..run, properties: hinted, })
-        other => other
-      }
-    }),
-  }
   let body = @slide.TextBody::of_paragraphs([first_point, inline_equation]).with_body_properties(
     @slide.BodyProperties::default()
     .with_insets(left=Emu(0L), top=Emu(0L), right=Emu(0L), bottom=Emu(0L))
