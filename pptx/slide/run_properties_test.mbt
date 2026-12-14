@@ -277,6 +277,35 @@ test "rPr: hlinkClr counts only in the hyperlink-colour extension" {
     ),
   )
   debug_inspect(rpr_of(padded).hyperlink_color, content="Some(HlinkColorText)")
+  let theme = @slide.Slide::parse(
+    slide_with_rpr(
+      "<a:rPr><a:hlinkClick r:id=\"rId5\"><a:extLst><a:ext uri=\" {A12FA001-AC4F-418D-AE19-62706E023703} \">" +
+      "<ahyp:hlinkClr xmlns:ahyp=\"http://schemas.microsoft.com/office/drawing/2018/hyperlinkcolor\" val=\"hlink\"/>" +
+      "</a:ext></a:extLst></a:hlinkClick></a:rPr>",
+    ),
+  )
+  debug_inspect(rpr_of(theme).hyperlink_color, content="Some(HlinkColorTheme)")
+}
+
+///|
+test "rPr: a typed uLn is written back" {
+  let slide = @slide.Slide::parse(
+    slide_with_rpr(
+      "<a:rPr u=\"sng\"><a:uLn w=\"12700\"><a:solidFill><a:srgbClr val=\"FF0000\"/></a:solidFill></a:uLn><a:uFillTx/></a:rPr>",
+    ),
+  )
+  let xml = @oxml.bytes_to_string(slide.serialize()) catch {
+    _ => abort("not UTF-8")
+  }
+  let start = xml.find("<a:rPr").unwrap()
+  let rest = xml.exact_view(start~)
+  let end = rest.find("</a:rPr>").unwrap() + "</a:rPr>".length()
+  inspect(
+    rest.exact_view(end~).to_owned(),
+    content=(
+      #|<a:rPr u="sng"><a:uLn w="12700"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></a:uLn><a:uFillTx/></a:rPr>
+    ),
+  )
 }
 
 ///|

@@ -458,9 +458,11 @@ fn parse_run(r : @xml.XmlReader) -> Run raise SlideError {
 /// children (`<a:ln>`, the fill-choice group — `<a:noFill>` /
 /// `<a:solidFill>` / `<a:gradFill>` / `<a:pattFill>` / `<a:blipFill>`
 /// via the shared `@oxml.parse_fill` — `<a:effectLst>`,
-/// `<a:highlight>`, `<a:latin>`, `<a:ea>`, `<a:cs>`, `<a:hlinkClick>`).
-/// Other children (`<a:grpFill>`, underline fills, east-asian list,
-/// `<a:rtl>`) ride on the run's `extension`.
+/// `<a:highlight>`, the underline's line and fill (`<a:uLnTx>` / `<a:uLn>`,
+/// `<a:uFillTx>` / `<a:uFill>`), `<a:latin>`, `<a:ea>`, `<a:cs>`,
+/// `<a:hlinkClick>` with its colour extension). Other children
+/// (`<a:grpFill>`, `<a:effectDag>`, `<a:sym>`, `<a:hlinkMouseOver>`,
+/// `<a:rtl>`, `<a:extLst>`) ride on the run's `extension`.
 fn parse_run_properties(
   r : @xml.XmlReader,
   attrs : Array[(@xml.QName, String)],
@@ -558,8 +560,8 @@ fn parse_run_properties(
               }
               hyperlink_color = parse_hyperlink_color(r)
             }
-            // ln / gradFill / pattFill / blipFill / effectLst /
-            // highlight / uLn / hlinkMouseOver / extLst etc.
+            // grpFill / effectDag / sym / hlinkMouseOver / rtl / extLst
+            // etc.
             _ => extension.push(collect_subtree_unknown(r, child, child_attrs))
           }
         } else {
@@ -656,7 +658,8 @@ fn parse_hyperlink_color(
           depth == 2 &&
           name.uri == @oxml.drawing_ns &&
           name.local_name == "ext" &&
-          optional_attr(attrs, "uri") == @oxml.hyperlink_color_ext_uri {
+          // `uri` is an `xsd:token`.
+          optional_attr(attrs, "uri").trim() == @oxml.hyperlink_color_ext_uri {
           ext_depth = Some(depth)
         } else if ext_depth is Some(d) &&
           depth == d + 1 &&

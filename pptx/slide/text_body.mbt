@@ -196,7 +196,8 @@ pub extend CapsKind with Eq::{not_equal, equal}
 ///   `None` = inherited.
 /// - `underline_fill` (`<a:uFillTx>` / `<a:uFill>`) — the underline's fill.
 ///   `None` = inherited.
-/// The four `hyperlink_*` fields are one mechanism in two states.
+/// `hyperlink_target`, `hyperlink_click` and `hyperlink_action` are one
+/// mechanism in two states.
 /// A builder (`with_hyperlink` / `with_hyperlink_to_slide`) sets
 /// `hyperlink_target`; `Presentation::update_slide_mut` then allocates an
 /// rId in the slide's `.rels` and rewrites it into `hyperlink_click`
