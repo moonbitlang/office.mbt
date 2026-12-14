@@ -119,9 +119,10 @@ pub extend HyperlinkColor with @debug.Debug::{to_repr}
 pub extend HyperlinkColor with Eq::{not_equal, equal}
 
 ///|
-/// Parse `ST_HyperlinkColor`. Returns `None` for an unrecognised value.
+/// Parse `ST_HyperlinkColor` (an `xsd:token`, so surrounding whitespace is
+/// ignored). Returns `None` for an unrecognised value.
 pub fn HyperlinkColor::from_xml(s : String) -> HyperlinkColor? {
-  match s {
+  match s.trim() {
     "hlink" => Some(HlinkColorTheme)
     "tx" => Some(HlinkColorText)
     _ => None

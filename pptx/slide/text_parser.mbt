@@ -638,17 +638,24 @@ fn parse_hyperlink_color(
   r : @xml.XmlReader,
 ) -> HyperlinkColor? raise SlideError {
   let mut color : HyperlinkColor? = None
-  // Depth below the `<a:hlinkClick>`, and that of the hyperlink-colour
-  // `<a:ext>` while inside it.
+  // Depth below the `<a:hlinkClick>`, whether its child at depth 1 is the
+  // `<a:extLst>`, and the depth of the hyperlink-colour `<a:ext>` while
+  // inside it.
   let mut depth = 0
+  let mut in_ext_list = false
   let mut ext_depth : Int32? = None
   while true {
     match next_event(r) {
       StartElement(name, attrs) => {
         depth = depth + 1
-        if name.uri == @oxml.drawing_ns &&
-          name.local_name == "ext" &&
+        if depth == 1 {
+          in_ext_list = name.uri == @oxml.drawing_ns &&
+            name.local_name == "extLst"
+        }
+        if in_ext_list &&
           depth == 2 &&
+          name.uri == @oxml.drawing_ns &&
+          name.local_name == "ext" &&
           optional_attr(attrs, "uri") == @oxml.hyperlink_color_ext_uri {
           ext_depth = Some(depth)
         } else if ext_depth is Some(d) &&

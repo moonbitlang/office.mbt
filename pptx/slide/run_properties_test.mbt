@@ -261,6 +261,22 @@ test "rPr: hlinkClr counts only in the hyperlink-colour extension" {
     ),
   )
   debug_inspect(rpr_of(nested).hyperlink_color, content="None")
+  let wrapped = @slide.Slide::parse(
+    slide_with_rpr(
+      "<a:rPr><a:hlinkClick r:id=\"rId5\"><x:wrap xmlns:x=\"urn:x\"><a:ext uri=\"{A12FA001-AC4F-418D-AE19-62706E023703}\">" +
+      "<ahyp:hlinkClr xmlns:ahyp=\"http://schemas.microsoft.com/office/drawing/2018/hyperlinkcolor\" val=\"tx\"/>" +
+      "</a:ext></x:wrap></a:hlinkClick></a:rPr>",
+    ),
+  )
+  debug_inspect(rpr_of(wrapped).hyperlink_color, content="None")
+  let padded = @slide.Slide::parse(
+    slide_with_rpr(
+      "<a:rPr><a:hlinkClick r:id=\"rId5\"><a:extLst><a:ext uri=\"{A12FA001-AC4F-418D-AE19-62706E023703}\">" +
+      "<ahyp:hlinkClr xmlns:ahyp=\"http://schemas.microsoft.com/office/drawing/2018/hyperlinkcolor\" val=\" tx \"/>" +
+      "</a:ext></a:extLst></a:hlinkClick></a:rPr>",
+    ),
+  )
+  debug_inspect(rpr_of(padded).hyperlink_color, content="Some(HlinkColorText)")
 }
 
 ///|
