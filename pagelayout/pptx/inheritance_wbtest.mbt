@@ -33,7 +33,7 @@ test "layout placeholder geometry and master title style cascade without prompt 
   assert_eq(run.text, "A")
   assert_eq(run.properties.font_size, Some(Pt(24)))
   assert_eq(run.properties.bold, Some(false))
-  assert_eq(run.properties.latin, Some("Probe"))
+  assert_eq(run.properties.latin, Some(@slide.TextFont::new("Probe")))
   assert_eq(body.body_properties.unwrap().left_inset, Some(Emu(0L)))
 }
 

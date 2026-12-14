@@ -181,6 +181,9 @@ pub extend CapsKind with Eq::{not_equal, equal}
 /// - `latin` — `<a:latin typeface="…"/>` font for Latin script.
 /// - `east_asian` — `<a:ea typeface="…"/>` font for East Asian script.
 /// - `complex_script` — `<a:cs typeface="…"/>` font for complex script.
+///   Each is a `TextFont`: a typeface, and the `panose`, `pitchFamily` and
+///   `charset` hints PowerPoint uses to pick a substitute when the typeface
+///   is not installed.
 /// - `fill` — The text fill — the full shape-level `@oxml.Fill` ADT
 ///   (`<a:noFill>` / `<a:solidFill>` / `<a:gradFill>` / `<a:pattFill>` /
 ///   `<a:blipFill>`), so gradient / pattern text is typed. Only `<a:grpFill>`
@@ -222,9 +225,9 @@ pub(all) struct RunProperties {
   strikethrough : StrikeKind?
   baseline : @units.Percentage?
   caps : CapsKind?
-  latin : String?
-  east_asian : String?
-  complex_script : String?
+  latin : TextFont?
+  east_asian : TextFont?
+  complex_script : TextFont?
   fill : @oxml.Fill?
   outline : @oxml.Stroke?
   text_effects : @oxml.EffectList?

@@ -121,9 +121,70 @@ test "rPr: latin / ea / cs font typefaces" {
     ),
   )
   let p = rpr_of(slide)
-  debug_inspect(p.latin.unwrap(), content="\"Calibri\"")
-  debug_inspect(p.east_asian.unwrap(), content="\"Yu Gothic\"")
-  debug_inspect(p.complex_script.unwrap(), content="\"\"")
+  inspect(p.latin.unwrap().typeface, content="Calibri")
+  inspect(p.east_asian.unwrap().typeface, content="Yu Gothic")
+  inspect(p.complex_script.unwrap().typeface, content="")
+  debug_inspect(
+    p.latin,
+    content=(
+      #|Some(
+      #|  {
+      #|    typeface: "Calibri",
+      #|    panose: None,
+      #|    pitch_family: None,
+      #|    charset: None,
+      #|  },
+      #|)
+    ),
+  )
+}
+
+///|
+test "rPr: a run's fonts keep their substitution hints" {
+  let rpr = "<a:rPr><a:latin typeface=\"Georgia\" panose=\"02040502050405020303\" pitchFamily=\"18\" charset=\"0\"/>" +
+    "<a:ea typeface=\"MS Mincho\" panose=\"02020609040205080304\" pitchFamily=\"49\" charset=\"-128\"/>" +
+    "<a:cs typeface=\"Courier New\" pitchFamily=\"49\"/></a:rPr>"
+  let slide = @slide.Slide::parse(slide_with_rpr(rpr))
+  let p = rpr_of(slide)
+  debug_inspect(
+    (p.latin, p.east_asian, p.complex_script),
+    content=(
+      #|(
+      #|  Some(
+      #|    {
+      #|      typeface: "Georgia",
+      #|      panose: Some("02040502050405020303"),
+      #|      pitch_family: Some(18),
+      #|      charset: Some(0),
+      #|    },
+      #|  ),
+      #|  Some(
+      #|    {
+      #|      typeface: "MS Mincho",
+      #|      panose: Some("02020609040205080304"),
+      #|      pitch_family: Some(49),
+      #|      charset: Some(-128),
+      #|    },
+      #|  ),
+      #|  Some(
+      #|    {
+      #|      typeface: "Courier New",
+      #|      panose: None,
+      #|      pitch_family: Some(49),
+      #|      charset: None,
+      #|    },
+      #|  ),
+      #|)
+    ),
+  )
+  // Written back as they were read.
+  let xml = @oxml.bytes_to_string(slide.serialize()) catch {
+    _ => abort("not UTF-8")
+  }
+  let start = xml.find("<a:rPr").unwrap()
+  let rest = xml.exact_view(start~)
+  let end = rest.find("</a:rPr>").unwrap() + "</a:rPr>".length()
+  inspect(rest.exact_view(end~).to_owned() == rpr, content="true")
 }
 
 ///|

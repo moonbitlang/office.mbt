@@ -118,17 +118,23 @@ test "with_east_asian_font / with_complex_script_font set only their slot" {
     .with_font("Calibri")
     .with_east_asian_font("Meiryo")
     .with_complex_script_font("Arial")
-  debug_inspect(rp.latin, content="Some(\"Calibri\")")
-  debug_inspect(rp.east_asian, content="Some(\"Meiryo\")")
-  debug_inspect(rp.complex_script, content="Some(\"Arial\")")
+  debug_inspect(rp.latin.map(f => f.typeface), content="Some(\"Calibri\")")
+  debug_inspect(rp.east_asian.map(f => f.typeface), content="Some(\"Meiryo\")")
+  debug_inspect(
+    rp.complex_script.map(f => f.typeface),
+    content="Some(\"Arial\")",
+  )
 }
 
 ///|
 test "with_font_for_all_scripts sets all three slots" {
   let rp = @slide.RunProperties::default().with_font_for_all_scripts("Meiryo")
-  debug_inspect(rp.latin, content="Some(\"Meiryo\")")
-  debug_inspect(rp.east_asian, content="Some(\"Meiryo\")")
-  debug_inspect(rp.complex_script, content="Some(\"Meiryo\")")
+  debug_inspect(rp.latin.map(f => f.typeface), content="Some(\"Meiryo\")")
+  debug_inspect(rp.east_asian.map(f => f.typeface), content="Some(\"Meiryo\")")
+  debug_inspect(
+    rp.complex_script.map(f => f.typeface),
+    content="Some(\"Meiryo\")",
+  )
   // And that is enough for CJK to render in it whatever the theme says.
   debug_inspect(
     @slide.resolve_run_font_for_script(rp, office_scheme(), "Jpan"),

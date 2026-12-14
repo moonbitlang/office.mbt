@@ -62,10 +62,12 @@ fn text_style(
   if properties.highlight is Some(_) || properties.outline is Some(_) {
     approximate(context, "text highlight or outline in \{context.part}")
   }
+  let latin = properties.latin.map(font => font.typeface)
+  let east_asian = properties.east_asian.map(font => font.typeface)
   let family = if cjk {
-    properties.east_asian.unwrap_or(properties.latin.unwrap_or("Arial"))
+    east_asian.unwrap_or(latin.unwrap_or("Arial"))
   } else {
-    properties.latin.unwrap_or(properties.east_asian.unwrap_or("Arial"))
+    latin.unwrap_or(east_asian.unwrap_or("Arial"))
   }
   let family = if family.has_prefix("+") {
     context.theme
@@ -565,12 +567,12 @@ fn bullet_style(
   text : String,
 ) -> TextStyle raise {
   let mut source = source
-  if paragraph.bullet_font is Some(BulletFontTypeface({ typeface: family, .. })) {
+  if paragraph.bullet_font is Some(BulletFontTypeface(font)) {
     source = {
       ..source,
-      latin: Some(family),
-      east_asian: Some(family),
-      complex_script: Some(family),
+      latin: Some(font),
+      east_asian: Some(font),
+      complex_script: Some(font),
     }
   }
   match paragraph.bullet_size {

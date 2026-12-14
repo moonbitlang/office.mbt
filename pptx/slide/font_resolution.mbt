@@ -45,9 +45,9 @@ pub fn resolve_run_fonts(
   major~ : Bool = false,
 ) -> ResolvedFonts {
   let collection = if major { scheme.major_font } else { scheme.minor_font }
-  fn slot(override_ : String?, theme_value : String) -> String {
+  fn slot(override_ : TextFont?, theme_value : String) -> String {
     match override_ {
-      Some(t) => scheme.resolve_typeface(t)
+      Some(t) => scheme.resolve_typeface(t.typeface)
       None => theme_value
     }
   }
@@ -81,7 +81,7 @@ pub fn resolve_run_font_for_script(
   }
   match override_ {
     Some(t) => {
-      let resolved = scheme.resolve_typeface(t)
+      let resolved = scheme.resolve_typeface(t.typeface)
       if resolved.is_empty() {
         collection.typeface_for_script(script)
       } else {

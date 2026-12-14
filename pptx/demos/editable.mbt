@@ -72,10 +72,42 @@ pub fn build_editable_export_deck() -> FixedArray[Byte] raise @presentation.Pptx
       ),
     ],
   }
-  let body = @slide.TextBody::of_paragraphs([
-    @slide.Paragraph::of_text("First point").with_properties(bullet),
-    inline_equation,
-  ]).with_body_properties(
+  // A run in fonts with substitution hints, as an exporter that knows the
+  // fonts writes them.
+  let hinted : @slide.RunProperties = {
+    ..@slide.RunProperties::default(),
+    latin: Some({
+      typeface: "Georgia",
+      panose: Some("02040502050405020303"),
+      pitch_family: Some(18),
+      charset: Some(0),
+    }),
+    east_asian: Some({
+      typeface: "MS Mincho",
+      panose: Some("02020609040205080304"),
+      pitch_family: Some(49),
+      charset: Some(-128),
+    }),
+    complex_script: Some({
+      typeface: "Courier New",
+      panose: Some("02070309020205020404"),
+      pitch_family: Some(49),
+      charset: Some(0),
+    }),
+  }
+  let first_point = @slide.Paragraph::of_text("First point").with_properties(
+    bullet,
+  )
+  let first_point = {
+    ..first_point,
+    content: first_point.content.map(content => {
+      match content {
+        RunContent(run) => RunContent({ ..run, properties: hinted, })
+        other => other
+      }
+    }),
+  }
+  let body = @slide.TextBody::of_paragraphs([first_point, inline_equation]).with_body_properties(
     @slide.BodyProperties::default()
     .with_insets(left=Emu(0L), top=Emu(0L), right=Emu(0L), bottom=Emu(0L))
     .with_wrap(WrapSquare)

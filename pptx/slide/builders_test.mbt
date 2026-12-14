@@ -94,7 +94,7 @@ test "RunProperties: fluent setters chain" {
   debug_inspect(rp.font_size.unwrap(), content="Pt(24)")
   debug_inspect(rp.bold.unwrap(), content="true")
   debug_inspect(rp.italic.unwrap(), content="true")
-  debug_inspect(rp.latin.unwrap(), content="\"Helvetica\"")
+  debug_inspect(rp.latin.unwrap().typeface, content="\"Helvetica\"")
   debug_inspect(rp.fill is Some(_), content="true")
 }
 

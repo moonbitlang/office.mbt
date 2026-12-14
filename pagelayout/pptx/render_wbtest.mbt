@@ -187,7 +187,7 @@ test "style cascade keeps explicit false and zero, and never copies placeholder 
   }
   assert_eq(run.properties.bold, Some(false))
   assert_eq(run.properties.font_size, Some(Pt(18)))
-  assert_eq(run.properties.latin, Some("Probe"))
+  assert_eq(run.properties.latin, Some(@slide.TextFont::new("Probe")))
   assert_eq(body.paragraphs[0].properties.margin_left, Some(Emu(0L)))
   assert_eq(body.body_properties.unwrap().left_inset, Some(Emu(0L)))
 }
