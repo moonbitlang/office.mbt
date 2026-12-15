@@ -46,7 +46,7 @@ fn source_package(slides : Array[String], order : Array[Int32]) -> Bytes raise {
   archive.insert(
     "[Content_Types].xml",
     @utf8.encode(
-      "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/></Types>",
+      "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Default Extension=\"png\" ContentType=\"image/png\"/></Types>",
     ),
   )
   archive.insert(
@@ -298,4 +298,289 @@ test "mc:AlternateContent shapes draw their fallback; custom dashes draw" {
       #|[(Some("#ff0000"), [3, 1])]
     ),
   )
+}
+
+///|
+test "connectors draw straight, bent, curved and custom paths cleanly" {
+  let shapes = [
+    "<p:cxnSp><p:nvCxnSpPr><p:cNvPr id=\"2\" name=\"Line\"/><p:cNvCxnSpPr/><p:nvPr/></p:nvCxnSpPr><p:spPr><a:xfrm><a:off x=\"127000\" y=\"254000\"/><a:ext cx=\"1270000\" cy=\"0\"/></a:xfrm><a:prstGeom prst=\"line\"><a:avLst/></a:prstGeom><a:ln w=\"25400\"><a:solidFill><a:srgbClr val=\"EC4899\"/></a:solidFill></a:ln></p:spPr></p:cxnSp>",
+    "<p:cxnSp><p:nvCxnSpPr><p:cNvPr id=\"3\" name=\"Inv\"/><p:cNvCxnSpPr/><p:nvPr/></p:nvCxnSpPr><p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"1270000\" cy=\"635000\"/></a:xfrm><a:prstGeom prst=\"lineInv\"><a:avLst/></a:prstGeom><a:ln w=\"0\"><a:solidFill><a:srgbClr val=\"112233\"/></a:solidFill><a:miter lim=\"50000\"/></a:ln></p:spPr></p:cxnSp>",
+    "<p:cxnSp><p:nvCxnSpPr><p:cNvPr id=\"4\" name=\"Elbow\"/><p:cNvCxnSpPr/><p:nvPr/></p:nvCxnSpPr><p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"1270000\" cy=\"635000\"/></a:xfrm><a:prstGeom prst=\"bentConnector3\"><a:avLst><a:gd name=\"adj1\" fmla=\"val 25000\"/></a:avLst></a:prstGeom><a:ln w=\"12700\"><a:solidFill><a:srgbClr val=\"334155\"/></a:solidFill></a:ln></p:spPr></p:cxnSp>",
+    "<p:cxnSp><p:nvCxnSpPr><p:cNvPr id=\"5\" name=\"Curved\"/><p:cNvCxnSpPr/><p:nvPr/></p:nvCxnSpPr><p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"1270000\" cy=\"635000\"/></a:xfrm><a:prstGeom prst=\"curvedConnector3\"><a:avLst/></a:prstGeom><a:ln w=\"12700\"><a:solidFill><a:srgbClr val=\"38BDF8\"/></a:solidFill></a:ln></p:spPr></p:cxnSp>",
+  ].join("")
+  let layout = layout_presentation(source_package([source_slide(shapes)], [0]))
+  assert_eq(layout.unsupported, [])
+  assert_eq(layout.model.validate(), [])
+  guard layout.model.pages[0].items[0] is Graphic(graphic) else {
+    fail("missing graphic")
+  }
+  let paths = graphic.ops.filter_map(op => {
+    match op {
+      Path(path) => Some(path)
+      _ => None
+    }
+  })
+  assert_eq(paths.length(), 4)
+  assert_eq(paths[0].segments, [MoveTo(0.0, 0.0), LineTo(100.0, 0.0)])
+  assert_eq(paths[1].segments, [MoveTo(0.0, 50.0), LineTo(100.0, 0.0)])
+  assert_true(paths[1].stroke_style.width is Hairline)
+  assert_eq(paths[1].stroke_style.miter_limit, 1.0)
+  assert_eq(paths[2].segments, [
+    MoveTo(0.0, 0.0),
+    LineTo(25.0, 0.0),
+    LineTo(25.0, 50.0),
+    LineTo(100.0, 50.0),
+  ])
+  assert_eq(paths[3].segments.length(), 3)
+  assert_true(paths[3].segments[1] is CurveTo(_, _, _, _, _, _))
+  assert_true(paths[3].segments[2] is CurveTo(_, _, _, _, _, _))
+}
+
+///|
+test "roundRect, ellipse, triangle, diamond and custGeom render natively" {
+  let round_rect = "<p:sp><p:nvSpPr><p:cNvPr id=\"2\" name=\"Card\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"2540000\" cy=\"1270000\"/></a:xfrm><a:prstGeom prst=\"roundRect\"><a:avLst><a:gd name=\"adj\" fmla=\"val 10000\"/></a:avLst></a:prstGeom><a:solidFill><a:srgbClr val=\"162033\"/></a:solidFill><a:ln w=\"12700\"><a:solidFill><a:srgbClr val=\"EC4899\"/></a:solidFill></a:ln></p:spPr></p:sp>"
+  let pill = "<p:sp><p:nvSpPr><p:cNvPr id=\"3\" name=\"Pill\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"2540000\" cy=\"508000\"/></a:xfrm><a:prstGeom prst=\"roundRect\"><a:avLst><a:gd name=\"adj\" fmla=\"val 50000\"/></a:avLst></a:prstGeom><a:solidFill><a:srgbClr val=\"EC4899\"/></a:solidFill></p:spPr></p:sp>"
+  let ellipse = "<p:sp><p:nvSpPr><p:cNvPr id=\"4\" name=\"Dot\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"508000\" cy=\"508000\"/></a:xfrm><a:prstGeom prst=\"ellipse\"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val=\"38BDF8\"/></a:solidFill></p:spPr></p:sp>"
+  let triangle = "<p:sp><p:nvSpPr><p:cNvPr id=\"5\" name=\"Tri\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"1270000\" cy=\"635000\"/></a:xfrm><a:prstGeom prst=\"triangle\"><a:avLst><a:gd name=\"adj\" fmla=\"val 25000\"/></a:avLst></a:prstGeom><a:solidFill><a:srgbClr val=\"00FF00\"/></a:solidFill></p:spPr></p:sp>"
+  let diamond = "<p:sp><p:nvSpPr><p:cNvPr id=\"6\" name=\"Dia\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"1270000\" cy=\"635000\"/></a:xfrm><a:prstGeom prst=\"diamond\"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val=\"FFFF00\"/></a:solidFill></p:spPr></p:sp>"
+  let custom = "<p:sp><p:nvSpPr><p:cNvPr id=\"7\" name=\"Curve\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"1270000\" cy=\"635000\"/></a:xfrm><a:custGeom><a:avLst/><a:gdLst/><a:pathLst><a:path w=\"100\" h=\"50\" fill=\"none\"><a:moveTo><a:pt x=\"0\" y=\"0\"/></a:moveTo><a:quadBezTo><a:pt x=\"50\" y=\"50\"/><a:pt x=\"100\" y=\"0\"/></a:quadBezTo></a:path><a:path w=\"100\" h=\"50\" stroke=\"0\"><a:moveTo><a:pt x=\"l\" y=\"t\"/></a:moveTo><a:lnTo><a:pt x=\"r\" y=\"t\"/></a:lnTo><a:lnTo><a:pt x=\"hc\" y=\"b\"/></a:lnTo><a:close/></a:path></a:pathLst></a:custGeom><a:solidFill><a:srgbClr val=\"FFFFFF\"/></a:solidFill><a:ln w=\"12700\"><a:solidFill><a:srgbClr val=\"FF0000\"/></a:solidFill></a:ln></p:spPr></p:sp>"
+  let layout = layout_presentation(
+    source_package(
+      [source_slide(round_rect + pill + ellipse + triangle + diamond + custom)],
+      [0],
+    ),
+  )
+  assert_eq(layout.unsupported, [])
+  assert_eq(layout.model.validate(), [])
+  guard layout.model.pages[0].items[0] is Graphic(graphic) else {
+    fail("missing graphic")
+  }
+  let paths = graphic.ops.filter_map(op => {
+    match op {
+      Path(path) => Some(path)
+      _ => None
+    }
+  })
+  // 5 preset shapes + 2 subpaths in custom geometry
+  assert_eq(paths.length(), 7)
+  // roundRect with adj=10000 on 200x100 => r=10
+  assert_eq(paths[0].segments[0], MoveTo(10.0, 0.0))
+  // pill with adj=50000 on 200x40 => r=20
+  assert_eq(paths[1].segments[0], MoveTo(20.0, 0.0))
+  // ellipse on 40x40 => MoveTo(20, 0) + 4 CurveTo + Close
+  assert_eq(paths[2].segments.length(), 6)
+  assert_eq(paths[2].segments[0], MoveTo(20.0, 0.0))
+  // triangle with adj=25000 on 100x50 => apex at (25, 0)
+  assert_eq(paths[3].segments, [
+    MoveTo(25.0, 0.0),
+    LineTo(100.0, 50.0),
+    LineTo(0.0, 50.0),
+    Close,
+  ])
+  // diamond on 100x50
+  assert_eq(paths[4].segments, [
+    MoveTo(50.0, 0.0),
+    LineTo(100.0, 25.0),
+    LineTo(50.0, 50.0),
+    LineTo(0.0, 25.0),
+    Close,
+  ])
+  // custom subpath 1: fill=none, quadratic elevated to cubic
+  assert_true(paths[5].fill is None)
+  assert_true(paths[5].stroke is Some(_))
+  assert_eq(paths[5].segments.length(), 2)
+  assert_true(paths[5].segments[1] is CurveTo(_, _, _, _, _, _))
+  // custom subpath 2: stroke=0, guide refs l/t/r/hc/b resolved
+  assert_true(paths[6].fill is Some(_))
+  assert_true(paths[6].stroke is None)
+  assert_eq(paths[6].segments, [
+    MoveTo(0.0, 0.0),
+    LineTo(100.0, 0.0),
+    LineTo(50.0, 50.0),
+    Close,
+  ])
+  // Pill (adj=50000 on 200x40 => r=20) omits zero-length vertical LineTo sides.
+  assert_eq(paths[1].segments.length(), 8)
+}
+
+///|
+test "connectors support unclamped loopback adj1, style lnRef, and rtTriangle/close-lnTo" {
+  let shapes = [
+    "<p:cxnSp><p:nvCxnSpPr><p:cNvPr id=\"2\" name=\"Bent2\"/><p:cNvCxnSpPr/><p:nvPr/></p:nvCxnSpPr><p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"1270000\" cy=\"635000\"/></a:xfrm><a:prstGeom prst=\"bentConnector2\"><a:avLst/></a:prstGeom><a:ln w=\"12700\"><a:solidFill><a:srgbClr val=\"111111\"/></a:solidFill></a:ln></p:spPr></p:cxnSp>",
+    "<p:cxnSp><p:nvCxnSpPr><p:cNvPr id=\"3\" name=\"Curved2\"/><p:cNvCxnSpPr/><p:nvPr/></p:nvCxnSpPr><p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"1270000\" cy=\"635000\"/></a:xfrm><a:prstGeom prst=\"curvedConnector2\"><a:avLst/></a:prstGeom><a:ln w=\"12700\"><a:solidFill><a:srgbClr val=\"222222\"/></a:solidFill></a:ln></p:spPr></p:cxnSp>",
+    // Unclamped loopback adj1=150000 and negative adj1=-25000.
+     "<p:cxnSp><p:nvCxnSpPr><p:cNvPr id=\"4\" name=\"Loopback\"/><p:cNvCxnSpPr/><p:nvPr/></p:nvCxnSpPr><p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"1270000\" cy=\"635000\"/></a:xfrm><a:prstGeom prst=\"bentConnector3\"><a:avLst><a:gd name=\"adj1\" fmla=\"val 150000\"/></a:avLst></a:prstGeom><a:ln w=\"12700\"><a:solidFill><a:srgbClr val=\"333333\"/></a:solidFill></a:ln></p:spPr></p:cxnSp>",
+    "<p:cxnSp><p:nvCxnSpPr><p:cNvPr id=\"5\" name=\"NegCurve\"/><p:cNvCxnSpPr/><p:nvPr/></p:nvCxnSpPr><p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"1270000\" cy=\"635000\"/></a:xfrm><a:prstGeom prst=\"curvedConnector3\"><a:avLst><a:gd name=\"adj1\" fmla=\"val -25000\"/></a:avLst></a:prstGeom><a:ln w=\"12700\"><a:solidFill><a:srgbClr val=\"444444\"/></a:solidFill></a:ln></p:spPr></p:cxnSp>",
+    // Custom connector with fill="darken" must not fill or emit approximation findings.
+     "<p:cxnSp><p:nvCxnSpPr><p:cNvPr id=\"6\" name=\"CustConn\"/><p:cNvCxnSpPr/><p:nvPr/></p:nvCxnSpPr><p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"1270000\" cy=\"635000\"/></a:xfrm><a:custGeom><a:pathLst><a:path w=\"100\" h=\"50\" fill=\"darken\"><a:moveTo><a:pt x=\"0\" y=\"0\"/></a:moveTo><a:lnTo><a:pt x=\"100\" y=\"50\"/></a:lnTo></a:path></a:pathLst></a:custGeom><a:ln w=\"12700\"><a:solidFill><a:srgbClr val=\"555555\"/></a:solidFill></a:ln></p:spPr></p:cxnSp>",
+    // Line AutoShape ignores fill per ECMA-376 (even unsupported gradFill).
+     "<p:sp><p:nvSpPr><p:cNvPr id=\"7\" name=\"LineShape\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"1270000\" cy=\"0\"/></a:xfrm><a:prstGeom prst=\"line\"><a:avLst/></a:prstGeom><a:gradFill><a:gsLst><a:gs pos=\"0\"><a:srgbClr val=\"FF0000\"/></a:gs><a:gs pos=\"100000\"><a:srgbClr val=\"0000FF\"/></a:gs></a:gsLst></a:gradFill><a:ln w=\"12700\"><a:solidFill><a:srgbClr val=\"666666\"/></a:solidFill></a:ln></p:spPr></p:sp>",
+    // Right triangle + close followed by duplicate close and lnTo re-anchors MoveTo.
+     "<p:sp><p:nvSpPr><p:cNvPr id=\"8\" name=\"RtTri\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"1270000\" cy=\"635000\"/></a:xfrm><a:prstGeom prst=\"rtTriangle\"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val=\"777777\"/></a:solidFill></p:spPr></p:sp>",
+    "<p:sp><p:nvSpPr><p:cNvPr id=\"9\" name=\"CloseLnTo\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"1270000\" cy=\"635000\"/></a:xfrm><a:custGeom><a:pathLst><a:path w=\"100\" h=\"50\"><a:moveTo><a:pt x=\"10\" y=\"10\"/></a:moveTo><a:lnTo><a:pt x=\"40\" y=\"10\"/></a:lnTo><a:close/><a:close/><a:lnTo><a:pt x=\"80\" y=\"40\"/></a:lnTo></a:path></a:pathLst></a:custGeom><a:ln w=\"12700\"><a:solidFill><a:srgbClr val=\"888888\"/></a:solidFill></a:ln></p:spPr></p:sp>",
+  ].join("")
+  let layout = layout_presentation(source_package([source_slide(shapes)], [0]))
+  assert_eq(layout.unsupported, [])
+  assert_eq(layout.model.validate(), [])
+  guard layout.model.pages[0].items[0] is Graphic(graphic) else {
+    fail("missing graphic")
+  }
+  let paths = graphic.ops.filter_map(op => {
+    match op {
+      Path(path) => Some(path)
+      _ => None
+    }
+  })
+  assert_eq(paths.length(), 8)
+  assert_eq(paths[0].segments, [
+    MoveTo(0.0, 0.0),
+    LineTo(100.0, 0.0),
+    LineTo(100.0, 50.0),
+  ])
+  assert_eq(paths[1].segments.length(), 2)
+  assert_true(paths[1].segments[1] is CurveTo(_, _, _, _, _, _))
+  assert_eq(paths[2].segments, [
+    MoveTo(0.0, 0.0),
+    LineTo(150.0, 0.0),
+    LineTo(150.0, 50.0),
+    LineTo(100.0, 50.0),
+  ])
+  assert_eq(paths[3].segments[0], MoveTo(0.0, 0.0))
+  guard paths[3].segments[1] is CurveTo(cx1, _, _, _, mx, _) else {
+    fail("expected negative curvedConnector3 segment")
+  }
+  assert_eq(mx, -25.0)
+  assert_true(cx1 < 0.0)
+  assert_true(paths[4].fill is None)
+  assert_true(paths[5].fill is None)
+  assert_eq(paths[6].segments, [
+    MoveTo(0.0, 0.0),
+    LineTo(100.0, 50.0),
+    LineTo(0.0, 50.0),
+    Close,
+  ])
+  assert_eq(paths[7].segments, [
+    MoveTo(10.0, 10.0),
+    LineTo(40.0, 10.0),
+    Close,
+    MoveTo(10.0, 10.0),
+    LineTo(80.0, 40.0),
+  ])
+}
+
+///|
+test "theme-styled connector resolves p:style a:lnRef with phClr substitution" {
+  let connector = "<p:cxnSp><p:nvCxnSpPr><p:cNvPr id=\"2\" name=\"ThemeLine\"/><p:cNvCxnSpPr/><p:nvPr/></p:nvCxnSpPr><p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"1270000\" cy=\"0\"/></a:xfrm><a:prstGeom prst=\"straightConnector1\"><a:avLst/></a:prstGeom></p:spPr><p:style><a:lnRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:lnRef><a:fillRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"tx1\"/></a:fontRef></p:style></p:cxnSp>"
+  let archive = @zip.read_all(source_package([source_slide(connector)], [0]))
+  let p = @oxml.presentation_ns
+  let a = @oxml.drawing_ns
+  let rel_ns = "http://schemas.openxmlformats.org/package/2006/relationships"
+  archive.insert(
+    "ppt/slides/_rels/slide0.xml.rels",
+    @utf8.encode(
+      "<Relationships xmlns=\"\{rel_ns}\"><Relationship Id=\"rLayout\" Type=\"" +
+      @opc.rt_slide_layout +
+      "\" Target=\"../slideLayouts/layout.xml\"/></Relationships>",
+    ),
+  )
+  archive.insert(
+    "ppt/slideLayouts/layout.xml",
+    @utf8.encode(
+      "<p:sldLayout xmlns:p=\"\{p}\" xmlns:a=\"\{a}\"><p:cSld><p:spTree/></p:cSld></p:sldLayout>",
+    ),
+  )
+  archive.insert(
+    "ppt/slideLayouts/_rels/layout.xml.rels",
+    @utf8.encode(
+      "<Relationships xmlns=\"\{rel_ns}\"><Relationship Id=\"rMaster\" Type=\"" +
+      @opc.rt_slide_master +
+      "\" Target=\"../slideMasters/master.xml\"/></Relationships>",
+    ),
+  )
+  archive.insert(
+    "ppt/slideMasters/master.xml",
+    @utf8.encode(
+      "<p:sldMaster xmlns:p=\"\{p}\" xmlns:a=\"\{a}\"><p:cSld><p:spTree/></p:cSld><p:clrMap accent1=\"accent1\" accent2=\"accent2\" accent3=\"accent3\" accent4=\"accent4\" accent5=\"accent5\" accent6=\"accent6\" bg1=\"lt1\" bg2=\"lt2\" folHlink=\"folHlink\" hlink=\"hlink\" tx1=\"dk1\" tx2=\"dk2\"/></p:sldMaster>",
+    ),
+  )
+  archive.insert(
+    "ppt/slideMasters/_rels/master.xml.rels",
+    @utf8.encode(
+      "<Relationships xmlns=\"\{rel_ns}\"><Relationship Id=\"rTheme\" Type=\"" +
+      @opc.rt_theme +
+      "\" Target=\"../theme/theme1.xml\"/></Relationships>",
+    ),
+  )
+  archive.insert(
+    "ppt/theme/theme1.xml",
+    @utf8.encode(
+      "<a:theme xmlns:a=\"\{a}\" name=\"Test\"><a:themeElements><a:clrScheme name=\"Test\"><a:dk1><a:srgbClr val=\"000000\"/></a:dk1><a:lt1><a:srgbClr val=\"FFFFFF\"/></a:lt1><a:dk2><a:srgbClr val=\"111111\"/></a:dk2><a:lt2><a:srgbClr val=\"EEEEEE\"/></a:lt2><a:accent1><a:srgbClr val=\"EC4899\"/></a:accent1><a:accent2><a:srgbClr val=\"38BDF8\"/></a:accent2><a:accent3><a:srgbClr val=\"00FF00\"/></a:accent3><a:accent4><a:srgbClr val=\"FFFF00\"/></a:accent4><a:accent5><a:srgbClr val=\"FF00FF\"/></a:accent5><a:accent6><a:srgbClr val=\"00FFFF\"/></a:accent6><a:hlink><a:srgbClr val=\"0000FF\"/></a:hlink><a:folHlink><a:srgbClr val=\"800080\"/></a:folHlink></a:clrScheme><a:fontScheme name=\"Test\"><a:majorFont><a:latin typeface=\"Calibri\"/></a:majorFont><a:minorFont><a:latin typeface=\"Calibri\"/></a:minorFont></a:fontScheme><a:fmtScheme name=\"Test\"><a:fillStyleLst><a:solidFill><a:schemeClr val=\"phClr\"/></a:solidFill></a:fillStyleLst><a:lnStyleLst><a:ln w=\"25400\" cap=\"rnd\"><a:solidFill><a:schemeClr val=\"phClr\"/></a:solidFill></a:ln></a:lnStyleLst><a:effectStyleLst><a:effectStyle><a:effectLst/></a:effectStyle></a:effectStyleLst><a:bgFillStyleLst><a:solidFill><a:schemeClr val=\"phClr\"/></a:solidFill></a:bgFillStyleLst></a:fmtScheme></a:themeElements></a:theme>",
+    ),
+  )
+  let layout = layout_presentation(@zip.write(archive))
+  assert_eq(layout.unsupported, [])
+  assert_eq(layout.model.validate(), [])
+  guard layout.model.pages[0].items[0] is Graphic(graphic) else {
+    fail("missing graphic")
+  }
+  let paths = graphic.ops.filter_map(op => {
+    match op {
+      Path(path) => Some(path)
+      _ => None
+    }
+  })
+  assert_eq(paths.length(), 1)
+  assert_eq(paths[0].stroke, Some(Solid(@pagelayout.Color::rgb(236, 72, 153))))
+  assert_eq(paths[0].stroke_style.width, Width(2.0))
+  assert_eq(paths[0].stroke_style.cap, RoundCap)
+}
+
+///|
+test "pictures clip to roundRect and ellipse, and non-val adjust formulas fail in strict mode" {
+  let png_bytes = Bytes::from_array([
+    b'\x89', b'P', b'N', b'G', b'\r', b'\n', b'\x1a', b'\n', b'\x00', b'\x00', b'\x00',
+    b'\r', b'I', b'H', b'D', b'R', b'\x00', b'\x00', b'\x00', b'\x01', b'\x00', b'\x00',
+    b'\x00', b'\x01', b'\x08', b'\x06', b'\x00', b'\x00', b'\x00', b'\x1f', b'\x15',
+    b'\xc4', b'\x89', b'\x00', b'\x00', b'\x00', b'\n', b'I', b'D', b'A', b'T', b'\x78',
+    b'\x9c', b'\x63', b'\x00', b'\x01', b'\x00', b'\x00', b'\x05', b'\x00', b'\x01',
+    b'\r', b'\n', b'\x2d', b'\xb4', b'\x00', b'\x00', b'\x00', b'\x00', b'I', b'E',
+    b'N', b'D', b'\xae', b'B', b'\x60', b'\x82',
+  ])
+  let ellipse_pic = "<p:pic><p:nvPicPr><p:cNvPr id=\"2\" name=\"Avatar\"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed=\"rImg\"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"635000\" cy=\"635000\"/></a:xfrm><a:prstGeom prst=\"ellipse\"><a:avLst/></a:prstGeom></p:spPr></p:pic>"
+  let rounded_pic = "<p:pic><p:nvPicPr><p:cNvPr id=\"3\" name=\"CardImg\"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed=\"rImg\"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"1270000\" cy=\"635000\"/></a:xfrm><a:prstGeom prst=\"roundRect\"><a:avLst><a:gd name=\"adj\" fmla=\"val 10000\"/><a:gd name=\"adj\" fmla=\"val 20000\"/></a:avLst></a:prstGeom></p:spPr></p:pic>"
+  let slide = "<p:sld xmlns:p=\"\{@oxml.presentation_ns}\" xmlns:a=\"\{@oxml.drawing_ns}\" xmlns:r=\"\{@oxml.office_relationships_ns}\"><p:cSld><p:spTree>\{ellipse_pic + rounded_pic}</p:spTree></p:cSld></p:sld>"
+  let archive = @zip.read_all(source_package([slide], [0]))
+  archive.insert(
+    "ppt/slides/_rels/slide0.xml.rels",
+    @utf8.encode(
+      "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rImg\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/image\" Target=\"../media/dot.png\"/></Relationships>",
+    ),
+  )
+  archive.insert("ppt/media/dot.png", png_bytes)
+  let layout = layout_presentation(@zip.write(archive))
+  assert_eq(layout.unsupported, [])
+  assert_eq(layout.model.validate(), [])
+  guard layout.model.pages[0].items[0] is Graphic(graphic) else {
+    fail("missing graphic")
+  }
+  let clips = graphic.ops.filter_map(op => {
+    match op {
+      Clip(segments, _) => Some(segments)
+      _ => None
+    }
+  })
+  assert_eq(clips.length(), 2)
+  assert_eq(clips[0][0], MoveTo(25.0, 0.0))
+  // Last matching adj=20000 on 100x50 => radius 10.0.
+  assert_eq(clips[1][0], MoveTo(10.0, 0.0))
+  // Non-val adjust formula raises Unsupported in strict mode.
+  let bad_formula = "<p:sp><p:nvSpPr><p:cNvPr id=\"4\" name=\"Formula\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"1270000\" cy=\"635000\"/></a:xfrm><a:prstGeom prst=\"roundRect\"><a:avLst><a:gd name=\"adj\" fmla=\"*/ w 1 4\"/></a:avLst></a:prstGeom><a:solidFill><a:srgbClr val=\"112233\"/></a:solidFill></p:spPr></p:sp>"
+  try
+    layout_presentation(source_package([source_slide(bad_formula)], [0]))
+  catch {
+    Unsupported(message) => assert_true(message.contains("adjust formula"))
+    error => raise error
+  } noraise {
+    _ => fail("non-val adjust formula must raise Unsupported in strict mode")
+  }
 }

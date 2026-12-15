@@ -19,6 +19,13 @@ priv struct TextSpan {
 }
 
 ///|
+priv struct BulletRun {
+  text : String
+  style : TextStyle
+  advances : Array[Double]
+}
+
+///|
 priv struct TextLine {
   baseline : Double
   x : Double
@@ -28,12 +35,64 @@ priv struct TextLine {
   spans : Array[TextSpan]
   end_adjustments : Array[Double]
   visible_end : Int32
-  bullet : (String, TextStyle, Double)?
+  bullet : (Array[BulletRun], Double)?
 }
 
 ///|
 priv struct KerningState {
   mut previous : (Int32, TextStyle, Int32)?
+}
+
+///|
+/// Invisible zero-width format controls (ZWSP/ZWNJ/ZWJ, word joiner,
+/// directional marks, variation selectors, soft hyphen, BOM) carry no
+/// horizontal advance when a font lacks an explicit zero-width glyph for them.
+fn is_zero_width_format(code : Int32) -> Bool {
+  code == 0x00AD ||
+  (code >= 0x200B && code <= 0x200F) ||
+  code == 0x2060 ||
+  (code >= 0xFE00 && code <= 0xFE0F) ||
+  code == 0xFEFF ||
+  (code >= 0xE0100 && code <= 0xE01EF)
+}
+
+///|
+/// Symbols and emoji rendered by system fallback fonts (Misc Technical, Misc
+/// Symbols, Dingbats, Misc Symbols and Arrows, and SMP emoji blocks) are
+/// typically full-em wide, wider than a Latin face's `.notdef` box.
+fn is_wide_missing_symbol(code : Int32) -> Bool {
+  (code >= 0x2300 && code <= 0x23FF) ||
+  (code >= 0x2600 && code <= 0x27BF) ||
+  (code >= 0x2B00 && code <= 0x2BFF) ||
+  (code >= 0x1F000 && code <= 0x1FAFF)
+}
+
+///|
+/// When an unknown family falls through to the generic default (`Carlito`),
+/// refine the bundled substitute using the run's GDI `pitchFamily` hint when
+/// present (fixed pitch or modern -> monospace, roman -> serif, swiss -> sans).
+fn resolve_bundled_family(family : String, font : @slide.TextFont?) -> String {
+  let resolved = @fonts.resolve_family(family)
+  if resolved != "Carlito" {
+    return resolved
+  }
+  let lower = family.to_lower()
+  if lower == "carlito" || lower == "calibri" || lower == "calibri light" {
+    return resolved
+  }
+  match font.bind(f => f.pitch_family) {
+    Some(pf) if pf >= 0 && pf <= 0x5F =>
+      if (pf & 0x03) == 1 || (pf & 0xF0) == 0x30 {
+        "Liberation Mono"
+      } else if (pf & 0xF0) == 0x10 {
+        "Liberation Serif"
+      } else if (pf & 0xF0) == 0x20 {
+        "Liberation Sans"
+      } else {
+        resolved
+      }
+    _ => resolved
+  }
 }
 
 ///|
@@ -62,21 +121,27 @@ fn text_style(
   if properties.highlight is Some(_) || properties.outline is Some(_) {
     approximate(context, "text highlight or outline in \{context.part}")
   }
-  let latin = properties.latin.map(font => font.typeface)
-  let east_asian = properties.east_asian.map(font => font.typeface)
-  let family = if cjk {
-    east_asian.unwrap_or(latin.unwrap_or("Arial"))
+  let source_font = if cjk {
+    match properties.east_asian {
+      Some(_) as font => font
+      None => properties.latin
+    }
   } else {
-    latin.unwrap_or(east_asian.unwrap_or("Arial"))
+    match properties.latin {
+      Some(_) as font => font
+      None => properties.east_asian
+    }
   }
-  let family = if family.has_prefix("+") {
+  let raw_family = source_font.map(font => font.typeface).unwrap_or("Arial")
+  let hint_font = if raw_family.has_prefix("+") { None } else { source_font }
+  let family = if raw_family.has_prefix("+") {
     context.theme
     .map(theme => {
-      let resolved = theme.font_scheme.resolve_typeface(family)
+      let resolved = theme.font_scheme.resolve_typeface(raw_family)
       if resolved != "" || !cjk {
         return resolved
       }
-      let collection = if family.has_prefix("+mj") {
+      let collection = if raw_family.has_prefix("+mj") {
         theme.font_scheme.major_font
       } else {
         theme.font_scheme.minor_font
@@ -96,9 +161,9 @@ fn text_style(
       }
       collection.typeface_for_script(script)
     })
-    .unwrap_or(family)
+    .unwrap_or(raw_family)
   } else {
-    family
+    raw_family
   }
   let mut primary_family = family
   if !context.fonts.is_registered(primary_family) &&
@@ -113,7 +178,8 @@ fn text_style(
       })
     primary_family = match fallback {
       Some(family) => family
-      None if context.allow_bundled_fallbacks => @fonts.resolve_family(family)
+      None if context.allow_bundled_fallbacks =>
+        resolve_bundled_family(family, hint_font)
       None => raise MissingFont(family)
     }
   }
@@ -122,7 +188,7 @@ fn text_style(
   let italic = properties.italic.unwrap_or(false)
   let primary = context.fonts.face(primary_family, bold~, italic~)
   let mut face = primary
-  if !face.has_char(codepoint) {
+  if codepoint != 10 && !face.has_char(codepoint) {
     for candidate in context.font_fallbacks.get(family).unwrap_or([]) {
       if !context.fonts.is_registered(candidate) &&
         !@fonts.bundled_families().contains(candidate) {
@@ -136,6 +202,15 @@ fn text_style(
     }
     if !face.has_char(codepoint) && cjk {
       face = context.fonts.cjk_fallback(bold~, italic~)
+    }
+    if !face.has_char(codepoint) && context.allow_bundled_fallbacks {
+      for candidate in @fonts.bundled_families() {
+        let fallback = context.fonts.face(candidate, bold~, italic~)
+        if fallback.has_char(codepoint) {
+          face = fallback
+          break
+        }
+      }
     }
   }
   if face.family != family {
@@ -180,73 +255,95 @@ fn append_text(
   } else {
     text
   }
-  let mut start = 0
-  while start < text.length() {
-    let first = text.get_char(start).unwrap()
-    let is_cjk = @linebreak.is_cjk(first.to_int())
-    let style = text_style(
-      context,
-      properties,
-      is_cjk,
-      codepoint=first.to_int(),
-    )
-    let mut end = start
-    let offset = advances.length()
-    while end < text.length() {
-      let ch = text.get_char(end).unwrap()
-      if @linebreak.is_cjk(ch.to_int()) != is_cjk {
-        break
-      }
-      let code = ch.to_int()
-      let resolved = text_style(context, properties, is_cjk, codepoint=code)
-      if resolved.font != style.font {
-        break
-      }
-      if code != 10 && !style.face.has_char(code) {
+  let mut i = 0
+  let mut active_style : TextStyle? = None
+  let mut active_cjk = false
+  let mut active_offset = advances.length()
+  fn flush_span() {
+    if active_style is Some(style) && advances.length() > active_offset {
+      spans.push({ start: active_offset, end: advances.length(), style, })
+    }
+    active_offset = advances.length()
+  }
+  while i < text.length() {
+    let ch = text.get_char(i).unwrap()
+    let code = ch.to_int()
+    let step = if code > 0xffff { 2 } else { 1 }
+    let is_cjk = @linebreak.is_cjk(code)
+    let resolved = text_style(context, properties, is_cjk, codepoint=code)
+    let missing = code != 10 && !resolved.face.has_char(code)
+    if missing && is_zero_width_format(code) && context.skip_unsupported {
+      // Omit unmapped zero-width format controls so they neither inject extra
+      // SVG `x` coordinates / span breaks nor overlay `.notdef` boxes in PDF.
+      kerning.previous = None
+      i += step
+      continue
+    }
+    if missing {
+      if context.skip_unsupported {
+        approximate(
+          context,
+          "missing glyph U+\{code.to_string(radix=16)} in \{resolved.font.family} in \{context.part}",
+        )
+      } else {
         raise MissingFont(
-          "\{style.font.family} lacks U+\{code.to_string(radix=16)}",
+          "\{resolved.font.family} lacks U+\{code.to_string(radix=16)}",
         )
       }
-      let glyph_index = advances.length()
-      if code == 10 {
-        kerning.previous = None
-      } else {
-        if kerning.previous is Some((previous, previous_style, previous_index)) &&
-          previous_style.font == style.font &&
-          previous_style.size == style.size &&
-          kerning_enabled(properties, style.size) &&
-          kerning_enabled(previous_style.source, previous_style.size) {
-          let adjustment = (style.face.kerning_pt(previous, code, style.size) *
-            100).round() /
-            100
-          advances[previous_index] += adjustment
-          let previous_end = previous_index +
-            (if previous > 0xffff { 1 } else { 0 })
-          end_adjustments[previous_end] += adjustment
-        }
-        kerning.previous = Some((code, style, glyph_index))
-      }
-      advances.push(
-        if code == 10 {
-          0.0
-        } else {
-          pptx_advance(style.face.advance_pt(code, style.size)) + style.spacing
-        },
-      )
-      if code > 0xffff {
-        end_adjustments.push(0.0)
-        end_adjustments.push(style.spacing)
-        advances.push(0.0)
-        end += 2
-      } else {
-        end_adjustments.push(if code == 10 { 0.0 } else { style.spacing })
-        end += 1
+    }
+    let style = match active_style {
+      Some(current) if current.font == resolved.font && active_cjk == is_cjk =>
+        current
+      _ => {
+        flush_span()
+        active_style = Some(resolved)
+        active_cjk = is_cjk
+        resolved
       }
     }
-    builder.write_view(text[start:end])
-    spans.push({ start: offset, end: advances.length(), style, })
-    start = end
+    let glyph_index = advances.length()
+    if code == 10 {
+      kerning.previous = None
+    } else {
+      if kerning.previous is Some((previous, previous_style, previous_index)) &&
+        previous_style.font == style.font &&
+        previous_style.size == style.size &&
+        kerning_enabled(properties, style.size) &&
+        kerning_enabled(previous_style.source, previous_style.size) {
+        let adjustment = (style.face.kerning_pt(previous, code, style.size) *
+          100).round() /
+          100
+        advances[previous_index] += adjustment
+        let previous_end = previous_index +
+          (if previous > 0xffff { 1 } else { 0 })
+        end_adjustments[previous_end] += adjustment
+      }
+      kerning.previous = Some((code, style, glyph_index))
+    }
+    builder.write_char(ch)
+    advances.push(
+      if code == 10 {
+        0.0
+      } else {
+        let raw_advance = style.face.advance_pt(code, style.size)
+        let measured = if missing && is_wide_missing_symbol(code) {
+          @cmp.maximum(raw_advance, style.size)
+        } else {
+          raw_advance
+        }
+        pptx_advance(measured) + style.spacing
+      },
+    )
+    if code > 0xffff {
+      end_adjustments.push(0.0)
+      end_adjustments.push(style.spacing)
+      advances.push(0.0)
+    } else {
+      end_adjustments.push(if code == 10 { 0.0 } else { style.spacing })
+    }
+    i += step
   }
+  flush_span()
 }
 
 ///|
@@ -431,14 +528,14 @@ fn draw_text(
       }
       let x = left + margin + first_indent + align_offset
       let bullet = match p.bullet {
-        Some(Char(bullet)) if index == 0 && spans.get(0) is Some(span) =>
-          Some(
-            (
-              bullet,
-              bullet_style(context, p, span.style.source, bullet),
-              left + margin + indent,
-            ),
-          )
+        Some(Char(bullet)) if index == 0 && spans.get(0) is Some(span) => {
+          let runs = bullet_runs(context, p, span.style.source, bullet)
+          if runs.is_empty() {
+            None
+          } else {
+            Some((runs, left + margin + indent))
+          }
+        }
         Some(AutoNum(_, _) | Picture(_)) if index == 0 => {
           approximate(
             context,
@@ -474,20 +571,26 @@ fn draw_text(
   }
   let shift_y = top + anchor_offset
   for line in placed {
-    if line.bullet is Some((text, style, bullet_x)) {
-      let measured = @linebreak.measure(text, style.face, style.size)
-      ops.push(Alpha(style.alpha, style.alpha))
-      ops.push(
-        Text({
-          font: context.model.add_font(style.font),
-          size_pt: style.size,
-          x_pt: bullet_x,
-          baseline_pt: shift_y + line.baseline,
-          text,
-          advances_pt: measured.advances_pt.map(pptx_advance),
-          color: style.color,
-        }),
-      )
+    if line.bullet is Some((runs, bullet_x)) {
+      let mut bx = bullet_x
+      for run in runs {
+        let style = run.style
+        ops.push(Alpha(style.alpha, style.alpha))
+        ops.push(
+          Text({
+            font: context.model.add_font(style.font),
+            size_pt: style.size,
+            x_pt: bx,
+            baseline_pt: shift_y + line.baseline,
+            text: run.text,
+            advances_pt: run.advances,
+            color: style.color,
+          }),
+        )
+        for advance in run.advances {
+          bx += advance
+        }
+      }
     }
     let mut x = line.x
     for span in line.spans {
@@ -560,12 +663,12 @@ fn draw_text(
 }
 
 ///|
-fn bullet_style(
+fn bullet_runs(
   context : SlideContext,
   paragraph : @slide.ParagraphProperties,
   source : @slide.RunProperties,
   text : String,
-) -> TextStyle raise {
+) -> Array[BulletRun] raise {
   let mut source = source
   if paragraph.bullet_font is Some(BulletFontTypeface(font)) {
     source = {
@@ -594,19 +697,69 @@ fn bullet_style(
   if paragraph.bullet_color is Some(BulletColorOf(color)) {
     source = { ..source, fill: Some(SolidFill(color)), }
   }
-  let codepoint = text.get_char(0).map(ch => ch.to_int()).unwrap_or(32)
-  let style = text_style(
-    context,
-    source,
-    @linebreak.is_cjk(codepoint),
-    codepoint~,
-  )
-  for ch in text {
-    if !style.face.has_char(ch.to_int()) {
-      raise MissingFont("\{style.font.family} lacks a bullet glyph")
+  let runs : Array[BulletRun] = []
+  let mut active_style : TextStyle? = None
+  let mut active_cjk = false
+  let mut active_text = StringBuilder()
+  let mut active_advances : Array[Double] = []
+  fn flush_bullet() {
+    if active_style is Some(style) && !active_advances.is_empty() {
+      runs.push({
+        text: active_text.to_string(),
+        style,
+        advances: active_advances,
+      })
     }
+    active_text = StringBuilder()
+    active_advances = []
   }
-  style
+  let mut i = 0
+  while i < text.length() {
+    let ch = text.get_char(i).unwrap()
+    let code = ch.to_int()
+    let step = if code > 0xffff { 2 } else { 1 }
+    let is_cjk = @linebreak.is_cjk(code)
+    let resolved = text_style(context, source, is_cjk, codepoint=code)
+    let missing = !resolved.face.has_char(code)
+    if missing && is_zero_width_format(code) && context.skip_unsupported {
+      i += step
+      continue
+    }
+    if missing {
+      if context.skip_unsupported {
+        approximate(
+          context,
+          "missing glyph U+\{code.to_string(radix=16)} in \{resolved.font.family} in \{context.part}",
+        )
+      } else {
+        raise MissingFont("\{resolved.font.family} lacks a bullet glyph")
+      }
+    }
+    let style = match active_style {
+      Some(current) if current.font == resolved.font && active_cjk == is_cjk =>
+        current
+      _ => {
+        flush_bullet()
+        active_style = Some(resolved)
+        active_cjk = is_cjk
+        resolved
+      }
+    }
+    active_text.write_char(ch)
+    let raw_advance = style.face.advance_pt(code, style.size)
+    let measured = if missing && is_wide_missing_symbol(code) {
+      @cmp.maximum(raw_advance, style.size)
+    } else {
+      raw_advance
+    }
+    active_advances.push(pptx_advance(measured))
+    if code > 0xffff {
+      active_advances.push(0.0)
+    }
+    i += step
+  }
+  flush_bullet()
+  runs
 }
 
 ///|

@@ -6,6 +6,17 @@ test "family resolution maps metric-compatible and CJK names" {
   inspect(@fonts.resolve_family("Courier New"), content="Liberation Mono")
   inspect(@fonts.resolve_family("SimSun"), content="Noto Sans SC")
   inspect(@fonts.resolve_family("MS Mincho"), content="Noto Sans SC")
+  // common cross-platform and Typst font families
+  inspect(@fonts.resolve_family("DejaVu Sans Mono"), content="Liberation Mono")
+  inspect(@fonts.resolve_family("JetBrains Mono"), content="Liberation Mono")
+  inspect(@fonts.resolve_family("Libertinus Serif"), content="Liberation Serif")
+  inspect(
+    @fonts.resolve_family("NewComputerModern10"),
+    content="Liberation Serif",
+  )
+  inspect(@fonts.resolve_family("Inter"), content="Liberation Sans")
+  inspect(@fonts.resolve_family("Hei"), content="Noto Sans SC")
+  inspect(@fonts.resolve_family("Source Han Sans SC"), content="Noto Sans SC")
   // unknown families fall back to the Word default
   inspect(@fonts.resolve_family("Comic Sans MS"), content="Carlito")
 }

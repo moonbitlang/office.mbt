@@ -15,31 +15,35 @@ affect glyph widths and wrapping. `allow_bundled_fallbacks=true` opts into the
 standard bundled replacements and reports each substitution in
 `font_substitutions`. These choices are document inputs, not global state.
 
-The current renderer handles rectangular text boxes and shapes, straight lines,
-solid colors, theme color mappings, slide backgrounds, rectangular picture
-crops, rotation, flips and nested group transforms. Text layout includes style
-inheritance, paragraph and run metrics, explicit spacing, language-specific line
-breaks, character bullets, single underlines and legacy TrueType pair kerning.
+The current renderer handles rectangular, rounded-rectangle, elliptical,
+triangular, diamond and literal custom-geometry shapes, straight/bent/curved
+connectors, solid colors, theme color mappings, slide backgrounds, rectangular,
+rounded-rectangle and elliptical picture crops, rotation, flips and nested group
+transforms. Text layout includes style inheritance, paragraph and run metrics,
+explicit spacing, language-specific line breaks, character bullets, single
+underlines and legacy TrueType pair kerning.
 Intrinsic glyph advances follow PowerPoint's eighth-point measurement grid;
 character spacing retains hundredth-point precision and a zero kerning
 threshold disables pair adjustments. Font sizes and shape geometry retain
 their original precision.
 
-This package is still under development. Unsupported geometry, graphic frames
-(including tables and charts), non-solid fills, recognized drawing effects,
-vertical or right-to-left text, text auto-fit, tab stops, preset dash patterns,
-complex text decorations and automatic/picture bullets currently raise an
-error naming the feature. Animation and transition playback are outside the
-static `PageModel`.
+This package is still under development. Unsupported preset/formula geometry,
+graphic frames (including tables and charts), non-solid fills, recognized
+drawing effects, vertical or right-to-left text, text auto-fit, tab stops,
+preset dash patterns, complex text decorations and automatic/picture bullets
+currently raise an error naming the feature. Animation and transition playback
+are outside the static `PageModel`.
 
 Previews that prefer an incomplete slide to no slide can pass
-`skip_unsupported=true`. A feature with a close substitute is then drawn
-approximately, and a shape or background that cannot be drawn, or whose own
-source data is invalid, is left out with everything it would have added.
+`skip_unsupported=true`. A feature with a close substitute (including individual
+glyphs absent from every configured fallback face) is then drawn approximately,
+and a shape or background that cannot be drawn, or whose own source data is
+invalid, is left out with everything it would have added.
 `unsupported` lists each distinct finding as a `PresentationFinding`: its slide
 (`None` for master and layout artwork), whether it was approximated or omitted,
-and a description that names the part and object. Package, slide XML and font
-failures still raise in both modes. This is not a claim of complete PowerPoint compatibility.
+and a description that names the part and object. Package, slide XML and missing
+font-family failures still raise in both modes. This is not a claim of complete
+PowerPoint compatibility.
 SVG font embedding covers registered faces with outline programs; applications
 using metrics-only or bundled fallback faces must provide their browser fonts.
 
