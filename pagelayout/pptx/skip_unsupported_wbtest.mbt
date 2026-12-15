@@ -387,9 +387,9 @@ test "unknown geometry with an empty text body is left out like bare artwork" {
 }
 
 ///|
-test "skip_unsupported approximates missing individual glyphs and variation selectors" {
+test "skip_unsupported approximates missing individual glyphs and strips unmapped variation selectors" {
   let body =
-    #|<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr sz="1600"><a:latin typeface="Carlito"/></a:rPr><a:t>⚡︎✦🚀 OK</a:t></a:r></a:p></p:txBody>
+    #|<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr sz="1600"><a:latin typeface="Carlito"/></a:rPr><a:t>⚡︎✦🚀 OK ✓︎★</a:t></a:r></a:p></p:txBody>
   let bytes = source_package([source_slide(source_shape(body))], [0])
   try layout_presentation(bytes, allow_bundled_fallbacks=true) catch {
     MissingFont(_) => ()
@@ -407,8 +407,8 @@ test "skip_unsupported approximates missing individual glyphs and variation sele
   )
   assert_eq(layout.model.validate(), [])
   assert_true(balanced(graphic_ops(layout.model, 0)))
-  // U+FE0E variation selector is zero-width and silent; the three unmapped
-  // symbols are approximated rather than failing the deck.
+  // Unmapped U+FE0E variation selectors are omitted so SVG `x` lists stay
+  // aligned and fallback spans (`✓★` in Noto Sans SC) do not split.
   debug_inspect(
     findings(layout),
     content=(
@@ -420,36 +420,43 @@ test "skip_unsupported approximates missing individual glyphs and variation sele
     ),
   )
   let runs = text_runs(layout.model, 0)
-  assert_eq(runs.length(), 1)
-  assert_eq(runs[0].text, "⚡︎✦🚀 OK")
-  // Variation selector U+FE0E at index 1 carries zero advance; wide symbols
-  // reserve at least 1em (16pt) so they do not crowd following text.
+  assert_eq(runs.length(), 2)
+  assert_eq(runs[0].text, "⚡✦🚀 OK ")
   assert_eq(runs[0].advances_pt[0], 16.0)
-  assert_eq(runs[0].advances_pt[1], 0.0)
+  assert_eq(runs[0].advances_pt[1], 16.0)
   assert_eq(runs[0].advances_pt[2], 16.0)
-  assert_eq(runs[0].advances_pt[3], 16.0)
-  assert_eq(runs[0].advances_pt[4], 0.0)
+  assert_eq(runs[0].advances_pt[3], 0.0)
+  // `✓` + omitted U+FE0E + `★` stays one contiguous Noto Sans SC run.
+  assert_eq(runs[1].text, "✓★")
+  assert_eq(layout.model.fonts[runs[1].font].family, "Noto Sans SC")
+  let svg = @svg.render_page(layout.model, 0, fonts=layout.fonts)
+  assert_false(svg.contains("\u{FE0E}"))
+  assert_true(svg.contains("✓★"))
 }
 
 ///|
-test "skip_unsupported approximates unmapped bullet glyphs and resolves covered ones" {
+test "skip_unsupported approximates unmapped bullet glyphs and resolves multi-char bullets" {
   let covered_bullet =
-    #|<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:buChar char="✓"/></a:pPr><a:r><a:rPr sz="1400"><a:latin typeface="Carlito"/></a:rPr><a:t>Done</a:t></a:r></a:p></p:txBody>
+    #|<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:buChar char="•✓"/></a:pPr><a:r><a:rPr sz="1400"><a:latin typeface="Carlito"/></a:rPr><a:t>Done</a:t></a:r></a:p></p:txBody>
   let covered_layout = layout_presentation(
     source_package([source_slide(source_shape(covered_bullet))], [0]),
     allow_bundled_fallbacks=true,
-    skip_unsupported=true,
   )
   assert_eq(covered_layout.unsupported, [])
   assert_eq(covered_layout.model.validate(), [])
+  let covered_runs = text_runs(covered_layout.model, 0)
+  assert_eq(covered_runs.map(run => run.text), ["•", "✓", "Done"])
   let missing_bullet =
-    #|<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:buChar char="⚡"/></a:pPr><a:r><a:rPr sz="1400"><a:latin typeface="Carlito"/></a:rPr><a:t>Fast</a:t></a:r></a:p></p:txBody>
+    #|<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:buChar char="⚡︎"/></a:pPr><a:r><a:rPr sz="1400"><a:latin typeface="Carlito"/></a:rPr><a:t>Fast</a:t></a:r></a:p></p:txBody>
   let missing_layout = layout_presentation(
     source_package([source_slide(source_shape(missing_bullet))], [0]),
     allow_bundled_fallbacks=true,
     skip_unsupported=true,
   )
   assert_eq(missing_layout.model.validate(), [])
+  let missing_runs = text_runs(missing_layout.model, 0)
+  assert_eq(missing_runs[0].text, "⚡")
+  assert_eq(missing_runs[0].advances_pt, [14.0])
   debug_inspect(
     findings(missing_layout),
     content=(
@@ -459,13 +466,30 @@ test "skip_unsupported approximates unmapped bullet glyphs and resolves covered 
 }
 
 ///|
-test "skip_unsupported omits invalid custom geometry and missing picture parts" {
+test "skip_unsupported omits invalid custom geometry, missing picture parts, and cleans up rollback findings" {
   let bad_custom = "<p:sp><p:nvSpPr><p:cNvPr id=\"9\" name=\"Bad\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"1270000\" cy=\"1270000\"/></a:xfrm><a:custGeom><a:pathLst><a:path w=\"100\" h=\"100\"><a:lnTo><a:pt x=\"50\" y=\"50\"/></a:lnTo></a:path></a:pathLst></a:custGeom><a:solidFill><a:srgbClr val=\"FF0000\"/></a:solidFill></p:spPr></p:sp>"
-  let arc_with_text = "<p:sp><p:nvSpPr><p:cNvPr id=\"10\" name=\"ArcBox\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"1270000\" cy=\"1270000\"/></a:xfrm><a:custGeom><a:pathLst><a:path w=\"100\" h=\"100\"><a:moveTo><a:pt x=\"0\" y=\"0\"/></a:moveTo><a:arcTo wR=\"50\" hR=\"50\" stAng=\"0\" swAng=\"5400000\"/></a:path></a:pathLst></a:custGeom><a:solidFill><a:srgbClr val=\"112233\"/></a:solidFill></p:spPr>" +
+  // Path 0 has fill="darken" and path 1 has unsupported arcTo: fallback to bbox
+  // must not leak a stale shaded-fill finding.
+  let arc_with_text = "<p:sp><p:nvSpPr><p:cNvPr id=\"10\" name=\"ArcBox\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"1270000\" cy=\"1270000\"/></a:xfrm><a:custGeom><a:pathLst><a:path w=\"100\" h=\"100\" fill=\"darken\"><a:moveTo><a:pt x=\"0\" y=\"0\"/></a:moveTo><a:lnTo><a:pt x=\"100\" y=\"0\"/></a:lnTo></a:path><a:path w=\"100\" h=\"100\"><a:moveTo><a:pt x=\"0\" y=\"0\"/></a:moveTo><a:arcTo wR=\"50\" hR=\"50\" stAng=\"0\" swAng=\"5400000\"/></a:path></a:pathLst></a:custGeom><a:solidFill><a:srgbClr val=\"112233\"/></a:solidFill></p:spPr>" +
     probe_body("A") +
     "</p:sp>"
+  let missing_pic = "<p:pic><p:nvPicPr><p:cNvPr id=\"11\" name=\"MissingPic\"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed=\"rMissing\"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"635000\" cy=\"635000\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr></p:pic>"
+  let archive = @zip.read_all(
+    source_package(
+      [
+        "<p:sld xmlns:p=\"\{@oxml.presentation_ns}\" xmlns:a=\"\{@oxml.drawing_ns}\" xmlns:r=\"\{@oxml.office_relationships_ns}\"><p:cSld><p:spTree>\{bad_custom + arc_with_text + missing_pic}</p:spTree></p:cSld></p:sld>",
+      ],
+      [0],
+    ),
+  )
+  archive.insert(
+    "ppt/slides/_rels/slide0.xml.rels",
+    @utf8.encode(
+      "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rMissing\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/image\" Target=\"../media/ghost.png\"/></Relationships>",
+    ),
+  )
   let layout = layout_presentation(
-    source_package([source_slide(bad_custom + arc_with_text)], [0]),
+    @zip.write(archive),
     fonts=probe_fonts(),
     skip_unsupported=true,
   )
@@ -478,6 +502,7 @@ test "skip_unsupported omits invalid custom geometry and missing picture parts" 
       #|[
       #|  "slide 1, omitted: invalid PPTX: custom path lineTo without moveTo for object 9 in /ppt/slides/slide0.xml",
       #|  "slide 1, approximated: custom geometry arc in /ppt/slides/slide0.xml, object 10",
+      #|  "slide 1, omitted: invalid PPTX: picture part /ppt/media/ghost.png is missing in /ppt/slides/slide0.xml",
       #|]
     ),
   )

@@ -1,4 +1,46 @@
 ///|
+fn substitute_ph_clr(
+  element : @xml.XmlElement,
+  resolved : @pagelayout.Color,
+  alpha : Double,
+) -> @xml.XmlElement {
+  if element.name.uri == @oxml.drawing_ns &&
+    element.name.local_name == "schemeClr" &&
+    attribute(element, "val") == Some("phClr") {
+    let children = element.children.copy()
+    children.insert(
+      0,
+      Element({
+        name: @xml.QName::new(@oxml.drawing_ns, "alpha"),
+        attributes: [
+          (
+            @xml.QName::unqualified("val"),
+            (alpha * 100000.0).to_int().to_string(),
+          ),
+        ],
+        children: [],
+      }),
+    )
+    return {
+      name: @xml.QName::new(@oxml.drawing_ns, "srgbClr"),
+      attributes: [
+        (@xml.QName::unqualified("val"), resolved.to_hex()[1:].to_owned()),
+      ],
+      children,
+    }
+  }
+  {
+    ..element,
+    children: element.children.map(node => {
+      match node {
+        Element(element) => Element(substitute_ph_clr(element, resolved, alpha))
+        _ => node
+      }
+    }),
+  }
+}
+
+///|
 fn draw_background(
   context : SlideContext,
   background : @slide.Background,
@@ -36,44 +78,10 @@ fn draw_background(
         raise InvalidPresentation("background style index \{index} is missing")
       }
       let (resolved, alpha) = color(context, placeholder)
-      fn substitute(element : @xml.XmlElement) -> @xml.XmlElement {
-        if element.name.uri == @oxml.drawing_ns &&
-          element.name.local_name == "schemeClr" &&
-          attribute(element, "val") == Some("phClr") {
-          let children = element.children.copy()
-          children.insert(
-            0,
-            Element({
-              name: @xml.QName::new(@oxml.drawing_ns, "alpha"),
-              attributes: [
-                (
-                  @xml.QName::unqualified("val"),
-                  (alpha * 100000.0).to_int().to_string(),
-                ),
-              ],
-              children: [],
-            }),
-          )
-          return {
-            name: @xml.QName::new(@oxml.drawing_ns, "srgbClr"),
-            attributes: [
-              (@xml.QName::unqualified("val"), resolved.to_hex()[1:].to_owned()),
-            ],
-            children,
-          }
-        }
-        {
-          ..element,
-          children: element.children.map(node => {
-            match node {
-              Element(element) => Element(substitute(element))
-              _ => node
-            }
-          }),
-        }
-      }
       let reader = @xml.XmlReader::new(
-        @xml.decode_xml_bytes(Bytes::from_array(xml_bytes(substitute(fill)))),
+        @xml.decode_xml_bytes(
+          Bytes::from_array(xml_bytes(substitute_ph_clr(fill, resolved, alpha))),
+        ),
       )
       guard reader.next() is Some(StartElement(name, attributes)) else {
         raise InvalidPresentation("invalid theme fill")

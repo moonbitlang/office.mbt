@@ -236,10 +236,14 @@ test "allow_bundled_fallbacks resolves non-CJK symbols across bundled faces" {
   )
   assert_eq(layout.unsupported, [])
   assert_eq(layout.model.validate(), [])
-  let families = layout.model.fonts.map(font => font.family)
-  assert_true(families.contains("Noto Sans SC"))
-  assert_true(families.contains("Liberation Serif"))
-  assert_true(families.contains("Liberation Mono"))
+  let runs = text_runs(layout.model, 0)
+  let run_families = runs.map(run => {
+    (run.text, layout.model.fonts[run.font].family)
+  })
+  assert_true(run_families.contains(("✓", "Noto Sans SC")))
+  assert_true(run_families.contains((" Fast ", "Liberation Serif")))
+  assert_true(run_families.contains(("⇒", "Noto Sans SC")))
+  assert_true(run_families.contains((" fn main", "Liberation Mono")))
   assert_true(
     layout.font_substitutions.contains("Libertinus Serif → Noto Sans SC"),
   )
@@ -255,12 +259,26 @@ test "pitchFamily substitution hints pick bundled monospace, serif and sans face
     #|<a:r><a:rPr sz="1200"><a:latin typeface="CustomCode" pitchFamily="49"/></a:rPr><a:t>x</a:t></a:r>
     #|<a:r><a:rPr sz="1200"><a:latin typeface="CustomBook" pitchFamily="18"/></a:rPr><a:t>y</a:t></a:r>
     #|<a:r><a:rPr sz="1200"><a:latin typeface="CustomUi" pitchFamily="34"/></a:rPr><a:t>z</a:t></a:r>
+    #|<a:r><a:rPr sz="1200"><a:latin typeface="Calibri" pitchFamily="34"/></a:rPr><a:t>a</a:t></a:r>
+    #|<a:r><a:rPr sz="1200"><a:latin typeface="OutOfRange" pitchFamily="-3"/></a:rPr><a:t>b</a:t></a:r>
+    #|<a:r><a:rPr sz="1200"><a:latin typeface="+mn-lt" pitchFamily="49"/></a:rPr><a:t>c</a:t></a:r>
     #|</a:p></p:txBody>
   let layout = layout_presentation(
     source_package([source_slide(source_shape(body))], [0]),
     allow_bundled_fallbacks=true,
   )
   assert_eq(layout.model.validate(), [])
+  let run_families = text_runs(layout.model, 0).map(run => {
+    (run.text, layout.model.fonts[run.font].family)
+  })
+  assert_eq(run_families, [
+    ("x", "Liberation Mono"),
+    ("y", "Liberation Serif"),
+    ("z", "Liberation Sans"),
+    ("a", "Carlito"),
+    ("b", "Carlito"),
+    ("c", "Carlito"),
+  ])
   assert_true(
     layout.font_substitutions.contains("CustomCode → Liberation Mono"),
   )
