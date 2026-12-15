@@ -120,6 +120,24 @@ office-lib on `main` require it.
   relationships with absolute targets. `Shape::click_rid` ignores
   `r:id=""` actions.
 
+### moonbitlang/pagelayout [0.9.1]
+
+A patch release: no public API changes. Requires `moonbitlang/pptx` 0.4.0 (used
+internally for run typeface substitution hints). office-cli now requires this
+version.
+
+- PPTX layout now renders connector shapes (`<p:cxnSp>` — straight, inverted,
+  bent, curved, custom geometry, and theme `<p:style><a:lnRef>` strokes with
+  `phClr` resolution), common preset shapes (`roundRect`, `ellipse`, `triangle`,
+  `rtTriangle`, `diamond`, `line`, `lineInv`), picture clipping for `roundRect`
+  and `ellipse`, and `<a:custGeom>` paths (`moveTo`, `lnTo`, `cubicBezTo`,
+  `quadBezTo`, `close`, and built-in guide refs).
+- PPTX text and bullet layout now resolves non-CJK symbols across all bundled
+  faces when `allow_bundled_fallbacks=true`, honors OOXML `pitchFamily`
+  substitution hints, omits unmapped zero-width format controls in
+  `skip_unsupported=true` preview mode, and records individual missing glyphs as
+  `Approximated` findings instead of failing the deck.
+
 ### moonbitlang/pagelayout [0.9.0]
 
 A minor release: it requires `moonbitlang/pptx` 0.2.0 (from 0.1.5), whose API
