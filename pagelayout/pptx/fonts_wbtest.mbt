@@ -225,3 +225,49 @@ test "PowerPoint measurement rounding is symmetric across runtimes" {
   assert_eq(pptx_advance(-1.0625), -1.125)
   assert_eq(pptx_round(-0.125, 100), -0.13)
 }
+
+///|
+test "allow_bundled_fallbacks resolves non-CJK symbols across bundled faces" {
+  let body =
+    #|<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr sz="1600"><a:latin typeface="Libertinus Serif"/></a:rPr><a:t>✓ Fast ⇒ Safe ★ ◆ ▲</a:t></a:r><a:r><a:rPr sz="1400"><a:latin typeface="DejaVu Sans Mono"/></a:rPr><a:t> fn main</a:t></a:r></a:p></p:txBody>
+  let layout = layout_presentation(
+    source_package([source_slide(source_shape(body))], [0]),
+    allow_bundled_fallbacks=true,
+  )
+  assert_eq(layout.unsupported, [])
+  assert_eq(layout.model.validate(), [])
+  let families = layout.model.fonts.map(font => font.family)
+  assert_true(families.contains("Noto Sans SC"))
+  assert_true(families.contains("Liberation Serif"))
+  assert_true(families.contains("Liberation Mono"))
+  assert_true(
+    layout.font_substitutions.contains("Libertinus Serif → Noto Sans SC"),
+  )
+  assert_true(
+    layout.font_substitutions.contains("DejaVu Sans Mono → Liberation Mono"),
+  )
+}
+
+///|
+test "pitchFamily substitution hints pick bundled monospace, serif and sans faces" {
+  let body =
+    #|<p:txBody><a:bodyPr/><a:lstStyle/><a:p>
+    #|<a:r><a:rPr sz="1200"><a:latin typeface="CustomCode" pitchFamily="49"/></a:rPr><a:t>x</a:t></a:r>
+    #|<a:r><a:rPr sz="1200"><a:latin typeface="CustomBook" pitchFamily="18"/></a:rPr><a:t>y</a:t></a:r>
+    #|<a:r><a:rPr sz="1200"><a:latin typeface="CustomUi" pitchFamily="34"/></a:rPr><a:t>z</a:t></a:r>
+    #|</a:p></p:txBody>
+  let layout = layout_presentation(
+    source_package([source_slide(source_shape(body))], [0]),
+    allow_bundled_fallbacks=true,
+  )
+  assert_eq(layout.model.validate(), [])
+  assert_true(
+    layout.font_substitutions.contains("CustomCode → Liberation Mono"),
+  )
+  assert_true(
+    layout.font_substitutions.contains("CustomBook → Liberation Serif"),
+  )
+  assert_true(
+    layout.font_substitutions.contains("CustomUi → Liberation Sans"),
+  )
+}

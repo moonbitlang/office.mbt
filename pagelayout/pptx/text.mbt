@@ -37,6 +37,46 @@ priv struct KerningState {
 }
 
 ///|
+/// Invisible zero-width format controls (ZWSP/ZWNJ/ZWJ, directional marks,
+/// variation selectors, soft hyphen, BOM) carry no horizontal advance when a
+/// font lacks an explicit zero-width glyph for them.
+fn is_zero_width_format(code : Int32) -> Bool {
+  code == 0x00AD ||
+  (code >= 0x200B && code <= 0x200F) ||
+  (code >= 0xFE00 && code <= 0xFE0F) ||
+  code == 0xFEFF
+}
+
+///|
+/// Symbols and emoji rendered by system fallback fonts (Misc Symbols,
+/// Dingbats, and SMP emoji blocks) are typically full-em wide, wider than a
+/// Latin face's `.notdef` box.
+fn is_wide_missing_symbol(code : Int32) -> Bool {
+  (code >= 0x2600 && code <= 0x27BF) || (code >= 0x1F000 && code <= 0x1FAFF)
+}
+
+///|
+/// When an unknown family falls through to the generic default (`Carlito`),
+/// refine the bundled substitute using the run's GDI `pitchFamily` hint when
+/// present (fixed pitch or modern -> monospace, roman -> serif, swiss -> sans).
+fn resolve_bundled_family(family : String, font : @slide.TextFont?) -> String {
+  let resolved = @fonts.resolve_family(family)
+  if resolved != "Carlito" {
+    return resolved
+  }
+  let lower = family.to_lower()
+  if lower == "carlito" || lower == "calibri" || lower == "calibri light" {
+    return resolved
+  }
+  match font.bind(f => f.pitch_family) {
+    Some(pf) if (pf & 0x03) == 1 || (pf & 0xF0) == 0x30 => "Liberation Mono"
+    Some(pf) if (pf & 0xF0) == 0x10 => "Liberation Serif"
+    Some(pf) if (pf & 0xF0) == 0x20 => "Liberation Sans"
+    _ => resolved
+  }
+}
+
+///|
 fn text_style(
   context : SlideContext,
   properties : @slide.RunProperties,
@@ -62,21 +102,27 @@ fn text_style(
   if properties.highlight is Some(_) || properties.outline is Some(_) {
     approximate(context, "text highlight or outline in \{context.part}")
   }
-  let latin = properties.latin.map(font => font.typeface)
-  let east_asian = properties.east_asian.map(font => font.typeface)
-  let family = if cjk {
-    east_asian.unwrap_or(latin.unwrap_or("Arial"))
+  let source_font = if cjk {
+    match properties.east_asian {
+      Some(_) as font => font
+      None => properties.latin
+    }
   } else {
-    latin.unwrap_or(east_asian.unwrap_or("Arial"))
+    match properties.latin {
+      Some(_) as font => font
+      None => properties.east_asian
+    }
   }
-  let family = if family.has_prefix("+") {
+  let raw_family = source_font.map(font => font.typeface).unwrap_or("Arial")
+  let hint_font = if raw_family.has_prefix("+") { None } else { source_font }
+  let family = if raw_family.has_prefix("+") {
     context.theme
     .map(theme => {
-      let resolved = theme.font_scheme.resolve_typeface(family)
+      let resolved = theme.font_scheme.resolve_typeface(raw_family)
       if resolved != "" || !cjk {
         return resolved
       }
-      let collection = if family.has_prefix("+mj") {
+      let collection = if raw_family.has_prefix("+mj") {
         theme.font_scheme.major_font
       } else {
         theme.font_scheme.minor_font
@@ -96,9 +142,9 @@ fn text_style(
       }
       collection.typeface_for_script(script)
     })
-    .unwrap_or(family)
+    .unwrap_or(raw_family)
   } else {
-    family
+    raw_family
   }
   let mut primary_family = family
   if !context.fonts.is_registered(primary_family) &&
@@ -113,7 +159,8 @@ fn text_style(
       })
     primary_family = match fallback {
       Some(family) => family
-      None if context.allow_bundled_fallbacks => @fonts.resolve_family(family)
+      None if context.allow_bundled_fallbacks =>
+        resolve_bundled_family(family, hint_font)
       None => raise MissingFont(family)
     }
   }
@@ -136,6 +183,17 @@ fn text_style(
     }
     if !face.has_char(codepoint) && cjk {
       face = context.fonts.cjk_fallback(bold~, italic~)
+    }
+    if !face.has_char(codepoint) &&
+      context.allow_bundled_fallbacks &&
+      !is_zero_width_format(codepoint) {
+      for candidate in @fonts.bundled_families() {
+        let fallback = context.fonts.face(candidate, bold~, italic~)
+        if fallback.has_char(codepoint) {
+          face = fallback
+          break
+        }
+      }
     }
   }
   if face.family != family {
@@ -202,13 +260,25 @@ fn append_text(
       if resolved.font != style.font {
         break
       }
-      if code != 10 && !style.face.has_char(code) {
-        raise MissingFont(
-          "\{style.font.family} lacks U+\{code.to_string(radix=16)}",
-        )
+      let missing = code != 10 && !style.face.has_char(code)
+      let invisible_missing = missing && is_zero_width_format(code)
+      if missing {
+        if context.skip_unsupported {
+          if !invisible_missing {
+            approximate(
+              context,
+              "missing glyph U+\{code.to_string(radix=16)} in \{style.font.family} in \{context.part}",
+            )
+          }
+        } else {
+          raise MissingFont(
+            "\{style.font.family} lacks U+\{code.to_string(radix=16)}",
+          )
+        }
       }
       let glyph_index = advances.length()
-      if code == 10 {
+      let zero_advance = code == 10 || invisible_missing
+      if zero_advance {
         kerning.previous = None
       } else {
         if kerning.previous is Some((previous, previous_style, previous_index)) &&
@@ -227,19 +297,25 @@ fn append_text(
         kerning.previous = Some((code, style, glyph_index))
       }
       advances.push(
-        if code == 10 {
+        if zero_advance {
           0.0
         } else {
-          pptx_advance(style.face.advance_pt(code, style.size)) + style.spacing
+          let raw_advance = style.face.advance_pt(code, style.size)
+          let measured = if missing && is_wide_missing_symbol(code) {
+            @cmp.maximum(raw_advance, style.size)
+          } else {
+            raw_advance
+          }
+          pptx_advance(measured) + style.spacing
         },
       )
       if code > 0xffff {
         end_adjustments.push(0.0)
-        end_adjustments.push(style.spacing)
+        end_adjustments.push(if zero_advance { 0.0 } else { style.spacing })
         advances.push(0.0)
         end += 2
       } else {
-        end_adjustments.push(if code == 10 { 0.0 } else { style.spacing })
+        end_adjustments.push(if zero_advance { 0.0 } else { style.spacing })
         end += 1
       }
     }
@@ -602,8 +678,18 @@ fn bullet_style(
     codepoint~,
   )
   for ch in text {
-    if !style.face.has_char(ch.to_int()) {
-      raise MissingFont("\{style.font.family} lacks a bullet glyph")
+    let code = ch.to_int()
+    if !style.face.has_char(code) {
+      if context.skip_unsupported {
+        if !is_zero_width_format(code) {
+          approximate(
+            context,
+            "missing glyph U+\{code.to_string(radix=16)} in \{style.font.family} in \{context.part}",
+          )
+        }
+      } else {
+        raise MissingFont("\{style.font.family} lacks a bullet glyph")
+      }
     }
   }
   style

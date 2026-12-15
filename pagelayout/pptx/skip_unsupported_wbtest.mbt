@@ -130,7 +130,7 @@ test "skip_unsupported approximates effects, geometry and gradients instead of d
   )
   let rounded = source_shape(probe_body("B"), id=2).replace(
     old="prst=\"rect\"",
-    new="prst=\"roundRect\"",
+    new="prst=\"hexagon\"",
   )
   let gradient = source_shape(
     "",
@@ -384,4 +384,101 @@ test "unknown geometry with an empty text body is left out like bare artwork" {
     ),
   )
   debug_inspect(graphic_ops(layout.model, 0).length(), content="0")
+}
+
+///|
+test "skip_unsupported approximates missing individual glyphs and variation selectors" {
+  let body =
+    #|<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr sz="1600"><a:latin typeface="Carlito"/></a:rPr><a:t>⚡︎✦🚀 OK</a:t></a:r></a:p></p:txBody>
+  let bytes = source_package([source_slide(source_shape(body))], [0])
+  try layout_presentation(bytes, allow_bundled_fallbacks=true) catch {
+    MissingFont(_) => ()
+    error => raise error
+  } noraise {
+    _ =>
+      fail(
+        "strict mode must still fail on glyphs absent from all bundled fonts",
+      )
+  }
+  let layout = layout_presentation(
+    bytes,
+    allow_bundled_fallbacks=true,
+    skip_unsupported=true,
+  )
+  assert_eq(layout.model.validate(), [])
+  assert_true(balanced(graphic_ops(layout.model, 0)))
+  // U+FE0E variation selector is zero-width and silent; the three unmapped
+  // symbols are approximated rather than failing the deck.
+  debug_inspect(
+    findings(layout),
+    content=(
+      #|[
+      #|  "slide 1, approximated: missing glyph U+26a1 in Carlito in /ppt/slides/slide0.xml",
+      #|  "slide 1, approximated: missing glyph U+2726 in Carlito in /ppt/slides/slide0.xml",
+      #|  "slide 1, approximated: missing glyph U+1f680 in Carlito in /ppt/slides/slide0.xml",
+      #|]
+    ),
+  )
+  let runs = text_runs(layout.model, 0)
+  assert_eq(runs.length(), 1)
+  assert_eq(runs[0].text, "⚡︎✦🚀 OK")
+  // Variation selector U+FE0E at index 1 carries zero advance; wide symbols
+  // reserve at least 1em (16pt) so they do not crowd following text.
+  assert_eq(runs[0].advances_pt[0], 16.0)
+  assert_eq(runs[0].advances_pt[1], 0.0)
+  assert_eq(runs[0].advances_pt[2], 16.0)
+  assert_eq(runs[0].advances_pt[3], 16.0)
+  assert_eq(runs[0].advances_pt[4], 0.0)
+}
+
+///|
+test "skip_unsupported approximates unmapped bullet glyphs and resolves covered ones" {
+  let covered_bullet =
+    #|<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:buChar char="✓"/></a:pPr><a:r><a:rPr sz="1400"><a:latin typeface="Carlito"/></a:rPr><a:t>Done</a:t></a:r></a:p></p:txBody>
+  let covered_layout = layout_presentation(
+    source_package([source_slide(source_shape(covered_bullet))], [0]),
+    allow_bundled_fallbacks=true,
+    skip_unsupported=true,
+  )
+  assert_eq(covered_layout.unsupported, [])
+  assert_eq(covered_layout.model.validate(), [])
+  let missing_bullet =
+    #|<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:buChar char="⚡"/></a:pPr><a:r><a:rPr sz="1400"><a:latin typeface="Carlito"/></a:rPr><a:t>Fast</a:t></a:r></a:p></p:txBody>
+  let missing_layout = layout_presentation(
+    source_package([source_slide(source_shape(missing_bullet))], [0]),
+    allow_bundled_fallbacks=true,
+    skip_unsupported=true,
+  )
+  assert_eq(missing_layout.model.validate(), [])
+  debug_inspect(
+    findings(missing_layout),
+    content=(
+      #|["slide 1, approximated: missing glyph U+26a1 in Carlito in /ppt/slides/slide0.xml"]
+    ),
+  )
+}
+
+///|
+test "skip_unsupported omits invalid custom geometry and missing picture parts" {
+  let bad_custom = "<p:sp><p:nvSpPr><p:cNvPr id=\"9\" name=\"Bad\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"1270000\" cy=\"1270000\"/></a:xfrm><a:custGeom><a:pathLst><a:path w=\"100\" h=\"100\"><a:lnTo><a:pt x=\"50\" y=\"50\"/></a:lnTo></a:path></a:pathLst></a:custGeom><a:solidFill><a:srgbClr val=\"FF0000\"/></a:solidFill></p:spPr></p:sp>"
+  let arc_with_text = "<p:sp><p:nvSpPr><p:cNvPr id=\"10\" name=\"ArcBox\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"1270000\" cy=\"1270000\"/></a:xfrm><a:custGeom><a:pathLst><a:path w=\"100\" h=\"100\"><a:moveTo><a:pt x=\"0\" y=\"0\"/></a:moveTo><a:arcTo wR=\"50\" hR=\"50\" stAng=\"0\" swAng=\"5400000\"/></a:path></a:pathLst></a:custGeom><a:solidFill><a:srgbClr val=\"112233\"/></a:solidFill></p:spPr>" +
+    probe_body("A") +
+    "</p:sp>"
+  let layout = layout_presentation(
+    source_package([source_slide(bad_custom + arc_with_text)], [0]),
+    fonts=probe_fonts(),
+    skip_unsupported=true,
+  )
+  assert_eq(layout.model.validate(), [])
+  assert_true(balanced(graphic_ops(layout.model, 0)))
+  assert_eq(text_runs(layout.model, 0).map(run => run.text), ["A"])
+  debug_inspect(
+    findings(layout),
+    content=(
+      #|[
+      #|  "slide 1, omitted: invalid PPTX: custom path lineTo without moveTo for object 9 in /ppt/slides/slide0.xml",
+      #|  "slide 1, approximated: custom geometry arc in /ppt/slides/slide0.xml, object 10",
+      #|]
+    ),
+  )
 }

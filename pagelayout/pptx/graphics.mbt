@@ -128,6 +128,7 @@ fn paint_path(
   fill : @oxml.Fill?,
   stroke : @oxml.Stroke?,
 ) -> Unit raise {
+  guard !segments.is_empty() else { return }
   let fill = match fill {
     Some(fill) => fill_color(context, fill)
     None => None
@@ -143,7 +144,13 @@ fn paint_path(
   if fill is None && stroke_color is None {
     return
   }
-  let width = stroke.bind(stroke => stroke.width).map(emu).unwrap_or(1.0)
+  let raw_width = stroke.bind(stroke => stroke.width).map(emu).unwrap_or(1.0)
+  let stroke_width : @pagelayout.StrokeWidth = if raw_width > 0.0 {
+    Width(raw_width)
+  } else {
+    Hairline
+  }
+  let dash_unit = if raw_width > 0.0 { raw_width } else { 1.0 }
   if stroke.bind(stroke => stroke.compound) is Some(kind) && kind != CmpdSingle {
     approximate(context, "compound line in \{context.part}")
   }
@@ -165,20 +172,29 @@ fn paint_path(
     Some(JoinBevel) => BevelJoin
     _ => MiterJoin
   }
-  let miter_limit = match stroke.bind(stroke => stroke.join) {
+  let raw_miter_limit = match stroke.bind(stroke => stroke.join) {
     Some(JoinMiter(Some(limit))) => limit.value() / 100.0
     _ => 10.0
   }
+  let miter_limit = if raw_miter_limit >= 1.0 { raw_miter_limit } else { 1.0 }
   let dash = match stroke.bind(stroke => stroke.dash) {
     None | Some(DashSolid) => []
     // `a:custDash` stops are percentages of the line width.
     Some(DashCustom(stops)) => {
       let pattern = []
       for stop in stops {
-        pattern.push(stop.dash.0 / 100.0 * width)
-        pattern.push(stop.space.0 / 100.0 * width)
+        let d = stop.dash.0 / 100.0 * dash_unit
+        let s = stop.space.0 / 100.0 * dash_unit
+        if d >= 0.0 && s >= 0.0 {
+          pattern.push(d)
+          pattern.push(s)
+        }
       }
-      pattern
+      if pattern.iter().any(d => d > 0.0) {
+        pattern
+      } else {
+        []
+      }
     }
     Some(_) => {
       approximate(context, "preset line dash pattern in \{context.part}")
@@ -197,7 +213,7 @@ fn paint_path(
       fill: fill.map(pair => Solid(pair.0)),
       stroke: stroke_color.map(pair => Solid(pair.0)),
       stroke_style: {
-        width: Width(width),
+        width: stroke_width,
         cap,
         join,
         miter_limit,
@@ -274,6 +290,382 @@ fn has_text(body : @slide.TextBody) -> Bool {
 }
 
 ///|
+/// Cubic Bézier handle ratio for a 90-degree circular arc: 4 * (sqrt(2) - 1) / 3.
+const CIRCLE_BEZIER_K : Double = 0.5522847498307936
+
+///|
+fn parse_adjust_value(
+  adjusts : Array[@slide.ShapeAdjustValue],
+  name : String,
+) -> Double? {
+  for gd in adjusts {
+    if gd.name != name {
+      continue
+    }
+    let fmla = gd.fmla.trim()
+    let raw = match fmla.strip_prefix("val") {
+      Some(rest) => rest.trim()
+      None => continue
+    }
+    let parsed = @string.parse_double(raw) catch { _ => continue }
+    if parsed - parsed == 0.0 {
+      return Some(parsed)
+    }
+  }
+  None
+}
+
+///|
+fn adjust_fraction(
+  adjusts : Array[@slide.ShapeAdjustValue],
+  name : String,
+  default : Double,
+  min~ : Double,
+  max~ : Double,
+) -> Double {
+  let value = parse_adjust_value(adjusts, name)
+    .map(v => v / 100000.0)
+    .unwrap_or(default)
+  if value < min {
+    min
+  } else if value > max {
+    max
+  } else {
+    value
+  }
+}
+
+///|
+fn round_rect_segments(
+  width : Double,
+  height : Double,
+  adjusts : Array[@slide.ShapeAdjustValue],
+) -> Array[@pagelayout.PathSegment] {
+  let short_side = @cmp.minimum(width, height)
+  let adj = adjust_fraction(
+    adjusts,
+    "adj",
+    16667.0 / 100000.0,
+    min=0.0,
+    max=0.5,
+  )
+  let r = short_side * adj
+  if width <= 0.0 || height <= 0.0 || r <= 0.0 {
+    return [Rectangle(0.0, 0.0, width, height)]
+  }
+  let c = r * CIRCLE_BEZIER_K
+  [
+    MoveTo(r, 0.0),
+    LineTo(width - r, 0.0),
+    CurveTo(width - r + c, 0.0, width, r - c, width, r),
+    LineTo(width, height - r),
+    CurveTo(width, height - r + c, width - r + c, height, width - r, height),
+    LineTo(r, height),
+    CurveTo(r - c, height, 0.0, height - r + c, 0.0, height - r),
+    LineTo(0.0, r),
+    CurveTo(0.0, r - c, r - c, 0.0, r, 0.0),
+    Close,
+  ]
+}
+
+///|
+fn ellipse_segments(
+  width : Double,
+  height : Double,
+) -> Array[@pagelayout.PathSegment] {
+  if width <= 0.0 || height <= 0.0 {
+    return [Rectangle(0.0, 0.0, width, height)]
+  }
+  let rx = width / 2.0
+  let ry = height / 2.0
+  let kx = rx * CIRCLE_BEZIER_K
+  let ky = ry * CIRCLE_BEZIER_K
+  [
+    MoveTo(rx, 0.0),
+    CurveTo(rx + kx, 0.0, width, ry - ky, width, ry),
+    CurveTo(width, ry + ky, rx + kx, height, rx, height),
+    CurveTo(rx - kx, height, 0.0, ry + ky, 0.0, ry),
+    CurveTo(0.0, ry - ky, rx - kx, 0.0, rx, 0.0),
+    Close,
+  ]
+}
+
+///|
+fn triangle_segments(
+  width : Double,
+  height : Double,
+  adjusts : Array[@slide.ShapeAdjustValue],
+) -> Array[@pagelayout.PathSegment] {
+  let adj = adjust_fraction(adjusts, "adj", 0.5, min=0.0, max=1.0)
+  [MoveTo(width * adj, 0.0), LineTo(width, height), LineTo(0.0, height), Close]
+}
+
+///|
+fn rt_triangle_segments(
+  width : Double,
+  height : Double,
+) -> Array[@pagelayout.PathSegment] {
+  [MoveTo(0.0, 0.0), LineTo(width, height), LineTo(0.0, height), Close]
+}
+
+///|
+fn diamond_segments(
+  width : Double,
+  height : Double,
+) -> Array[@pagelayout.PathSegment] {
+  [
+    MoveTo(width / 2.0, 0.0),
+    LineTo(width, height / 2.0),
+    LineTo(width / 2.0, height),
+    LineTo(0.0, height / 2.0),
+    Close,
+  ]
+}
+
+///|
+fn custom_geometry_subpaths(
+  context : SlideContext,
+  custom : @slide.CustomGeometry,
+  width : Double,
+  height : Double,
+  shape_id : Int32,
+) -> Array[(Array[@pagelayout.PathSegment], Bool, Bool)] raise {
+  let subpaths : Array[(Array[@pagelayout.PathSegment], Bool, Bool)] = []
+  for path in custom.paths {
+    guard path.w.0 >= 0L && path.h.0 >= 0L else {
+      raise InvalidPresentation(
+        "negative custom path bounds for object \{shape_id}",
+      )
+    }
+    let pw = path.w.0.to_double()
+    let ph = path.h.0.to_double()
+    fn resolve_x(coord : @slide.AdjCoordinate) -> Double raise {
+      match coord {
+        Literal(value) =>
+          if pw > 0.0 {
+            value.0.to_double() * width / pw
+          } else {
+            emu(value)
+          }
+        GuideRef("l") => 0.0
+        GuideRef("r") | GuideRef("w") => width
+        GuideRef("hc") => width / 2.0
+        GuideRef(_) =>
+          raise Unsupported(
+            "custom geometry guide in \{context.part}, object \{shape_id}",
+          )
+      }
+    }
+    fn resolve_y(coord : @slide.AdjCoordinate) -> Double raise {
+      match coord {
+        Literal(value) =>
+          if ph > 0.0 {
+            value.0.to_double() * height / ph
+          } else {
+            emu(value)
+          }
+        GuideRef("t") => 0.0
+        GuideRef("b") | GuideRef("h") => height
+        GuideRef("vc") => height / 2.0
+        GuideRef(_) =>
+          raise Unsupported(
+            "custom geometry guide in \{context.part}, object \{shape_id}",
+          )
+      }
+    }
+    let segments : Array[@pagelayout.PathSegment] = []
+    let mut has_current = false
+    let mut cur_x = 0.0
+    let mut cur_y = 0.0
+    let mut start_x = 0.0
+    let mut start_y = 0.0
+    for command in path.commands {
+      match command {
+        MoveTo(pt) => {
+          let x = resolve_x(pt.x)
+          let y = resolve_y(pt.y)
+          segments.push(MoveTo(x, y))
+          has_current = true
+          cur_x = x
+          cur_y = y
+          start_x = x
+          start_y = y
+        }
+        LnTo(pt) => {
+          guard has_current else {
+            raise InvalidPresentation(
+              "custom path lineTo without moveTo for object \{shape_id}",
+            )
+          }
+          let x = resolve_x(pt.x)
+          let y = resolve_y(pt.y)
+          segments.push(LineTo(x, y))
+          cur_x = x
+          cur_y = y
+        }
+        CubicBezTo(p1, p2, p3) => {
+          guard has_current else {
+            raise InvalidPresentation(
+              "custom path cubicBezTo without moveTo for object \{shape_id}",
+            )
+          }
+          let x1 = resolve_x(p1.x)
+          let y1 = resolve_y(p1.y)
+          let x2 = resolve_x(p2.x)
+          let y2 = resolve_y(p2.y)
+          let x3 = resolve_x(p3.x)
+          let y3 = resolve_y(p3.y)
+          segments.push(CurveTo(x1, y1, x2, y2, x3, y3))
+          cur_x = x3
+          cur_y = y3
+        }
+        QuadBezTo(q, p) => {
+          guard has_current else {
+            raise InvalidPresentation(
+              "custom path quadBezTo without moveTo for object \{shape_id}",
+            )
+          }
+          let qx = resolve_x(q.x)
+          let qy = resolve_y(q.y)
+          let px = resolve_x(p.x)
+          let py = resolve_y(p.y)
+          // Exact degree elevation from quadratic to cubic Bézier.
+          let c1x = cur_x + 2.0 / 3.0 * (qx - cur_x)
+          let c1y = cur_y + 2.0 / 3.0 * (qy - cur_y)
+          let c2x = px + 2.0 / 3.0 * (qx - px)
+          let c2y = py + 2.0 / 3.0 * (qy - py)
+          segments.push(CurveTo(c1x, c1y, c2x, c2y, px, py))
+          cur_x = px
+          cur_y = py
+        }
+        Close =>
+          if has_current {
+            segments.push(Close)
+            cur_x = start_x
+            cur_y = start_y
+          }
+        ArcTo(_, _, _, _) =>
+          raise Unsupported(
+            "custom geometry arc in \{context.part}, object \{shape_id}",
+          )
+      }
+    }
+    let fill_enabled = match path.fill {
+      PathFillNone => false
+      PathFillNorm => true
+      PathFillLighten
+      | PathFillLightenLess
+      | PathFillDarken
+      | PathFillDarkenLess => {
+        approximate(
+          context,
+          "shaded custom path fill in \{context.part}, object \{shape_id}",
+        )
+        true
+      }
+    }
+    if !segments.is_empty() {
+      subpaths.push((segments, fill_enabled, path.stroke))
+    }
+  }
+  subpaths
+}
+
+///|
+fn connector_subpaths(
+  context : SlideContext,
+  geometry : @slide.Geometry?,
+  width : Double,
+  height : Double,
+  connector_id : Int32,
+) -> Array[(Array[@pagelayout.PathSegment], Bool, Bool)] raise {
+  match geometry {
+    None | Some(Preset(Line | StraightConnector1, _)) =>
+      [([MoveTo(0.0, 0.0), LineTo(width, height)], false, true)]
+    Some(Preset(LineInv, _)) =>
+      [([MoveTo(0.0, height), LineTo(width, 0.0)], false, true)]
+    Some(Preset(BentConnector2, _)) =>
+      [
+        (
+          [MoveTo(0.0, 0.0), LineTo(width, 0.0), LineTo(width, height)],
+          false,
+          true,
+        ),
+      ]
+    Some(Preset(BentConnector3, adjusts)) => {
+      let adj1 = adjust_fraction(adjusts, "adj1", 0.5, min=0.0, max=1.0)
+      let mid_x = width * adj1
+      [
+        (
+          [
+            MoveTo(0.0, 0.0),
+            LineTo(mid_x, 0.0),
+            LineTo(mid_x, height),
+            LineTo(width, height),
+          ],
+          false,
+          true,
+        ),
+      ]
+    }
+    Some(Preset(CurvedConnector2, _)) =>
+      [
+        (
+          [
+            MoveTo(0.0, 0.0),
+            CurveTo(
+              width * CIRCLE_BEZIER_K,
+              0.0,
+              width,
+              height * (1.0 - CIRCLE_BEZIER_K),
+              width,
+              height,
+            ),
+          ],
+          false,
+          true,
+        ),
+      ]
+    Some(Preset(CurvedConnector3, adjusts)) => {
+      let adj1 = adjust_fraction(adjusts, "adj1", 0.5, min=0.0, max=1.0)
+      let mid_x = width * adj1
+      let half_y = height * 0.5
+      [
+        (
+          [
+            MoveTo(0.0, 0.0),
+            CurveTo(
+              mid_x * CIRCLE_BEZIER_K,
+              0.0,
+              mid_x,
+              half_y * (1.0 - CIRCLE_BEZIER_K),
+              mid_x,
+              half_y,
+            ),
+            CurveTo(
+              mid_x,
+              half_y * (1.0 + CIRCLE_BEZIER_K),
+              width - (width - mid_x) * CIRCLE_BEZIER_K,
+              height,
+              width,
+              height,
+            ),
+          ],
+          false,
+          true,
+        ),
+      ]
+    }
+    Some(Custom(custom)) =>
+      custom_geometry_subpaths(context, custom, width, height, connector_id)
+    _ =>
+      raise Unsupported(
+        "unimplemented connector in \{context.part}, object \{connector_id}",
+      )
+  }
+}
+
+///|
 fn draw_shape(
   context : SlideContext,
   shape : @slide.Shape,
@@ -300,9 +692,35 @@ fn draw_shape_content(
         raise InvalidPresentation("shape \{shape.id} has no position")
       }
       let (width, height) = begin_transform(ops, transform)
-      let segments : Array[@pagelayout.PathSegment] = match shape.geometry {
-        None | Some(Preset(Rect, _)) => [Rectangle(0, 0, width, height)]
-        Some(Preset(Line, _)) => [MoveTo(0, 0), LineTo(width, height)]
+      let subpaths : Array[(Array[@pagelayout.PathSegment], Bool, Bool)] = match
+        shape.geometry {
+        None | Some(Preset(Rect, _)) =>
+          [([Rectangle(0.0, 0.0, width, height)], true, true)]
+        Some(Preset(Line | StraightConnector1, _)) =>
+          [([MoveTo(0.0, 0.0), LineTo(width, height)], true, true)]
+        Some(Preset(LineInv, _)) =>
+          [([MoveTo(0.0, height), LineTo(width, 0.0)], true, true)]
+        Some(Preset(RoundRect, adjusts)) =>
+          [(round_rect_segments(width, height, adjusts), true, true)]
+        Some(Preset(Ellipse, _)) =>
+          [(ellipse_segments(width, height), true, true)]
+        Some(Preset(Triangle, adjusts)) =>
+          [(triangle_segments(width, height, adjusts), true, true)]
+        Some(Preset(RtTriangle, _)) =>
+          [(rt_triangle_segments(width, height), true, true)]
+        Some(Preset(Diamond, _)) =>
+          [(diamond_segments(width, height), true, true)]
+        Some(Custom(custom)) =>
+          custom_geometry_subpaths(context, custom, width, height, shape.id) catch {
+            Unsupported(feature) => {
+              guard shape.text_body is Some(body) && has_text(body) else {
+                raise Unsupported(feature)
+              }
+              approximate(context, feature)
+              [([Rectangle(0.0, 0.0, width, height)], true, true)]
+            }
+            error => raise error
+          }
         _ => {
           let feature = "shape geometry in \{context.part}, object \{shape.id}"
           // A shape with text is painted as its bounding box, so light text
@@ -311,10 +729,27 @@ fn draw_shape_content(
             raise Unsupported(feature)
           }
           approximate(context, feature)
-          [Rectangle(0, 0, width, height)]
+          [([Rectangle(0.0, 0.0, width, height)], true, true)]
         }
       }
-      paint_path(context, ops, segments, shape.fill, shape.stroke)
+      for subpath in subpaths {
+        let (segments, fill_enabled, stroke_enabled) = subpath
+        paint_path(
+          context,
+          ops,
+          segments,
+          if fill_enabled {
+            shape.fill
+          } else {
+            None
+          },
+          if stroke_enabled {
+            shape.stroke
+          } else {
+            None
+          },
+        )
+      }
       if shape.text_body is Some(body) {
         draw_text(context, body, width, height, ops)
       }
@@ -332,11 +767,17 @@ fn draw_shape_content(
         raise InvalidPresentation("picture has no position")
       }
       let (width, height) = begin_transform(ops, transform)
-      match picture.geometry {
-        None | Some(Preset(Rect, _)) => ()
-        // The picture keeps its rectangular frame.
-        _ =>
+      let clip_segments : Array[@pagelayout.PathSegment] = match
+        picture.geometry {
+        None | Some(Preset(Rect, _)) => [Rectangle(0.0, 0.0, width, height)]
+        Some(Preset(RoundRect, adjusts)) =>
+          round_rect_segments(width, height, adjusts)
+        Some(Preset(Ellipse, _)) => ellipse_segments(width, height)
+        // Other clipping shapes keep a rectangular frame.
+        _ => {
           approximate(context, "picture clipping geometry in \{context.part}")
+          [Rectangle(0.0, 0.0, width, height)]
+        }
       }
       let fill = picture.blip_fill
       if fill.fill_mode is Tile(_) {
@@ -349,9 +790,14 @@ fn draw_shape_content(
           "picture relationship \{fill.embed_id} is missing",
         )
       }
-      let image = context.pkg.require_part(
-        @opc.resolve_target(context.part, rel.target, Internal),
+      let image_part_name = @opc.resolve_target(
+        context.part,
+        rel.target,
+        Internal,
       )
+      guard context.pkg.part_by_name(image_part_name) is Some(image) else {
+        raise InvalidPresentation("picture part \{image_part_name} is missing")
+      }
       let crop = fill.src_rect
       let left = crop.map(crop => crop.left.value() / 100.0).unwrap_or(0.0)
       let top = crop.map(crop => crop.top.value() / 100.0).unwrap_or(0.0)
@@ -363,7 +809,7 @@ fn draw_shape_content(
       let scaled_w = width / (1.0 - left - right)
       let scaled_h = height / (1.0 - top - bottom)
       ops.push(Save)
-      ops.push(Clip([Rectangle(0, 0, width, height)], NonZero))
+      ops.push(Clip(clip_segments, NonZero))
       ops.push(Alpha(1, 1))
       ops.push(
         Image({
@@ -376,13 +822,7 @@ fn draw_shape_content(
         }),
       )
       ops.push(Restore)
-      paint_path(
-        context,
-        ops,
-        [Rectangle(0, 0, width, height)],
-        None,
-        picture.stroke,
-      )
+      paint_path(context, ops, clip_segments, None, picture.stroke)
       ops.push(Restore)
     }
     Group(group) => {
@@ -416,10 +856,33 @@ fn draw_shape_content(
       if shape.resolve_alternate_content() is Some(resolved) {
         draw_shape(context, resolved, ops)
       }
-    Connector(connector) =>
-      raise Unsupported(
-        "unimplemented connector in \{context.part}, object \{connector.id}",
+    Connector(connector) => {
+      if connector.effects is Some(effects) &&
+        effects != @oxml.EffectList::empty() {
+        approximate(
+          context,
+          "connector effects in \{context.part}, object \{connector.id}",
+        )
+      }
+      guard connector.transform is Some(transform) else {
+        raise InvalidPresentation("connector \{connector.id} has no position")
+      }
+      let (width, height) = begin_transform(ops, transform)
+      let subpaths = connector_subpaths(
+        context,
+        connector.geometry,
+        width,
+        height,
+        connector.id,
       )
+      for subpath in subpaths {
+        let (segments, _, stroke_enabled) = subpath
+        if stroke_enabled {
+          paint_path(context, ops, segments, None, connector.stroke)
+        }
+      }
+      ops.push(Restore)
+    }
     GraphicFrame(frame) => {
       let kind = match frame.content {
         TableContent(_) => "table"

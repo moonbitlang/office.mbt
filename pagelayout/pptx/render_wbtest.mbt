@@ -299,3 +299,104 @@ test "mc:AlternateContent shapes draw their fallback; custom dashes draw" {
     ),
   )
 }
+
+///|
+test "connectors draw straight, bent, curved and custom paths cleanly" {
+  let shapes = [
+    "<p:cxnSp><p:nvCxnSpPr><p:cNvPr id=\"2\" name=\"Line\"/><p:cNvCxnSpPr/><p:nvPr/></p:nvCxnSpPr><p:spPr><a:xfrm><a:off x=\"127000\" y=\"254000\"/><a:ext cx=\"1270000\" cy=\"0\"/></a:xfrm><a:prstGeom prst=\"line\"><a:avLst/></a:prstGeom><a:ln w=\"25400\"><a:solidFill><a:srgbClr val=\"EC4899\"/></a:solidFill></a:ln></p:spPr></p:cxnSp>",
+    "<p:cxnSp><p:nvCxnSpPr><p:cNvPr id=\"3\" name=\"Inv\"/><p:cNvCxnSpPr/><p:nvPr/></p:nvCxnSpPr><p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"1270000\" cy=\"635000\"/></a:xfrm><a:prstGeom prst=\"lineInv\"><a:avLst/></a:prstGeom><a:ln w=\"0\"><a:solidFill><a:srgbClr val=\"112233\"/></a:solidFill><a:miter lim=\"50000\"/></a:ln></p:spPr></p:cxnSp>",
+    "<p:cxnSp><p:nvCxnSpPr><p:cNvPr id=\"4\" name=\"Elbow\"/><p:cNvCxnSpPr/><p:nvPr/></p:nvCxnSpPr><p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"1270000\" cy=\"635000\"/></a:xfrm><a:prstGeom prst=\"bentConnector3\"><a:avLst><a:gd name=\"adj1\" fmla=\"val 25000\"/></a:avLst></a:prstGeom><a:ln w=\"12700\"><a:solidFill><a:srgbClr val=\"334155\"/></a:solidFill></a:ln></p:spPr></p:cxnSp>",
+    "<p:cxnSp><p:nvCxnSpPr><p:cNvPr id=\"5\" name=\"Curved\"/><p:cNvCxnSpPr/><p:nvPr/></p:nvCxnSpPr><p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"1270000\" cy=\"635000\"/></a:xfrm><a:prstGeom prst=\"curvedConnector3\"><a:avLst/></a:prstGeom><a:ln w=\"12700\"><a:solidFill><a:srgbClr val=\"38BDF8\"/></a:solidFill></a:ln></p:spPr></p:cxnSp>",
+  ].join("")
+  let layout = layout_presentation(source_package([source_slide(shapes)], [0]))
+  assert_eq(layout.unsupported, [])
+  assert_eq(layout.model.validate(), [])
+  guard layout.model.pages[0].items[0] is Graphic(graphic) else {
+    fail("missing graphic")
+  }
+  let paths = graphic.ops.filter_map(op => {
+    match op {
+      Path(path) => Some(path)
+      _ => None
+    }
+  })
+  assert_eq(paths.length(), 4)
+  assert_eq(paths[0].segments, [MoveTo(0.0, 0.0), LineTo(100.0, 0.0)])
+  assert_eq(paths[1].segments, [MoveTo(0.0, 50.0), LineTo(100.0, 0.0)])
+  assert_true(paths[1].stroke_style.width is Hairline)
+  assert_eq(paths[1].stroke_style.miter_limit, 1.0)
+  assert_eq(paths[2].segments, [
+    MoveTo(0.0, 0.0),
+    LineTo(25.0, 0.0),
+    LineTo(25.0, 50.0),
+    LineTo(100.0, 50.0),
+  ])
+  assert_eq(paths[3].segments.length(), 3)
+  assert_true(paths[3].segments[1] is CurveTo(_, _, _, _, _, _))
+  assert_true(paths[3].segments[2] is CurveTo(_, _, _, _, _, _))
+}
+
+///|
+test "roundRect, ellipse, triangle, diamond and custGeom render natively" {
+  let round_rect = "<p:sp><p:nvSpPr><p:cNvPr id=\"2\" name=\"Card\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"2540000\" cy=\"1270000\"/></a:xfrm><a:prstGeom prst=\"roundRect\"><a:avLst><a:gd name=\"adj\" fmla=\"val 10000\"/></a:avLst></a:prstGeom><a:solidFill><a:srgbClr val=\"162033\"/></a:solidFill><a:ln w=\"12700\"><a:solidFill><a:srgbClr val=\"EC4899\"/></a:solidFill></a:ln></p:spPr></p:sp>"
+  let pill = "<p:sp><p:nvSpPr><p:cNvPr id=\"3\" name=\"Pill\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"2540000\" cy=\"508000\"/></a:xfrm><a:prstGeom prst=\"roundRect\"><a:avLst><a:gd name=\"adj\" fmla=\"val 50000\"/></a:avLst></a:prstGeom><a:solidFill><a:srgbClr val=\"EC4899\"/></a:solidFill></p:spPr></p:sp>"
+  let ellipse = "<p:sp><p:nvSpPr><p:cNvPr id=\"4\" name=\"Dot\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"508000\" cy=\"508000\"/></a:xfrm><a:prstGeom prst=\"ellipse\"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val=\"38BDF8\"/></a:solidFill></p:spPr></p:sp>"
+  let triangle = "<p:sp><p:nvSpPr><p:cNvPr id=\"5\" name=\"Tri\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"1270000\" cy=\"635000\"/></a:xfrm><a:prstGeom prst=\"triangle\"><a:avLst><a:gd name=\"adj\" fmla=\"val 25000\"/></a:avLst></a:prstGeom><a:solidFill><a:srgbClr val=\"00FF00\"/></a:solidFill></p:spPr></p:sp>"
+  let diamond = "<p:sp><p:nvSpPr><p:cNvPr id=\"6\" name=\"Dia\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"1270000\" cy=\"635000\"/></a:xfrm><a:prstGeom prst=\"diamond\"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val=\"FFFF00\"/></a:solidFill></p:spPr></p:sp>"
+  let custom = "<p:sp><p:nvSpPr><p:cNvPr id=\"7\" name=\"Curve\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"1270000\" cy=\"635000\"/></a:xfrm><a:custGeom><a:avLst/><a:gdLst/><a:pathLst><a:path w=\"100\" h=\"50\" fill=\"none\"><a:moveTo><a:pt x=\"0\" y=\"0\"/></a:moveTo><a:quadBezTo><a:pt x=\"50\" y=\"50\"/><a:pt x=\"100\" y=\"0\"/></a:quadBezTo></a:path><a:path w=\"100\" h=\"50\" stroke=\"0\"><a:moveTo><a:pt x=\"l\" y=\"t\"/></a:moveTo><a:lnTo><a:pt x=\"r\" y=\"t\"/></a:lnTo><a:lnTo><a:pt x=\"hc\" y=\"b\"/></a:lnTo><a:close/></a:path></a:pathLst></a:custGeom><a:solidFill><a:srgbClr val=\"FFFFFF\"/></a:solidFill><a:ln w=\"12700\"><a:solidFill><a:srgbClr val=\"FF0000\"/></a:solidFill></a:ln></p:spPr></p:sp>"
+  let layout = layout_presentation(
+    source_package(
+      [source_slide(round_rect + pill + ellipse + triangle + diamond + custom)],
+      [0],
+    ),
+  )
+  assert_eq(layout.unsupported, [])
+  assert_eq(layout.model.validate(), [])
+  guard layout.model.pages[0].items[0] is Graphic(graphic) else {
+    fail("missing graphic")
+  }
+  let paths = graphic.ops.filter_map(op => {
+    match op {
+      Path(path) => Some(path)
+      _ => None
+    }
+  })
+  // 5 preset shapes + 2 subpaths in custom geometry
+  assert_eq(paths.length(), 7)
+  // roundRect with adj=10000 on 200x100 => r=10
+  assert_eq(paths[0].segments[0], MoveTo(10.0, 0.0))
+  // pill with adj=50000 on 200x40 => r=20
+  assert_eq(paths[1].segments[0], MoveTo(20.0, 0.0))
+  // ellipse on 40x40 => MoveTo(20, 0) + 4 CurveTo + Close
+  assert_eq(paths[2].segments.length(), 6)
+  assert_eq(paths[2].segments[0], MoveTo(20.0, 0.0))
+  // triangle with adj=25000 on 100x50 => apex at (25, 0)
+  assert_eq(paths[3].segments, [
+    MoveTo(25.0, 0.0),
+    LineTo(100.0, 50.0),
+    LineTo(0.0, 50.0),
+    Close,
+  ])
+  // diamond on 100x50
+  assert_eq(paths[4].segments, [
+    MoveTo(50.0, 0.0),
+    LineTo(100.0, 25.0),
+    LineTo(50.0, 50.0),
+    LineTo(0.0, 25.0),
+    Close,
+  ])
+  // custom subpath 1: fill=none, quadratic elevated to cubic
+  assert_true(paths[5].fill is None)
+  assert_true(paths[5].stroke is Some(_))
+  assert_eq(paths[5].segments.length(), 2)
+  assert_true(paths[5].segments[1] is CurveTo(_, _, _, _, _, _))
+  // custom subpath 2: stroke=0, guide refs l/t/r/hc/b resolved
+  assert_true(paths[6].fill is Some(_))
+  assert_true(paths[6].stroke is None)
+  assert_eq(paths[6].segments, [
+    MoveTo(0.0, 0.0),
+    LineTo(100.0, 0.0),
+    LineTo(50.0, 50.0),
+    Close,
+  ])
+}
