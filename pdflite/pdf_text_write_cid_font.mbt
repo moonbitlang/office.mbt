@@ -11,6 +11,11 @@
 // how a document references an installed CJK face.
 
 ///|
+let pdf_text_cid_font_type0_name : @core.PdfName = pdf_text_static_name(
+  "/CIDFontType0",
+)
+
+///|
 let pdf_text_cid_font_type2_name : @core.PdfName = pdf_text_static_name(
   "/CIDFontType2",
 )
@@ -96,18 +101,31 @@ fn PdfDocument::pdf_text_make_cid_keyed_font(
   ]
   // as for simple fonts, an absent program means the consumer
   // substitutes the face; the widths still govern spacing
-  match pdf_text_fontfile2_number(descriptor.fontfile) {
-    Some(number) =>
+  let is_cid_type0 = match descriptor.fontfile {
+    Some(PdfFontFile2(number)) => {
       descriptor_entries.push(
         (pdf_text_font_file2_key_name, PdfIndirect(number)),
       )
-    None => ()
+      false
+    }
+    Some(PdfFontFile3(number)) => {
+      descriptor_entries.push(
+        (pdf_text_font_file3_key_name, PdfIndirect(number)),
+      )
+      true
+    }
+    _ => false
   }
   let descriptor_number = self.add_object(PdfDictionary(descriptor_entries))
   let system_info = composite.cid_system_info
+  let cid_subtype = if is_cid_type0 {
+    pdf_text_cid_font_type0_name
+  } else {
+    pdf_text_cid_font_type2_name
+  }
   let descendant_entries : Array[(@core.PdfName, @syntax.PdfObject)] = [
     (pdf_text_type_key_name, PdfNameObject(pdf_text_font_name)),
-    (pdf_text_subtype_key_name, PdfNameObject(pdf_text_cid_font_type2_name)),
+    (pdf_text_subtype_key_name, PdfNameObject(cid_subtype)),
     (pdf_text_base_font_key_name, PdfNameObject(composite.cid_basefont)),
     (
       pdf_text_cid_system_info_key_name,
@@ -122,10 +140,14 @@ fn PdfDocument::pdf_text_make_cid_keyed_font(
       pdf_text_dw_key_name,
       pdf_text_integer_of_double(composite.cid_default_width),
     ),
+  ]
+  if !is_cid_type0 {
     // Identity: a CID is its own glyph index, which is what Identity-H
     // encoding means and what a subsetter preserving glyph ids produces
-    (pdf_text_cid_to_gid_map_key_name, PdfNameObject(pdf_text_identity_name)),
-  ]
+    descendant_entries.push(
+      (pdf_text_cid_to_gid_map_key_name, PdfNameObject(pdf_text_identity_name)),
+    )
+  }
   if composite.cid_widths.length() > 0 {
     descendant_entries.push(
       (pdf_text_w_key_name, pdf_text_cid_widths_array(composite.cid_widths)),

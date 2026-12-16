@@ -1388,6 +1388,8 @@ pub fn pdf_setstroke(PdfDrawControl, String) -> Unit raise @core.PdfError
 
 pub fn pdf_setthickness(PdfDrawControl, String) -> Unit raise @core.PdfError
 
+pub fn pdf_sfnt_has_glyph(BytesView, Int32, face_index? : Int32) -> Bool
+
 pub fn pdf_shift_boxes(PdfDocument, ArrayView[Int32], ArrayView[(Double, Double)]) -> PdfDocument raise @core.PdfError
 
 pub fn pdf_shift_boxes_cpdf_order(ArrayView[(Double, Double)], PdfDocument, ArrayView[Int32]) -> PdfDocument raise @core.PdfError
@@ -2745,6 +2747,7 @@ pub fn PdfDocument::direct(Self, @syntax.PdfObject) -> @syntax.PdfObject
 pub fn PdfDocument::draft(Self, @core.PdfName?, Bool, ArrayView[Int32]) -> Self raise @core.PdfError
 pub fn PdfDocument::draw(Self, ArrayView[Int32], ArrayView[PdfDrawOp], struct_tree? : Bool, fast? : Bool, underneath? : Bool, filename? : String, bates? : Int32, bates_pad? : Int32?, time? : @date.PdfStrftimeTime?, add_artifacts? : Bool, role_map? : String) -> Self raise @core.PdfError
 pub fn PdfDocument::draw_special_text_context(Self, Int32, filename? : String, bates? : Int32, bates_pad? : Int32?, time? : @date.PdfStrftimeTime?) -> PdfDrawSpecialTextContext raise @core.PdfError
+pub fn PdfDocument::embed_cid_font_subset(Self, BytesView, face_index? : Int32, basefont_name? : String, ArrayView[Int32]) -> (Int32, PdfVerifiedFontEncoder) raise @core.PdfError
 pub fn PdfDocument::embed_truetype(Self, BytesView, String, ArrayView[Int32], PdfEncoding) -> PdfFontPack raise @core.PdfError
 pub fn PdfDocument::encrypt_128bit(Self, BytesView, BytesView, ArrayView[@crypt_core.PdfPermission], file_id? : BytesView) -> Self raise @core.PdfError
 pub fn PdfDocument::encrypt_128bit_aesv2_with_iv_provider(Self, BytesView, BytesView, ArrayView[@crypt_core.PdfPermission], (Int32, Int32, Int32) -> Bytes raise @core.PdfError, encrypt_metadata? : Bool, file_id? : BytesView) -> Self raise @core.PdfError
@@ -3050,6 +3053,7 @@ pub fn PdfDocument::twoup_stack(Self, fast? : Bool, process_struct_tree? : Bool)
 pub fn PdfDocument::typeset_table_of_contents(Self, PdfTocFontSource, Double, BytesView, Bool, Bool, Bool, subformat? : PdfUASubformat?) -> Self raise @core.PdfError
 pub fn PdfDocument::upright(Self, ArrayView[Int32], fast? : Bool) -> Self raise @core.PdfError
 pub fn PdfDocument::upright_pages(Self, ArrayView[Int32], fast? : Bool) -> Self raise @core.PdfError
+pub fn PdfDocument::verified_font_encoder(Self, @syntax.PdfObject) -> PdfVerifiedFontEncoder raise @core.PdfError
 pub fn PdfDocument::version(Self) -> (Int32, Int32)
 pub fn PdfDocument::vflip_pdf(Self, ArrayView[Int32], fast? : Bool) -> Self raise @core.PdfError
 pub fn PdfDocument::viewer_preference_item(Self, @core.PdfName) -> String
@@ -3473,12 +3477,14 @@ pub fn PdfFont::content_text_layout_of_tj_array(Self, ArrayView[@syntax.PdfObjec
 pub fn PdfFont::content_width_of_charcode(Self, Int32) -> (Double, Double, Double)
 pub fn PdfFont::debug_name(Self) -> String
 pub fn PdfFont::embedded_fontfile_number(Self) -> Int32?
+pub fn PdfFont::encode_text_charcode(Self, Int32) -> Bytes raise @core.PdfError
 #deprecated
 pub fn PdfFont::equal(Self, Self) -> Bool
 pub fn PdfFont::is_identity_h(Self) -> Bool
 pub fn PdfFont::is_identity_v(Self) -> Bool
 #deprecated
 pub fn PdfFont::not_equal(Self, Self) -> Bool
+pub fn PdfFont::text_charcode_spans(Self, BytesView) -> Array[PdfTextCharcodeSpan] raise @core.PdfError
 pub fn PdfFont::text_extractor(Self) -> PdfTextExtractor
 #deprecated
 pub fn PdfFont::to_json(Self) -> @json.Json
@@ -3953,6 +3959,13 @@ pub fn PdfStreamPredictor::to_json(Self) -> @json.Json
 pub fn PdfStreamPredictor::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct PdfTextCharcodeSpan {
+  charcode : Int32
+  start_byte : Int32
+  end_byte : Int32
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct PdfTextExtractor {
   font : PdfFont
 }
@@ -4079,6 +4092,14 @@ pub fn PdfUASubformat::not_equal(Self, Self) -> Bool
 pub fn PdfUASubformat::to_json(Self) -> @json.Json
 #deprecated
 pub fn PdfUASubformat::to_repr(Self) -> @debug.Repr
+
+pub struct PdfVerifiedFontEncoder {
+  // private fields
+}
+pub fn PdfVerifiedFontEncoder::encode(Self, Int32) -> (Int32, Double)?
+pub fn PdfVerifiedFontEncoder::encode_bytes(Self, Int32) -> (Bytes, Double)?
+pub fn PdfVerifiedFontEncoder::font(Self) -> PdfFont
+pub fn PdfVerifiedFontEncoder::is_type3(Self) -> Bool
 
 // Type aliases
 

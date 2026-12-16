@@ -1,0 +1,22 @@
+import {
+  "moonbitlang/pdflite",
+  "moonbitlang/pdflite/content",
+  "moonbitlang/pdflite/content/colour",
+  "moonbitlang/pdflite/core",
+  "moonbitlang/pdflite/geometry",
+  "moonbitlang/pdflite/page",
+  "moonbitlang/pdflite/syntax",
+  "moonbitlang/core/encoding/ascii",
+  "moonbitlang/core/math",
+}
+
+import {
+  "moonbitlang/pdflite",
+  "moonbitlang/pdflite/content",
+  "moonbitlang/pdflite/core",
+  "moonbitlang/pdflite/geometry",
+  "moonbitlang/pdflite/page",
+  "moonbitlang/pdflite/syntax",
+  "moonbitlang/pdflite/textedit",
+  "moonbitlang/core/encoding/ascii",
+} for "test"
