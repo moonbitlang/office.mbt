@@ -105,6 +105,7 @@ pub fn command() -> @argparse.Command {
       pdflite_cmd_labels_command(),
       pdflite_cmd_metadata_command(),
       pdflite_cmd_bookmarks_command(),
+      pdflite_cmd_text_command(),
       Command("rewrite", about="Parse, write, and verify a PDF file.", positionals=[
         PositionArg(
           "input",

@@ -131,6 +131,7 @@ pub async fn execute(options : @argparse.Matches) -> PdfResult {
     "metadata" => pdflite_cmd_metadata_execute(args, passwords~)
     "bookmarks" => pdflite_cmd_bookmarks_execute(args, passwords~)
     "labels" => pdflite_cmd_labels_execute(args, passwords~)
+    "text" => pdflite_cmd_text_execute(args, options, passwords~)
     _ => {
       let input = pdflite_cmd_single_value(args, "input")
       let document = pdflite_cmd_load(input, passwords~)

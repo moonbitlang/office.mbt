@@ -63,7 +63,7 @@ currently deprecated, so do not assume a native launcher is always available.
 | HTML preview | `preview FILE --output OUT.html --json` for DOCX, XLSX or PPTX |
 | Page/slide rendering | `render FILE.docx --output OUT.pdf --json` or `render FILE.pptx --output OUT.svg --json`; optional `--pages RANGE` |
 | Semantic export/import | `dump FILE --json`; `replay DUMP.json --output OUT` |
-| Existing PDFs | `pdf info`, `pdf extract`, `pdf merge`, `pdf metadata`, `pdf bookmarks`, `pdf labels`, `pdf fonts`, `pdf rewrite`, `pdf validate`, `pdf decrypt` |
+| Existing PDFs | `pdf info`, `pdf text`, `pdf extract`, `pdf merge`, `pdf metadata`, `pdf bookmarks`, `pdf labels`, `pdf fonts`, `pdf rewrite`, `pdf validate`, `pdf decrypt` |
 | OOXML fallback | `raw list`, `raw read`, `raw replace`, `raw edit` |
 
 For XLSX batch capability discovery, use `office help schema xlsx.batch/2 --json`.
@@ -255,10 +255,10 @@ is intended, and verify completion before delivering them.
 
 ## Existing PDFs
 
-Use `office pdf` for PDF inspection, page merge/extraction, metadata, bookmarks,
-page labels, font diagnostics, rewrite, validate, and decrypt. Discover with
-`office help pdf --json` and `office pdf <operation> --help`. The old pdflite
-executable has been removed; the pdflite module remains a library.
+Use `office pdf` for PDF inspection, in-place text editing, page merge/extraction,
+metadata, bookmarks, page labels, font diagnostics, rewrite, validate, and
+decrypt. Discover with `office help pdf --json` and `office pdf <operation> --help`.
+The old pdflite executable has been removed; the pdflite module remains a library.
 
 Every PDF command accepts `--json`/`--jsonl` and returns Office envelopes in
 those modes. Reports/exports written through `--output` keep their raw importable

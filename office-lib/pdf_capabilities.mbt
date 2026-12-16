@@ -411,6 +411,77 @@ fn pdf_capability_command() -> CapabilityCommand {
       actions: [],
       output_modes: ["human", "json", "jsonl"],
     },
+    {
+      name: "text inspect",
+      usage: "office pdf text inspect INPUT.pdf [--pages SPEC] [--output REPORT] [--json|--jsonl] [--dry-run] [--overwrite]",
+      result_schema: "office.pdf/1",
+      registry: None,
+      inputs: pdf_capability_inputs([
+        capability_field("input", "path", true, "Input PDF path"),
+        capability_field(
+          "pages", "string", false, "Strict 1-based page specification; default all; order and duplicates preserved",
+        ),
+        capability_field(
+          "output", "path", false, "Optional report/export file; otherwise stdout",
+        ),
+      ]),
+      outputs: pdf_capability_outputs(
+        "Extracted text lines in Page User Space with line_id, editability status, font style profile, and bounding boxes.",
+      ),
+      constraints: [
+        "format=pdf", "Extracted text lines in Page User Space with line_id, editability status, font style profile, and bounding boxes.",
+      ],
+      actions: [],
+      output_modes: ["human", "json", "jsonl"],
+    },
+    {
+      name: "text edit",
+      usage: "office pdf text edit INPUT.pdf OUTPUT.pdf --page PAGE [--line LINE_ID [--char-range START,END] | --bbox MIN_X,MIN_Y,MAX_X,MAX_Y [--iou FLOAT]] --expect TEXT --replace TEXT [--font PATH[#FACE]]... [--no-system-fonts] [--no-shift-trailing] [--json|--jsonl] [--dry-run] [--overwrite]",
+      result_schema: "office.pdf/1",
+      registry: None,
+      inputs: pdf_capability_inputs([
+        capability_field("input", "path", true, "Input PDF path"),
+        capability_field("output", "path", true, "Destination PDF path"),
+        capability_field(
+          "page", "integer", true, "1-based physical page number",
+        ),
+        capability_field(
+          "line", "string", false, "Target line_id from text inspect; conflicts with --bbox",
+        ),
+        capability_field(
+          "char-range", "string", false, "Optional UTF-16 START,END slice within --line",
+        ),
+        capability_field(
+          "bbox", "string", false, "Target Page User Space rectangle MIN_X,MIN_Y,MAX_X,MAX_Y; conflicts with --line",
+        ),
+        capability_field(
+          "iou", "number", false, "Minimum IoU overlap threshold for --bbox (0.05..=1.0, default 0.25)",
+        ),
+        capability_field(
+          "expect", "string", true, "Expected existing text at the target span",
+        ),
+        capability_field(
+          "replace", "string", true, "Replacement text to write in place",
+        ),
+        capability_field(
+          "font", "array(string)", false, "Repeatable fallback TTF/OTF/TTC font path (optional #FACE_INDEX)",
+        ),
+        capability_field(
+          "no-system-fonts", "boolean", false, "Disable probing host system fonts for missing fallback glyphs",
+        ),
+        capability_field(
+          "no-shift-trailing", "boolean", false, "Do not shift trailing characters in the same text line",
+        ),
+      ]),
+      outputs: pdf_capability_outputs(
+        "Surgically rewrites the matched text span in place, reusing verified original glyphs and subset-embedding fallback Type0 CID fonts for missing characters.",
+      ),
+      constraints: [
+        "format=pdf", "Surgically rewrites the matched text span in place, reusing verified original glyphs and subset-embedding fallback Type0 CID fonts for missing characters.",
+      ],
+      actions: [],
+      output_modes: ["human", "json", "jsonl"],
+    },
   ]
   {
     name: "pdf",
@@ -422,7 +493,7 @@ fn pdf_capability_command() -> CapabilityCommand {
     aliases: [],
     inputs: pdf_capability_inputs([
       capability_field(
-        "operation", "string", true, "info, pages, fonts, validate, rewrite, decrypt, extract, merge, metadata, bookmarks, or labels",
+        "operation", "string", true, "info, pages, fonts, text, validate, rewrite, decrypt, extract, merge, metadata, bookmarks, or labels",
       ),
     ]),
     outputs: pdf_capability_outputs(
