@@ -13,6 +13,16 @@ covers changes that have landed on `main` but are not yet published.
   `Archive::copy` in place of the old `read`, `add` and `clone`. Packages that
   import core ZIP directly must opt in to that experimental package in `moon.pkg`.
 
+### moonbitlang/ooxml [0.1.6]
+
+- Adds `Part::payload_equals` to compare bytes without copying the stored
+  payload or exposing its mutable buffer.
+
+### moonbitlang/pptx [0.4.1]
+
+- Image deduplication now compares candidate media parts in place using
+  `moonbitlang/ooxml` 0.1.6. Identical images still share one media part.
+
 ### moonbitlang/office [0.3.6]
 
 A patch release: adds `office pdf text inspect` and `office pdf text edit` for
