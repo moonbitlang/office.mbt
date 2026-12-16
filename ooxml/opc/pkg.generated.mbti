@@ -135,6 +135,7 @@ pub fn Part::bytes(Self) -> FixedArray[Byte]
 pub fn Part::clone(Self) -> Self
 pub fn Part::new(String, String, FixedArray[Byte]) -> Self raise OpcError
 pub fn Part::output(Self, &Logger) -> Unit
+pub fn Part::payload_equals(Self, FixedArray[Byte]) -> Bool
 pub fn Part::text(Self) -> String raise OpcError
 pub fn Part::to_repr(Self) -> @debug.Repr
 pub fn Part::to_string(Self) -> String

@@ -101,7 +101,7 @@ fn Presentation::media_part_mut(
   for part in self.pkg.parts() {
     if part.content_type == content_type &&
       part.name.has_prefix("/ppt/media/") &&
-      same_bytes(part.bytes(), bytes) {
+      part.payload_equals(bytes) {
       return part.name
     }
   }
@@ -147,17 +147,4 @@ fn Presentation::image_relationship_mut(
   }
   self.write_rels_for_part(slide_name, rels)
   rid
-}
-
-///|
-fn same_bytes(a : FixedArray[Byte], b : FixedArray[Byte]) -> Bool {
-  if a.length() != b.length() {
-    return false
-  }
-  for i in 0..<a.length() {
-    if a[i] != b[i] {
-      return false
-    }
-  }
-  true
 }

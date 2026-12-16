@@ -8,6 +8,21 @@ fn media_part_names(prs : @presentation.Presentation) -> Array[String] {
 }
 
 ///|
+test "embed_image_mut: same-size images need an exact payload match" {
+  let prs = @presentation.Presentation::new()
+  let _ = prs.add_slide_mut(0)
+  let bytes = fake_png()
+  let first = prs.embed_image_mut(0, bytes)
+  // Change only the last byte of the caller's buffer.
+  let last = bytes.length() - 1
+  bytes[last] = bytes[last] ^ b'\x01'
+  let second = prs.embed_image_mut(0, bytes)
+  let again = prs.embed_image_mut(0, fake_png())
+  debug_inspect((first != second, first == again), content="(true, true)")
+  debug_inspect(media_part_names(prs).length(), content="2")
+}
+
+///|
 test "embed_image_mut: one media part per distinct image, one rel per slide" {
   let prs = @presentation.Presentation::new()
   let _ = prs.add_slide_mut(0)

@@ -44,6 +44,20 @@ pub fn Part::bytes(self : Part) -> FixedArray[Byte] {
 }
 
 ///|
+/// Compare the payload without copying it or exposing the part's storage.
+///
+/// ```mbt check
+/// test {
+///   let part = @opc.Part::new("/a.bin", "application/octet-stream", [b'a'])
+///   assert_true(part.payload_equals([b'a']))
+///   assert_false(part.payload_equals([]))
+/// }
+/// ```
+pub fn Part::payload_equals(self : Part, bytes : FixedArray[Byte]) -> Bool {
+  self.bytes == bytes
+}
+
+///|
 /// Decode the payload as UTF-8 text. Raises `MalformedPackage` if the bytes
 /// are not valid UTF-8. Convenience for the many OPC parts that hold XML.
 pub fn Part::text(self : Part) -> String raise OpcError {
