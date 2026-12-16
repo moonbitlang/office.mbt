@@ -1,10 +1,13 @@
 import {
   "moonbitlang/pdflite" @pdf,
   "moonbitlang/pdflite/core",
+  "moonbitlang/pdflite/geometry",
   "moonbitlang/pdflite/page/spec" @pagespec,
+  "moonbitlang/pdflite/textedit",
   "moonbitlang/core/async/fs",
   "moonbitlang/core/argparse",
   "moonbitlang/core/json",
+  "moonbitlang/core/string",
   "moonbitlang/core/encoding/base64",
   "moonbitlang/core/encoding/utf8",
 }

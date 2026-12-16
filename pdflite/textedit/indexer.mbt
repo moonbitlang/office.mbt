@@ -1,0 +1,1124 @@
+///|
+let max_form_xobject_depth : Int32 = 16
+
+///|
+let tj_word_space_min_thousandths : Double = -180.0
+
+///|
+let tj_column_break_thousandths : Double = -1500.0
+
+///|
+priv enum StreamOwner {
+  PageRoot
+  FormInvocation(
+    parent_stream_idx~ : Int32,
+    do_op_index~ : Int32,
+    form_stream~ : @syntax.PdfStream,
+  )
+}
+
+///|
+priv struct IndexedStream {
+  owner : StreamOwner
+  mut resources : @syntax.PdfObject
+  mut ops : Array[@content.PdfContentOp]
+}
+
+///|
+priv enum AtomSource {
+  RealChar(op_index~ : Int32, tj_elem_index~ : Int32, start_byte~ : Int32)
+  VirtualSpace(op_index~ : Int32, tj_elem_index~ : Int32)
+}
+
+///|
+priv struct IndexedAtom {
+  source : AtomSource
+  utf16_start : Int32
+  utf16_end : Int32
+  bbox : @geometry.PdfRectangle
+  baseline_pt : @geometry.Point2
+  advance_local_x : Double
+}
+
+///|
+priv struct PendingAtom {
+  source : AtomSource
+  text : String
+  bbox : @geometry.PdfRectangle
+  baseline_pt : @geometry.Point2
+  advance_local_x : Double
+}
+
+///|
+priv struct IndexedLine {
+  public_line : EditableTextLine
+  stream_idx : Int32
+  flow_chain_id : Int32
+  font_res_name : @core.PdfName
+  font_obj : @syntax.PdfObject
+  parsed_font : @pdflite.PdfFont
+  font_size_local : Double
+  user_scale : Double
+  horizontal_scaling : Double
+  character_spacing : Double
+  word_spacing : Double
+  atoms : Array[IndexedAtom]
+}
+
+///|
+priv struct PageIndex {
+  page_number : Int32
+  page : @page.PdfPage
+  streams : Array[IndexedStream]
+  lines : Array[IndexedLine]
+}
+
+///|
+priv struct GraphicsFrame {
+  ctm : @geometry.TransformMatrix
+  fill_colour : @colour.PdfContentColour?
+}
+
+///|
+fn pdf_key(text : String) -> @core.PdfName {
+  @core.pdf_name_of_bytes(@ascii.encode(text))
+}
+
+///|
+fn rect_of_quad(box : @pdflite.PdfContentBoundingBox) -> @geometry.PdfRectangle {
+  let min_x = box.x0.min(box.x1).min(box.x2).min(box.x3)
+  let max_x = box.x0.max(box.x1).max(box.x2).max(box.x3)
+  let min_y = box.y0.min(box.y1).min(box.y2).min(box.y3)
+  let max_y = box.y0.max(box.y1).max(box.y2).max(box.y3)
+  { min_x, min_y, max_x, max_y, }
+}
+
+///|
+fn rect_union(
+  a : @geometry.PdfRectangle,
+  b : @geometry.PdfRectangle,
+) -> @geometry.PdfRectangle {
+  {
+    min_x: a.min_x.min(b.min_x),
+    min_y: a.min_y.min(b.min_y),
+    max_x: a.max_x.max(b.max_x),
+    max_y: a.max_y.max(b.max_y),
+  }
+}
+
+///|
+fn rect_area(r : @geometry.PdfRectangle) -> Double {
+  let w = (r.max_x - r.min_x).max(0.0)
+  let h = (r.max_y - r.min_y).max(0.0)
+  w * h
+}
+
+///|
+fn rect_iou(a : @geometry.PdfRectangle, b : @geometry.PdfRectangle) -> Double {
+  let ix0 = a.min_x.max(b.min_x)
+  let iy0 = a.min_y.max(b.min_y)
+  let ix1 = a.max_x.min(b.max_x)
+  let iy1 = a.max_y.min(b.max_y)
+  let iw = (ix1 - ix0).max(0.0)
+  let ih = (iy1 - iy0).max(0.0)
+  let inter = iw * ih
+  if inter <= 0.0 {
+    return 0.0
+  }
+  let union_area = rect_area(a) + rect_area(b) - inter
+  if union_area <= 0.0 {
+    0.0
+  } else {
+    inter / union_area
+  }
+}
+
+///|
+fn codepoints_to_string(codepoints : ArrayView[Int32]) -> (String, Bool) {
+  let sb = StringBuilder()
+  let mut valid = true
+  for cp in codepoints {
+    if cp <= 0 {
+      valid = false
+    } else {
+      match cp.to_char() {
+        Some(ch) => sb.write_char(ch)
+        None => {
+          valid = false
+          sb.write_char('\uFFFD')
+        }
+      }
+    }
+  }
+  (sb.to_string(), valid)
+}
+
+///|
+fn is_cjk_joinable_str(s : String) -> Bool {
+  for ch in s {
+    let cp = ch.to_int()
+    if (cp >= 0x3000 && cp <= 0x30FF) ||
+      (cp >= 0x31C0 && cp <= 0x31FF) ||
+      (cp >= 0x3400 && cp <= 0x9FFF) ||
+      (cp >= 0xF900 && cp <= 0xFAFF) {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn lookup_font_in_resources(
+  doc : @pdflite.PdfDocument,
+  resources : @syntax.PdfObject,
+  font_name : @core.PdfName,
+) -> @syntax.PdfObject? {
+  guard doc.lookup_direct(pdf_key("/Font"), resources) is Some(fonts_dict) else {
+    return None
+  }
+  match fonts_dict {
+    PdfDictionary(_) =>
+      match fonts_dict.lookup_immediate(font_name) {
+        Some(raw) => Some(raw)
+        None => doc.lookup_direct(font_name, fonts_dict)
+      }
+    _ => None
+  }
+}
+
+///|
+fn lookup_form_xobject(
+  doc : @pdflite.PdfDocument,
+  resources : @syntax.PdfObject,
+  xobj_name : @core.PdfName,
+) -> (Int32, @syntax.PdfStream, @syntax.PdfObject, @geometry.TransformMatrix)? {
+  guard doc.lookup_direct(pdf_key("/XObject"), resources) is Some(xobjs_dict) else {
+    return None
+  }
+  guard xobjs_dict is PdfDictionary(_) &&
+    xobjs_dict.lookup_immediate(xobj_name) is Some(PdfIndirect(obj_num)) else {
+    return None
+  }
+  guard doc.direct(PdfIndirect(obj_num)) is PdfStreamObject(stream) else {
+    return None
+  }
+  guard doc.lookup_direct(pdf_key("/Subtype"), stream.dictionary)
+    is Some(PdfNameObject(subtype)) &&
+    subtype == pdf_key("/Form") else {
+    return None
+  }
+  let form_resources = match
+    doc.lookup_direct(pdf_key("/Resources"), stream.dictionary) {
+    Some(res) => res
+    None => resources
+  }
+  let number_of = (obj : @syntax.PdfObject) => {
+    match doc.direct(obj) {
+      PdfInteger(i) => Some(i.to_double())
+      PdfReal(r) | PdfExactReal(r) => Some(r)
+      _ => None
+    }
+  }
+  let form_matrix = match
+    doc.lookup_direct(pdf_key("/Matrix"), stream.dictionary) {
+    Some(PdfArray([a, b, c, d, e, f])) =>
+      match
+        (
+          number_of(a),
+          number_of(b),
+          number_of(c),
+          number_of(d),
+          number_of(e),
+          number_of(f),
+        ) {
+        (Some(a), Some(b), Some(c), Some(d), Some(e), Some(f)) =>
+          @geometry.TransformMatrix::{ a, b, c, d, e, f, }
+        _ => @geometry.transform_identity_matrix
+      }
+    _ => @geometry.transform_identity_matrix
+  }
+  Some((obj_num, stream, form_resources, form_matrix))
+}
+
+///|
+fn place_single_char(
+  font : @pdflite.PdfFont,
+  charcode : Int32,
+  byte_len : Int32,
+  ctm : @geometry.TransformMatrix,
+  text_matrix : @geometry.TransformMatrix,
+  font_size : Double,
+  horizontal_scaling : Double,
+  character_spacing : Double,
+  word_spacing : Double,
+  rise : Double,
+) -> (
+  @geometry.PdfRectangle,
+  @geometry.Point2,
+  Double,
+  @geometry.TransformMatrix,
+) {
+  let divisor = match font {
+    PdfFontSimple({ fonttype: PdfType3(_), .. }) => 1.0
+    _ => 1000.0
+  }
+  let extra = font.content_extra_metrics()
+  let ascent = extra.0 / divisor
+  let descent = extra.1 / divisor
+  let vertical = font.content_is_vertical()
+  let w_triple = font.content_width_of_charcode(charcode)
+  let width_em = w_triple.0 / divisor
+  let pvx = w_triple.1 / divisor
+  let pvy = w_triple.2 / divisor
+  let params = @geometry.TransformMatrix::{
+    a: font_size * horizontal_scaling,
+    b: 0.0,
+    c: 0.0,
+    d: font_size,
+    e: 0.0,
+    f: rise,
+  }
+  let render_m = @geometry.transform_matrix_compose(
+    ctm,
+    @geometry.transform_matrix_compose(text_matrix, params),
+  )
+  let p0 = render_m.apply(@geometry.point2(pvx, descent - pvy))
+  let p1 = render_m.apply(@geometry.point2(pvx, ascent - pvy))
+  let p2 = render_m.apply(@geometry.point2(width_em + pvx, ascent - pvy))
+  let p3 = render_m.apply(@geometry.point2(width_em + pvx, descent - pvy))
+  let bbox = rect_of_quad({
+    x0: p0.x,
+    y0: p0.y,
+    x1: p1.x,
+    y1: p1.y,
+    x2: p2.x,
+    y2: p2.y,
+    x3: p3.x,
+    y3: p3.y,
+  })
+  let baseline_pt = render_m.apply(@geometry.point2(0.0, 0.0))
+  let (adv_x, adv_y) = if vertical {
+    (0.0, width_em * font_size + character_spacing + word_spacing)
+  } else {
+    let ws = if byte_len == 1 && charcode == 32 { word_spacing } else { 0.0 }
+    ((width_em * font_size + character_spacing + ws) * horizontal_scaling, 0.0)
+  }
+  let next_tm = @geometry.transform_matrix_compose(
+    text_matrix,
+    @geometry.transform_translate(adv_x, adv_y),
+  )
+  (bbox, baseline_pt, adv_x, next_tm)
+}
+
+///|
+fn flush_pending_line(
+  lines : Array[IndexedLine],
+  page_number : Int32,
+  stream_idx : Int32,
+  in_form : Bool,
+  flow_chain_id : Int32,
+  font_res_name : @core.PdfName?,
+  font_obj : @syntax.PdfObject?,
+  parsed_font : @pdflite.PdfFont?,
+  font_size_local : Double,
+  horizontal_scaling : Double,
+  character_spacing : Double,
+  word_spacing : Double,
+  fill_colour : @colour.PdfContentColour?,
+  ctm : @geometry.TransformMatrix,
+  line_start_tm : @geometry.TransformMatrix,
+  unmapped_seen : Bool,
+  pending : Array[PendingAtom],
+) -> Unit {
+  if pending.is_empty() {
+    return
+  }
+  guard font_res_name is Some(f_name) &&
+    font_obj is Some(f_obj) &&
+    parsed_font is Some(font) else {
+    pending.clear()
+    return
+  }
+  // Trim trailing virtual space if a column break occurred right after a medium adjustment
+  let atoms : Array[IndexedAtom] = Array(capacity=pending.length())
+  let sb = StringBuilder()
+  let mut utf16_pos = 0
+  let mut bbox = pending[0].bbox
+  for item in pending {
+    let start = utf16_pos
+    let end = start + item.text.length()
+    utf16_pos = end
+    sb.write_string(item.text)
+    bbox = rect_union(bbox, item.bbox)
+    atoms.push({
+      source: item.source,
+      utf16_start: start,
+      utf16_end: end,
+      bbox: item.bbox,
+      baseline_pt: item.baseline_pt,
+      advance_local_x: item.advance_local_x,
+    })
+  }
+  let full_text = sb.to_string()
+  if full_text.is_empty() {
+    pending.clear()
+    return
+  }
+  let combined = @geometry.transform_matrix_compose(ctm, line_start_tm)
+  let det = combined.a * combined.d - combined.b * combined.c
+  let unit_x = @math.hypot(combined.a, combined.b)
+  let unit_y = @math.hypot(combined.c, combined.d)
+  let user_scale = if unit_y > 0.000001 { unit_y } else { unit_x.max(1.0) }
+  let font_size_user = font_size_local.abs() * user_scale
+  let baseline_angle_rad = @math.atan2(combined.b, combined.a)
+  let status = match font {
+    PdfFontSimple({ fonttype: PdfType3(_), .. }) => ReadOnlyType3Font
+    _ =>
+      if font.content_is_vertical() ||
+        det.abs() < 0.000001 ||
+        font_size_local <= 0.0 ||
+        horizontal_scaling <= 0.0 {
+        ReadOnlyVerticalOrDegenerateMatrix
+      } else if unmapped_seen {
+        ReadOnlyUnmappedEncoding
+      } else {
+        Editable
+      }
+  }
+  let first_op = match atoms[0].source {
+    RealChar(op_index~, ..) | VirtualSpace(op_index~, ..) => op_index
+  }
+  let last_op = match atoms[atoms.length() - 1].source {
+    RealChar(op_index~, ..) | VirtualSpace(op_index~, ..) => op_index
+  }
+  let line_index = lines.length()
+  let line_id = "p\{page_number}:s\{stream_idx}:o\{first_op}-\{last_op}:l\{line_index}"
+  let font_profile = build_font_style_profile(font, full_text)
+  let public_line = EditableTextLine::{
+    page: page_number,
+    line_id,
+    bbox,
+    baseline_origin: atoms[0].baseline_pt,
+    baseline_angle_rad,
+    text: full_text,
+    font_size_user,
+    font_profile,
+    fill_colour,
+    in_form_xobject: in_form,
+    status,
+  }
+  lines.push({
+    public_line,
+    stream_idx,
+    flow_chain_id,
+    font_res_name: f_name,
+    font_obj: f_obj,
+    parsed_font: font,
+    font_size_local,
+    user_scale,
+    horizontal_scaling,
+    character_spacing,
+    word_spacing,
+    atoms,
+  })
+  pending.clear()
+}
+
+///|
+fn index_stream_recursive(
+  doc : @pdflite.PdfDocument,
+  page_number : Int32,
+  streams : Array[IndexedStream],
+  lines : Array[IndexedLine],
+  owner : StreamOwner,
+  resources : @syntax.PdfObject,
+  raw_stream_objs : ArrayView[@syntax.PdfObject],
+  initial_ctm : @geometry.TransformMatrix,
+  initial_fill : @colour.PdfContentColour?,
+  depth : Int32,
+  flow_counter : Ref[Int32],
+) -> Unit raise @core.PdfError {
+  let ops = doc.parse_content_ops_with_resources(resources, raw_stream_objs)
+  let stream_idx = streams.length()
+  let in_form = !(owner is PageRoot)
+  streams.push({ owner, resources, ops, })
+  let gstack : Array[GraphicsFrame] = []
+  let mut ctm = initial_ctm
+  let mut fill_colour = initial_fill
+  let mut text_state = @pdflite.pdf_content_initial_operator_state(
+      0.0, 0.0, 1000.0, 1000.0,
+    ).text_state
+  let mut active_font_name : @core.PdfName? = None
+  let mut active_font_obj : @syntax.PdfObject? = None
+  let mut active_font : @pdflite.PdfFont? = None
+  let font_cache : Map[String, (@syntax.PdfObject, @pdflite.PdfFont)] = Map([])
+  let pending : Array[PendingAtom] = []
+  let mut line_start_tm = @geometry.transform_identity_matrix
+  let mut line_unmapped = false
+  let mut current_flow_id = flow_counter.val
+  let flush = () => {
+    flush_pending_line(
+      lines,
+      page_number,
+      stream_idx,
+      in_form,
+      current_flow_id,
+      active_font_name,
+      active_font_obj,
+      active_font,
+      text_state.font_size,
+      text_state.horizontal_scaling,
+      text_state.character_spacing,
+      text_state.word_spacing,
+      fill_colour,
+      ctm,
+      line_start_tm,
+      line_unmapped,
+      pending,
+    )
+    line_unmapped = false
+  }
+  let break_flow = () => {
+    flush()
+    flow_counter.val += 1
+    current_flow_id = flow_counter.val
+  }
+  let push_string_bytes = (
+    op_index : Int32,
+    tj_elem_index : Int32,
+    bytes : Bytes,
+  ) => {
+    guard active_font is Some(font) else { return }
+    let spans = font.text_charcode_spans(bytes) catch {
+      _ => {
+        if pending.is_empty() {
+          line_start_tm = text_state.text_matrix
+        }
+        line_unmapped = true
+        return
+      }
+    }
+    let extractor = font.text_extractor()
+    for span in spans {
+      if pending.is_empty() {
+        line_start_tm = text_state.text_matrix
+      }
+      let slice = bytes[span.start_byte:span.end_byte].to_owned()
+      let (decoded, ok) = try extractor.codepoints_of_text(slice) catch {
+        _ => ("", false)
+      } noraise {
+        cps =>
+          if cps.is_empty() && slice.length() > 0 {
+            ("\uFFFD", false)
+          } else {
+            codepoints_to_string(cps)
+          }
+      }
+      if !ok {
+        line_unmapped = true
+      }
+      let (bbox, baseline_pt, adv_x, next_tm) = place_single_char(
+        font,
+        span.charcode,
+        span.end_byte - span.start_byte,
+        ctm,
+        text_state.text_matrix,
+        text_state.font_size,
+        text_state.horizontal_scaling,
+        text_state.character_spacing,
+        text_state.word_spacing,
+        text_state.rise,
+      )
+      text_state = { ..text_state, text_matrix: next_tm, }
+      pending.push({
+        source: RealChar(op_index~, tj_elem_index~, start_byte=span.start_byte),
+        text: decoded,
+        bbox,
+        baseline_pt,
+        advance_local_x: adv_x,
+      })
+    }
+  }
+  for op_index, op in ops {
+    match op {
+      Op_q => {
+        flush()
+        gstack.push({ ctm, fill_colour, })
+      }
+      Op_Q => {
+        flush()
+        if gstack.pop() is Some(saved) {
+          ctm = saved.ctm
+          fill_colour = saved.fill_colour
+        }
+      }
+      Op_cm(m) => {
+        break_flow()
+        ctm = @geometry.transform_matrix_compose(ctm, m)
+      }
+      Op_g(grey) => {
+        flush()
+        fill_colour = Some(PdfContentGrey(grey))
+      }
+      Op_rg(r, g, b) => {
+        flush()
+        fill_colour = Some(PdfContentRGB(r, g, b))
+      }
+      Op_k(c, m, y, k) => {
+        flush()
+        fill_colour = Some(PdfContentCMYK(c, m, y, k))
+      }
+      Op_BT | Op_ET | Op_Tm(_) | Op_Td(_, _) | Op_TD(_, _) | Op_Tstar => {
+        break_flow()
+        text_state = text_state.content_apply_text_state_op(op)
+      }
+      Op_Tc(_) | Op_Tw(_) | Op_Tz(_) | Op_TL(_) | Op_Tr(_) | Op_Ts(_) => {
+        flush()
+        text_state = text_state.content_apply_text_state_op(op)
+      }
+      Op_Tf(font_name, _) => {
+        flush()
+        text_state = text_state.content_apply_text_state_op(op)
+        let key = name_of_pdf_name(font_name)
+        match font_cache.get(key) {
+          Some((f_obj, parsed)) => {
+            active_font_name = Some(font_name)
+            active_font_obj = Some(f_obj)
+            active_font = Some(parsed)
+          }
+          None =>
+            match lookup_font_in_resources(doc, resources, font_name) {
+              Some(f_obj) => {
+                let parsed_opt = try doc.read_font(f_obj) catch {
+                  _ => None
+                } noraise {
+                  f => Some(f)
+                }
+                match parsed_opt {
+                  Some(parsed) => {
+                    font_cache[key] = (f_obj, parsed)
+                    active_font_name = Some(font_name)
+                    active_font_obj = Some(f_obj)
+                    active_font = Some(parsed)
+                  }
+                  None => {
+                    active_font_name = None
+                    active_font_obj = None
+                    active_font = None
+                  }
+                }
+              }
+              None => {
+                active_font_name = None
+                active_font_obj = None
+                active_font = None
+              }
+            }
+        }
+      }
+      Op_Tj(bytes) => push_string_bytes(op_index, -1, bytes)
+      Op_quote(bytes) => {
+        break_flow()
+        text_state = text_state.content_apply_text_state_op(Op_Tstar)
+        push_string_bytes(op_index, -1, bytes)
+      }
+      Op_double_quote(aw, ac, bytes) => {
+        break_flow()
+        text_state = text_state
+          .content_apply_text_state_op(Op_Tw(aw))
+          .content_apply_text_state_op(Op_Tc(ac))
+          .content_apply_text_state_op(Op_Tstar)
+        push_string_bytes(op_index, -1, bytes)
+      }
+      Op_TJ(PdfArray(elements)) => {
+        guard active_font is Some(font) else { continue }
+        let vertical = font.content_is_vertical()
+        for elem_idx, elem in elements {
+          match elem {
+            PdfString(bytes) => push_string_bytes(op_index, elem_idx, bytes)
+            PdfReal(adj) | PdfExactReal(adj) => {
+              let (dx, dy) = if vertical {
+                (0.0, -adj / 1000.0 * text_state.font_size)
+              } else {
+                (
+                  -adj /
+                  1000.0 *
+                  text_state.horizontal_scaling *
+                  text_state.font_size,
+                  0.0,
+                )
+              }
+              if !vertical && adj < tj_column_break_thousandths {
+                // Large horizontal jump (> 1.5em): split column without breaking flow_chain_id
+                flush()
+                text_state = {
+                  ..text_state,
+                  text_matrix: @geometry.transform_matrix_compose(
+                    text_state.text_matrix,
+                    @geometry.transform_translate(dx, dy),
+                  ),
+                }
+              } else if !vertical &&
+                adj <= tj_word_space_min_thousandths &&
+                !pending.is_empty() {
+                // Check whether a non-empty string follows in this TJ before next column break
+                let mut next_str : Bytes? = None
+                for look in (elem_idx + 1)..<elements.length() {
+                  match elements[look] {
+                    PdfString(b) if b.length() > 0 => {
+                      next_str = Some(b)
+                      break
+                    }
+                    PdfReal(a) | PdfExactReal(a) if a <
+                      tj_column_break_thousandths => break
+                    PdfInteger(a) if a.to_double() < tj_column_break_thousandths =>
+                      break
+                    _ => ()
+                  }
+                }
+                let prev_text = pending[pending.length() - 1].text
+                let next_cjk = match next_str {
+                  Some(nb) =>
+                    try font.text_extractor().codepoints_of_text(nb) catch {
+                      _ => false
+                    } noraise {
+                      cps => is_cjk_joinable_str(codepoints_to_string(cps).0)
+                    }
+                  None => false
+                }
+                let emit_virtual_space = next_str is Some(_) &&
+                  !(is_cjk_joinable_str(prev_text) && next_cjk)
+                let before_pt = @geometry.transform_matrix_compose(
+                  ctm,
+                  text_state.text_matrix,
+                ).apply(@geometry.point2(0.0, 0.0))
+                let next_tm = @geometry.transform_matrix_compose(
+                  text_state.text_matrix,
+                  @geometry.transform_translate(dx, dy),
+                )
+                let after_pt = @geometry.transform_matrix_compose(ctm, next_tm).apply(
+                  @geometry.point2(0.0, 0.0),
+                )
+                text_state = { ..text_state, text_matrix: next_tm, }
+                if emit_virtual_space {
+                  let last_box = pending[pending.length() - 1].bbox
+                  let sp_box = @geometry.PdfRectangle::{
+                    min_x: before_pt.x.min(after_pt.x),
+                    min_y: last_box.min_y,
+                    max_x: before_pt.x.max(after_pt.x),
+                    max_y: last_box.max_y,
+                  }
+                  pending.push({
+                    source: VirtualSpace(op_index~, tj_elem_index=elem_idx),
+                    text: " ",
+                    bbox: sp_box,
+                    baseline_pt: before_pt,
+                    advance_local_x: dx,
+                  })
+                }
+              } else {
+                text_state = {
+                  ..text_state,
+                  text_matrix: @geometry.transform_matrix_compose(
+                    text_state.text_matrix,
+                    @geometry.transform_translate(dx, dy),
+                  ),
+                }
+              }
+            }
+            PdfInteger(int_adj) => {
+              let adj = int_adj.to_double()
+              let (dx, dy) = if vertical {
+                (0.0, -adj / 1000.0 * text_state.font_size)
+              } else {
+                (
+                  -adj /
+                  1000.0 *
+                  text_state.horizontal_scaling *
+                  text_state.font_size,
+                  0.0,
+                )
+              }
+              if !vertical && adj < tj_column_break_thousandths {
+                flush()
+                text_state = {
+                  ..text_state,
+                  text_matrix: @geometry.transform_matrix_compose(
+                    text_state.text_matrix,
+                    @geometry.transform_translate(dx, dy),
+                  ),
+                }
+              } else if !vertical &&
+                adj <= tj_word_space_min_thousandths &&
+                !pending.is_empty() {
+                let mut has_following = false
+                for look in (elem_idx + 1)..<elements.length() {
+                  match elements[look] {
+                    PdfString(b) if b.length() > 0 => {
+                      has_following = true
+                      break
+                    }
+                    PdfReal(a) | PdfExactReal(a) if a <
+                      tj_column_break_thousandths => break
+                    PdfInteger(a) if a.to_double() < tj_column_break_thousandths =>
+                      break
+                    _ => ()
+                  }
+                }
+                let before_pt = @geometry.transform_matrix_compose(
+                  ctm,
+                  text_state.text_matrix,
+                ).apply(@geometry.point2(0.0, 0.0))
+                let next_tm = @geometry.transform_matrix_compose(
+                  text_state.text_matrix,
+                  @geometry.transform_translate(dx, dy),
+                )
+                let after_pt = @geometry.transform_matrix_compose(ctm, next_tm).apply(
+                  @geometry.point2(0.0, 0.0),
+                )
+                text_state = { ..text_state, text_matrix: next_tm, }
+                if has_following {
+                  let last_box = pending[pending.length() - 1].bbox
+                  let sp_box = @geometry.PdfRectangle::{
+                    min_x: before_pt.x.min(after_pt.x),
+                    min_y: last_box.min_y,
+                    max_x: before_pt.x.max(after_pt.x),
+                    max_y: last_box.max_y,
+                  }
+                  pending.push({
+                    source: VirtualSpace(op_index~, tj_elem_index=elem_idx),
+                    text: " ",
+                    bbox: sp_box,
+                    baseline_pt: before_pt,
+                    advance_local_x: dx,
+                  })
+                }
+              } else {
+                text_state = {
+                  ..text_state,
+                  text_matrix: @geometry.transform_matrix_compose(
+                    text_state.text_matrix,
+                    @geometry.transform_translate(dx, dy),
+                  ),
+                }
+              }
+            }
+            _ => ()
+          }
+        }
+      }
+      Op_Do(xobj_name) => {
+        flush()
+        if depth < max_form_xobject_depth {
+          if lookup_form_xobject(doc, resources, xobj_name)
+            is Some((obj_num, form_stream, form_resources, form_matrix)) {
+            let form_ctm = @geometry.transform_matrix_compose(ctm, form_matrix)
+            flow_counter.val += 1
+            index_stream_recursive(
+              doc,
+              page_number,
+              streams,
+              lines,
+              FormInvocation(
+                parent_stream_idx=stream_idx,
+                do_op_index=op_index,
+                form_stream~,
+              ),
+              form_resources,
+              [PdfIndirect(obj_num)],
+              form_ctm,
+              fill_colour,
+              depth + 1,
+              flow_counter,
+            )
+            flow_counter.val += 1
+            current_flow_id = flow_counter.val
+          }
+        }
+      }
+      _ => ()
+    }
+  }
+  flush()
+}
+
+///|
+fn build_page_index(
+  doc : @pdflite.PdfDocument,
+  pages : ArrayView[@page.PdfPage],
+  page_number : Int32,
+) -> PageIndex raise PdfTextEditError {
+  if page_number < 1 || page_number > pages.length() {
+    raise PageOutOfRange(page_number)
+  }
+  let page = pages[page_number - 1]
+  let streams : Array[IndexedStream] = []
+  let lines : Array[IndexedLine] = []
+  let flow_counter = Ref::{ val: 1, }
+  index_stream_recursive(
+    doc,
+    page_number,
+    streams,
+    lines,
+    PageRoot,
+    page.resources,
+    page.content,
+    @geometry.transform_identity_matrix,
+    None,
+    0,
+    flow_counter,
+  ) catch {
+    err => raise Pdf(err)
+  }
+  { page_number, page, streams, lines, }
+}
+
+///|
+priv struct ResolvedLineSlice {
+  line_idx : Int32
+  atom_start : Int32
+  atom_end : Int32
+  slice_bbox : @geometry.PdfRectangle
+}
+
+///|
+fn slice_bbox_of_atoms(
+  line : IndexedLine,
+  atom_start : Int32,
+  atom_end : Int32,
+) -> @geometry.PdfRectangle {
+  if atom_start >= atom_end || atom_start >= line.atoms.length() {
+    return line.public_line.bbox
+  }
+  let mut b = line.atoms[atom_start].bbox
+  for i in (atom_start + 1)..<atom_end {
+    b = rect_union(b, line.atoms[i].bbox)
+  }
+  b
+}
+
+///|
+fn atom_range_for_utf16(
+  line : IndexedLine,
+  utf16_start : Int32,
+  utf16_end : Int32,
+) -> (Int32, Int32)? {
+  let total_len = line.public_line.text.length()
+  if utf16_start < 0 || utf16_end < utf16_start || utf16_end > total_len {
+    return None
+  }
+  if utf16_start == utf16_end {
+    for i, atom in line.atoms {
+      if atom.utf16_start == utf16_start {
+        return Some((i, i))
+      }
+    }
+    if utf16_start == total_len {
+      return Some((line.atoms.length(), line.atoms.length()))
+    }
+    return None
+  }
+  let mut start_atom : Int32? = None
+  let mut end_atom : Int32? = None
+  for i, atom in line.atoms {
+    if atom.utf16_start == utf16_start && start_atom is None {
+      start_atom = Some(i)
+    }
+    if atom.utf16_end == utf16_end {
+      end_atom = Some(i + 1)
+    }
+  }
+  match (start_atom, end_atom) {
+    (Some(s), Some(e)) if s <= e => Some((s, e))
+    _ => None
+  }
+}
+
+///|
+fn find_substring_utf16_offsets(
+  haystack : String,
+  needle : String,
+) -> Array[(Int32, Int32)] {
+  let matches : Array[(Int32, Int32)] = []
+  let hlen = haystack.length()
+  let nlen = needle.length()
+  if nlen == 0 || nlen > hlen {
+    return matches
+  }
+  for start in 0..<=(hlen - nlen) {
+    let mut ok = true
+    for j in 0..<nlen {
+      if haystack[start + j] != needle[j] {
+        ok = false
+        break
+      }
+    }
+    if ok {
+      matches.push((start, start + nlen))
+    }
+  }
+  matches
+}
+
+///|
+fn resolve_slice_in_page(
+  index : PageIndex,
+  target : TextEditTarget,
+  expected_text : String,
+) -> ResolvedLineSlice raise PdfTextEditError {
+  match target {
+    ByLineId(line_id~, char_range~) => {
+      let mut found_idx : Int32? = None
+      for i, line in index.lines {
+        if line.public_line.line_id == line_id {
+          found_idx = Some(i)
+          break
+        }
+      }
+      guard found_idx is Some(line_idx) else {
+        raise TargetNotFound(page=index.page_number, expected=expected_text)
+      }
+      let line = index.lines[line_idx]
+      let text_len = line.public_line.text.length()
+      let (u_start, u_end) = match char_range {
+        Some((s, e)) => {
+          if s < 0 || e < s || e > text_len {
+            raise InvalidCharRange(start=s, end=e, length=text_len)
+          }
+          (s, e)
+        }
+        None => (0, text_len)
+      }
+      let actual = line.public_line.text[u_start:u_end].to_owned()
+      if actual != expected_text {
+        raise TextMismatch(expected=expected_text, actual~)
+      }
+      if !(line.public_line.status is Editable) {
+        raise NotEditable(line.public_line.status)
+      }
+      guard atom_range_for_utf16(line, u_start, u_end) is Some((a_start, a_end)) else {
+        raise InvalidCharRange(start=u_start, end=u_end, length=text_len)
+      }
+      {
+        line_idx,
+        atom_start: a_start,
+        atom_end: a_end,
+        slice_bbox: slice_bbox_of_atoms(line, a_start, a_end),
+      }
+    }
+    ByGeometry(bbox~, iou_threshold~) => {
+      let threshold = iou_threshold.max(0.05).min(1.0)
+      let candidates : Array[(Double, ResolvedLineSlice, EditabilityStatus)] = []
+      let mut best_overlap_other_text : (Double, String)? = None
+      for line_idx, line in index.lines {
+        let line_text = line.public_line.text
+        let line_iou = rect_iou(line.public_line.bbox, bbox)
+        if line_text == expected_text {
+          if line_iou >= threshold {
+            candidates.push(
+              (
+                line_iou,
+                {
+                  line_idx,
+                  atom_start: 0,
+                  atom_end: line.atoms.length(),
+                  slice_bbox: line.public_line.bbox,
+                },
+                line.public_line.status,
+              ),
+            )
+          }
+        } else {
+          let sub_offsets = find_substring_utf16_offsets(
+            line_text, expected_text,
+          )
+          let mut matched_sub = false
+          for pair in sub_offsets {
+            if atom_range_for_utf16(line, pair.0, pair.1)
+              is Some((a_start, a_end)) {
+              let sub_box = slice_bbox_of_atoms(line, a_start, a_end)
+              let sub_iou = rect_iou(sub_box, bbox)
+              if sub_iou >= threshold {
+                matched_sub = true
+                candidates.push(
+                  (
+                    sub_iou,
+                    {
+                      line_idx,
+                      atom_start: a_start,
+                      atom_end: a_end,
+                      slice_bbox: sub_box,
+                    },
+                    line.public_line.status,
+                  ),
+                )
+              }
+            }
+          }
+          if !matched_sub && line_iou >= threshold {
+            match best_overlap_other_text {
+              Some((best_iou, _)) if best_iou >= line_iou => ()
+              _ => best_overlap_other_text = Some((line_iou, line_text))
+            }
+          }
+        }
+      }
+      if candidates.is_empty() {
+        match best_overlap_other_text {
+          Some((_, actual)) =>
+            raise TextMismatch(expected=expected_text, actual~)
+          None =>
+            raise TargetNotFound(page=index.page_number, expected=expected_text)
+        }
+      }
+      candidates.sort_by((a, b) => b.0.compare(a.0))
+      let top_iou = candidates[0].0
+      let mut tied_count = 0
+      for cand in candidates {
+        if top_iou - cand.0 <= 0.05 {
+          tied_count += 1
+        }
+      }
+      if tied_count > 1 {
+        raise AmbiguousTarget(page=index.page_number, candidates=tied_count)
+      }
+      let (_, winner, status) = candidates[0]
+      if !(status is Editable) {
+        raise NotEditable(status)
+      }
+      winner
+    }
+  }
+}
+
+///|
+/// Inspect a 1-based physical `page` of `doc` and return all logical text lines
+/// in Page User Space coordinates along with their editability status and font
+/// style profiles.
+pub fn inspect_page_text_lines(
+  doc : @pdflite.PdfDocument,
+  page : Int32,
+) -> Array[EditableTextLine] raise PdfTextEditError {
+  let pages = doc.pages_of_pagetree() catch { err => raise Pdf(err) }
+  let index = build_page_index(doc, pages, page)
+  [
+    for line in index.lines => line.public_line
+  ]
+}
+
+///|
+/// Resolve and validate a `TextEditTarget` on `page` against `expected_text`
+/// without mutating `doc`. Returns the matched `EditableTextLine` (with `bbox`
+/// narrowed to the matched substring slice when addressing part of a line).
+pub fn resolve_text_edit_target(
+  doc : @pdflite.PdfDocument,
+  page : Int32,
+  target : TextEditTarget,
+  expected_text~ : String,
+) -> EditableTextLine raise PdfTextEditError {
+  let pages = doc.pages_of_pagetree() catch { err => raise Pdf(err) }
+  let index = build_page_index(doc, pages, page)
+  let resolved = resolve_slice_in_page(index, target, expected_text)
+  let line = index.lines[resolved.line_idx]
+  { ..line.public_line, bbox: resolved.slice_bbox, text: expected_text, }
+}

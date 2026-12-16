@@ -1,0 +1,795 @@
+///|
+priv struct SynthFontBuf {
+  out : Array[Int32]
+}
+
+///|
+fn SynthFontBuf::new() -> SynthFontBuf {
+  { out: [], }
+}
+
+///|
+fn SynthFontBuf::u16(self : SynthFontBuf, v : Int32) -> Unit {
+  self.out.push((v >> 8) & 0xFF)
+  self.out.push(v & 0xFF)
+}
+
+///|
+fn SynthFontBuf::u32(self : SynthFontBuf, v : Int32) -> Unit {
+  self.u16((v >> 16) & 0xFFFF)
+  self.u16(v & 0xFFFF)
+}
+
+///|
+fn SynthFontBuf::bytes(self : SynthFontBuf, xs : ArrayView[Int32]) -> Unit {
+  for b in xs {
+    self.out.push(b & 0xFF)
+  }
+}
+
+///|
+fn SynthFontBuf::pad(self : SynthFontBuf, len : Int32) -> Unit {
+  while self.out.length() < len {
+    self.out.push(0)
+  }
+}
+
+///|
+fn SynthFontBuf::align4(self : SynthFontBuf) -> Unit {
+  while self.out.length() % 4 != 0 {
+    self.out.push(0)
+  }
+}
+
+///|
+fn synth_rect_glyph(
+  x0 : Int32,
+  y0 : Int32,
+  x1 : Int32,
+  y1 : Int32,
+) -> Array[Int32] {
+  let g = SynthFontBuf::new()
+  g.u16(1)
+  g.u16(x0)
+  g.u16(y0)
+  g.u16(x1)
+  g.u16(y1)
+  g.u16(3)
+  g.u16(0)
+  g.bytes([1, 1, 1, 1])
+  for dx in [x0, x1 - x0, 0, x0 - x1] {
+    g.u16(dx)
+  }
+  for dy in [y0, 0, y1 - y0, 0] {
+    g.u16(dy)
+  }
+  g.out
+}
+
+///|
+/// Build a minimal valid OpenType/TrueType SFNT font in memory with a Format 12
+/// `(3, 10)` Unicode CMap and non-empty `glyf` contours for all non-space
+/// characters in `chars`.
+fn make_synthetic_ttf(
+  ps_name : String,
+  chars : ArrayView[(Char, Int32)],
+) -> Bytes {
+  let sorted : Array[(Int32, Int32)] = [
+    for pair in chars => (pair.0.to_int(), pair.1)
+  ]
+  sorted.sort_by((a, b) => a.0.compare(b.0))
+  let n_glyphs = 1 + sorted.length()
+  let head = SynthFontBuf::new()
+  head.u32(0x00010000)
+  head.u32(0x00010000)
+  head.u32(0)
+  head.u32(0x5F0F3CF5)
+  head.u16(0)
+  head.u16(1000) // unitsPerEm = 1000
+  head.pad(36)
+  head.u16(0)
+  head.u16(-200)
+  head.u16(1000)
+  head.u16(850)
+  head.pad(50)
+  head.u16(1) // long loca
+  head.u16(0)
+  let maxp = SynthFontBuf::new()
+  maxp.u32(0x00005000)
+  maxp.u16(n_glyphs)
+  let hhea = SynthFontBuf::new()
+  hhea.u32(0x00010000)
+  hhea.u16(850)
+  hhea.u16(-150)
+  hhea.pad(34)
+  hhea.u16(n_glyphs)
+  let hmtx = SynthFontBuf::new()
+  hmtx.u16(500) // .notdef advance
+  hmtx.u16(0)
+  for pair in sorted {
+    hmtx.u16(pair.1)
+    hmtx.u16(0)
+  }
+  let os2 = SynthFontBuf::new()
+  os2.u16(2)
+  os2.u16(600)
+  os2.u16(400)
+  os2.u16(5)
+  os2.u16(0)
+  os2.pad(62)
+  os2.u16(0)
+  os2.u16(0x20)
+  os2.u16(0x9FFF)
+  os2.u16(850)
+  os2.u16(-150)
+  os2.pad(88)
+  os2.u16(700)
+  os2.pad(96)
+  let post = SynthFontBuf::new()
+  post.u32(0x00030000)
+  post.pad(32)
+  let name_tbl = SynthFontBuf::new()
+  name_tbl.u16(0)
+  name_tbl.u16(1)
+  name_tbl.u16(18)
+  name_tbl.bytes([0, 3, 0, 1, 0x04, 0x09, 0, 6])
+  name_tbl.u16(2 * ps_name.length())
+  name_tbl.u16(0)
+  for ch in ps_name {
+    name_tbl.u16(ch.to_int())
+  }
+  // Format 12 cmap subtable (platform 3, encoding 10)
+  let cmap = SynthFontBuf::new()
+  cmap.u16(0)
+  cmap.u16(1) // 1 encoding record
+  cmap.u16(3) // Windows
+  cmap.u16(10) // UCS-4
+  cmap.u32(12) // subtable offset
+  let sub_len = 16 + sorted.length() * 12
+  cmap.u16(12) // format 12
+  cmap.u16(0)
+  cmap.u32(sub_len)
+  cmap.u32(0)
+  cmap.u32(sorted.length())
+  for idx, pair in sorted {
+    let gid = idx + 1
+    cmap.u32(pair.0)
+    cmap.u32(pair.0)
+    cmap.u32(gid)
+  }
+  let glyf = SynthFontBuf::new()
+  let loca = SynthFontBuf::new()
+  // GID 0 (.notdef)
+  loca.u32(glyf.out.length())
+  glyf.bytes(synth_rect_glyph(50, 0, 450, 700))
+  glyf.align4()
+  for pair in sorted {
+    loca.u32(glyf.out.length())
+    if pair.0 != 0x20 {
+      glyf.bytes(synth_rect_glyph(20, 0, pair.1 - 20, 720))
+      glyf.align4()
+    }
+  }
+  loca.u32(glyf.out.length())
+  let tables : Array[(String, Array[Int32])] = [
+    ("OS/2", os2.out),
+    ("cmap", cmap.out),
+    ("glyf", glyf.out),
+    ("head", head.out),
+    ("hhea", hhea.out),
+    ("hmtx", hmtx.out),
+    ("loca", loca.out),
+    ("maxp", maxp.out),
+    ("name", name_tbl.out),
+    ("post", post.out),
+  ]
+  tables.sort_by((a, b) => a.0.compare(b.0))
+  let sfnt = SynthFontBuf::new()
+  sfnt.u32(0x00010000)
+  sfnt.u16(tables.length())
+  sfnt.u16(0)
+  sfnt.u16(0)
+  sfnt.u16(0)
+  let mut offset = 12 + 16 * tables.length()
+  for tbl in tables {
+    for ch in tbl.0 {
+      sfnt.out.push(ch.to_int())
+    }
+    sfnt.u32(0)
+    sfnt.u32(offset)
+    sfnt.u32(tbl.1.length())
+    offset += tbl.1.length()
+    while offset % 4 != 0 {
+      offset += 1
+    }
+  }
+  for tbl in tables {
+    sfnt.bytes(tbl.1)
+    sfnt.align4()
+  }
+  Bytes::from_array([ for b in sfnt.out => b.to_byte() ])
+}
+
+///|
+fn pdf_name(s : String) -> @core.PdfName {
+  @core.pdf_name_of_bytes(@ascii.encode(s))
+}
+
+///|
+fn build_single_page_pdf_with_helvetica(
+  ops : ArrayView[@content.PdfContentOp],
+) -> @pdflite.PdfDocument raise @core.PdfError {
+  let doc = @pdflite.pdf_document_empty()
+  let helv = @pdflite.PdfFont::PdfFontStandard({
+    font: PdfHelvetica,
+    encoding: PdfWinAnsiEncoding,
+  })
+  let font_num = doc.write_font(helv)
+  let stream_obj = @pdflite.pdf_content_stream_of_ops(ops)
+  let stream_num = doc.add_object(stream_obj)
+  let blank = @page.pdf_page_blank(@geometry.paper_a4)
+  let resources = @syntax.PdfObject::PdfDictionary([
+    (
+      pdf_name("/Font"),
+      PdfDictionary([(pdf_name("/F1"), PdfIndirect(font_num))]),
+    ),
+  ])
+  let page = { ..blank, content: [PdfIndirect(stream_num)], resources, }
+  let pagetree_num = doc.add_pagetree([page])
+  ignore(doc.add_root(pagetree_num, []))
+  let bytes = @pdflite.pdf_write_document(doc)
+  @pdflite.pdf_read_document_from_bytes(bytes)
+}
+
+///|
+test "partial substring edit via ByGeometry reuses Standard 14 font and round-trips bytes" {
+  let ops : Array[@content.PdfContentOp] = [
+    Op_BT,
+    Op_Tf(pdf_name("/F1"), 12.0),
+    Op_Tm({ a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: 72.0, f: 720.0, }),
+    Op_Tj(b"Report 2025 Summary"),
+    Op_ET,
+  ]
+  let doc = build_single_page_pdf_with_helvetica(ops)
+  let lines = @textedit.inspect_page_text_lines(doc, 1)
+  assert_eq(lines.length(), 1)
+  assert_eq(lines[0].text, "Report 2025 Summary")
+  assert_eq(lines[0].status, Editable)
+  // Resolve sub-span "2025" by slicing via line_id first to obtain its exact PDF user-space bbox
+  let sub_target = @textedit.resolve_text_edit_target(
+    doc,
+    1,
+    ByLineId(line_id=lines[0].line_id, char_range=Some((7, 11))),
+    expected_text="2025",
+  )
+  // Now apply the edit using ByGeometry (mirroring a PDF.js selection bbox!)
+  let (edited_doc, reports) = @textedit.apply_text_edits(
+    doc,
+    [
+      {
+        page: 1,
+        target: ByGeometry(bbox=sub_target.bbox, iou_threshold=0.5),
+        expected_text: "2025",
+        replacement_text: "2026-Q4",
+        style_override: None,
+        shift_trailing_in_line: true,
+      },
+    ],
+    fonts=@textedit.FontResolver::none(),
+  )
+  assert_eq(reports.length(), 1)
+  assert_eq(reports[0].reused_original_glyphs, 7)
+  assert_eq(reports[0].fallback_glyphs, 0)
+  assert_true(reports[0].new_bbox.max_x > reports[0].old_bbox.max_x)
+  let out_bytes = @pdflite.pdf_write_document(edited_doc)
+  let reparsed = @pdflite.pdf_read_document_from_bytes(out_bytes)
+  let after_lines = @textedit.inspect_page_text_lines(reparsed, 1)
+  assert_eq(after_lines.length(), 1)
+  assert_eq(after_lines[0].text, "Report 2026-Q4 Summary")
+}
+
+///|
+test "multi-column TJ and relative Td lines preserve T_lm left margin and table column X" {
+  let ops : Array[@content.PdfContentOp] = [
+    Op_BT,
+    Op_Tf(pdf_name("/F1"), 12.0),
+    Op_Tm({ a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: 72.0, f: 700.0, }),
+    Op_TJ(
+      PdfArray([
+        PdfString(b"Item"),
+        PdfReal(-250.0),
+        PdfString(b"A"),
+        PdfReal(-4500.0),
+        PdfString(b"100.00"),
+      ]),
+    ),
+    Op_Td(0.0, -20.0),
+    Op_Tj(b"Next row margin"),
+    Op_ET,
+  ]
+  let doc = build_single_page_pdf_with_helvetica(ops)
+  let before = @textedit.inspect_page_text_lines(doc, 1)
+  assert_eq(before.length(), 3)
+  assert_eq(before[0].text, "Item A")
+  assert_eq(before[1].text, "100.00")
+  assert_eq(before[2].text, "Next row margin")
+  let orig_col2_x = before[1].bbox.min_x
+  let orig_row2_x = before[2].bbox.min_x
+  let (edited_doc, _) = @textedit.apply_text_edits(
+    doc,
+    [
+      {
+        page: 1,
+        target: ByLineId(line_id=before[0].line_id, char_range=None),
+        expected_text: "Item A",
+        replacement_text: "Item Extended Description",
+        style_override: None,
+        shift_trailing_in_line: true,
+      },
+    ],
+    fonts=@textedit.FontResolver::none(),
+  )
+  let reparsed = @pdflite.pdf_read_document_from_bytes(
+    @pdflite.pdf_write_document(edited_doc),
+  )
+  let after = @textedit.inspect_page_text_lines(reparsed, 1)
+  assert_eq(after.length(), 3)
+  assert_eq(after[0].text, "Item Extended Description")
+  assert_eq(after[1].text, "100.00")
+  assert_eq(after[2].text, "Next row margin")
+  assert_true((after[1].bbox.min_x - orig_col2_x).abs() < 0.01)
+  assert_true((after[2].bbox.min_x - orig_row2_x).abs() < 0.001)
+}
+
+///|
+test "CJK subset font reuses existing glyphs and embeds one shared Type0 fallback subset for missing glyphs" {
+  let full_ttf = make_synthetic_ttf("TestNotoSansSC-Regular", [
+    (' ', 300),
+    ('2', 550),
+    ('0', 550),
+    ('5', 550),
+    ('6', 550),
+    ('甲', 1000),
+    ('方', 1000),
+    ('乙', 1000),
+    ('：', 1000),
+    ('张', 1000),
+    ('三', 1000),
+    ('王', 1000),
+    ('五', 1000),
+    ('李', 1000),
+    ('四', 1000),
+  ])
+  // Embed an initial subset containing ONLY "甲方：张三乙方王五" (NO '李' or '四'!)
+  let doc = @pdflite.pdf_document_empty()
+  let initial_cps : Array[Int32] = [
+    for ch in "甲方：张三乙方王五" => ch.to_int()
+  ]
+  let (orig_font_num, orig_enc) = doc.embed_cid_font_subset(
+    full_ttf,
+    basefont_name="TestNotoSansSC-Regular",
+    initial_cps,
+  )
+  // Verify '李' is indeed absent from the embedded subset
+  assert_true(orig_enc.encode('甲'.to_int()) is Some(_))
+  assert_true(orig_enc.encode('李'.to_int()) is None)
+  let encode_line = (s : String) => {
+    let buf : Array[Byte] = []
+    for ch in s {
+      let (b, _) = orig_enc.encode_bytes(ch.to_int()).unwrap()
+      for byte in b {
+        buf.push(byte)
+      }
+    }
+    Bytes::from_array(buf)
+  }
+  let ops : Array[@content.PdfContentOp] = [
+    Op_BT,
+    Op_Tf(pdf_name("/F1"), 14.0),
+    Op_Tm({ a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: 60.0, f: 740.0, }),
+    Op_Tj(encode_line("甲方：张三")),
+    Op_Td(0.0, -24.0),
+    Op_Tj(encode_line("乙方：王五")),
+    Op_ET,
+  ]
+  let stream_num = doc.add_object(@pdflite.pdf_content_stream_of_ops(ops))
+  let blank = @page.pdf_page_blank(@geometry.paper_a4)
+  let page = {
+    ..blank,
+    content: [PdfIndirect(stream_num)],
+    resources: PdfDictionary([
+      (
+        pdf_name("/Font"),
+        PdfDictionary([(pdf_name("/F1"), PdfIndirect(orig_font_num))]),
+      ),
+    ]),
+  }
+  let pt_num = doc.add_pagetree([page])
+  ignore(doc.add_root(pt_num, []))
+  let base_doc = @pdflite.pdf_read_document_from_bytes(
+    @pdflite.pdf_write_document(doc),
+  )
+  let before = @textedit.inspect_page_text_lines(base_doc, 1)
+  assert_eq(before.length(), 2)
+  assert_eq(before[0].text, "甲方：张三")
+  assert_eq(before[1].text, "乙方：王五")
+  let resolver = @textedit.FontResolver::from_fonts([
+    { basefont_name: "TestNotoSansSC-Regular", bytes: full_ttf, face_index: 0, },
+  ])
+  let (edited_doc, reports) = @textedit.apply_text_edits(
+    base_doc,
+    [
+      {
+        page: 1,
+        target: ByLineId(line_id=before[0].line_id, char_range=None),
+        expected_text: "甲方：张三",
+        replacement_text: "甲方：李四",
+        style_override: None,
+        shift_trailing_in_line: true,
+      },
+      {
+        page: 1,
+        target: ByLineId(line_id=before[1].line_id, char_range=Some((3, 5))),
+        expected_text: "王五",
+        replacement_text: "李四",
+        style_override: None,
+        shift_trailing_in_line: true,
+      },
+    ],
+    fonts=resolver,
+  )
+  // First edit reuses "甲方：" (3 glyphs) from original /F1 and uses fallback for "李四" (2 glyphs)
+  assert_eq(reports[0].reused_original_glyphs, 3)
+  assert_eq(reports[0].fallback_glyphs, 2)
+  assert_eq(reports[0].embedded_fallback_fonts, ["TestNotoSansSC-Regular"])
+  // Second edit replaces "王五" with "李四" (2 fallback glyphs)
+  assert_eq(reports[1].reused_original_glyphs, 0)
+  assert_eq(reports[1].fallback_glyphs, 2)
+  let final_bytes = @pdflite.pdf_write_document(edited_doc)
+  let reparsed = @pdflite.pdf_read_document_from_bytes(final_bytes)
+  // Re-inspecting the reparsed PDF decodes all runs via their /ToUnicode CMaps!
+  let after_lines = @textedit.inspect_page_text_lines(reparsed, 1)
+  let joined = [ for l in after_lines => l.text ].join("")
+  assert_true(joined.contains("甲方："))
+  assert_true(joined.contains("乙方："))
+  assert_eq(joined, "甲方：李四乙方：李四")
+}
+
+///|
+test "shared Form XObject uses Copy-on-Write so editing page 1 leaves page 2 untouched" {
+  let doc = @pdflite.pdf_document_empty()
+  let helv = @pdflite.PdfFont::PdfFontStandard({
+    font: PdfHelvetica,
+    encoding: PdfWinAnsiEncoding,
+  })
+  let font_num = doc.write_font(helv)
+  let form_resources = @syntax.PdfObject::PdfDictionary([
+    (
+      pdf_name("/Font"),
+      PdfDictionary([(pdf_name("/F1"), PdfIndirect(font_num))]),
+    ),
+  ])
+  let form_ops : Array[@content.PdfContentOp] = [
+    Op_BT,
+    Op_Tf(pdf_name("/F1"), 14.0),
+    Op_Tm({ a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: 50.0, f: 780.0, }),
+    Op_Tj(b"Shared Header v1"),
+    Op_ET,
+  ]
+  let raw_form_bytes = @pdflite.pdf_content_stream_of_ops(form_ops).stream_bytes()
+  let form_dict = @syntax.PdfObject::PdfDictionary([
+    (pdf_name("/Type"), PdfNameObject(pdf_name("/XObject"))),
+    (pdf_name("/Subtype"), PdfNameObject(pdf_name("/Form"))),
+    (
+      pdf_name("/BBox"),
+      PdfArray([PdfReal(0.0), PdfReal(0.0), PdfReal(595.0), PdfReal(842.0)]),
+    ),
+    (pdf_name("/Resources"), form_resources),
+    (pdf_name("/Length"), PdfInteger(raw_form_bytes.length())),
+  ])
+  let form_num = doc.add_object(
+    @syntax.pdf_stream(form_dict, StreamGot(raw_form_bytes)),
+  )
+  let page_res = @syntax.PdfObject::PdfDictionary([
+    (
+      pdf_name("/XObject"),
+      PdfDictionary([(pdf_name("/Fm1"), PdfIndirect(form_num))]),
+    ),
+  ])
+  let invoke_stream_1 = doc.add_object(
+    @pdflite.pdf_content_stream_of_ops([Op_Do(pdf_name("/Fm1"))]),
+  )
+  let invoke_stream_2 = doc.add_object(
+    @pdflite.pdf_content_stream_of_ops([Op_Do(pdf_name("/Fm1"))]),
+  )
+  let blank = @page.pdf_page_blank(@geometry.paper_a4)
+  let p1 = {
+    ..blank,
+    content: [PdfIndirect(invoke_stream_1)],
+    resources: page_res,
+  }
+  let p2 = {
+    ..blank,
+    content: [PdfIndirect(invoke_stream_2)],
+    resources: page_res,
+  }
+  let pt_num = doc.add_pagetree([p1, p2])
+  ignore(doc.add_root(pt_num, []))
+  let base_doc = @pdflite.pdf_read_document_from_bytes(
+    @pdflite.pdf_write_document(doc),
+  )
+  let p1_lines = @textedit.inspect_page_text_lines(base_doc, 1)
+  assert_eq(p1_lines.length(), 1)
+  assert_true(p1_lines[0].in_form_xobject)
+  assert_eq(p1_lines[0].text, "Shared Header v1")
+  let (edited_doc, _) = @textedit.apply_text_edits(
+    base_doc,
+    [
+      {
+        page: 1,
+        target: ByLineId(line_id=p1_lines[0].line_id, char_range=None),
+        expected_text: "Shared Header v1",
+        replacement_text: "Page 1 Custom Header v2",
+        style_override: None,
+        shift_trailing_in_line: true,
+      },
+    ],
+    fonts=@textedit.FontResolver::none(),
+  )
+  let reparsed = @pdflite.pdf_read_document_from_bytes(
+    @pdflite.pdf_write_document(edited_doc),
+  )
+  let after_p1 = @textedit.inspect_page_text_lines(reparsed, 1)
+  let after_p2 = @textedit.inspect_page_text_lines(reparsed, 2)
+  assert_eq(after_p1[0].text, "Page 1 Custom Header v2")
+  assert_eq(after_p2[0].text, "Shared Header v1")
+}
+
+///|
+test "defensive refusals: text mismatch, ambiguous geometry, overlapping edits, and missing fallback glyph" {
+  let ops : Array[@content.PdfContentOp] = [
+    Op_BT,
+    Op_Tf(pdf_name("/F1"), 12.0),
+    Op_Tm({ a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: 72.0, f: 700.0, }),
+    Op_Tj(b"Duplicate"),
+    Op_Td(0.0, -20.0),
+    Op_Tj(b"Duplicate"),
+    Op_ET,
+  ]
+  let doc = build_single_page_pdf_with_helvetica(ops)
+  let lines = @textedit.inspect_page_text_lines(doc, 1)
+  // 1. Expected text mismatch
+  try
+    @textedit.resolve_text_edit_target(
+      doc,
+      1,
+      ByLineId(line_id=lines[0].line_id, char_range=None),
+      expected_text="Wrong",
+    )
+  catch {
+    TextMismatch(expected="Wrong", actual="Duplicate") => ()
+    other => fail("unexpected error: \{Repr(other)}")
+  } noraise {
+    _ => fail("expected TextMismatch")
+  }
+  // 2. Ambiguous geometry covering both identical lines symmetrically
+  let union_box = @geometry.PdfRectangle::{
+    min_x: lines[0].bbox.min_x,
+    min_y: lines[1].bbox.min_y,
+    max_x: lines[0].bbox.max_x,
+    max_y: lines[0].bbox.max_y,
+  }
+  try
+    @textedit.resolve_text_edit_target(
+      doc,
+      1,
+      ByGeometry(bbox=union_box, iou_threshold=0.25),
+      expected_text="Duplicate",
+    )
+  catch {
+    AmbiguousTarget(page=1, candidates=2) => ()
+    other => fail("unexpected error: \{Repr(other)}")
+  } noraise {
+    _ => fail("expected AmbiguousTarget")
+  }
+  // 3. Overlapping edits on same line
+  try
+    @textedit.apply_text_edits(
+      doc,
+      [
+        {
+          page: 1,
+          target: ByLineId(line_id=lines[0].line_id, char_range=Some((0, 5))),
+          expected_text: "Dupli",
+          replacement_text: "A",
+          style_override: None,
+          shift_trailing_in_line: true,
+        },
+        {
+          page: 1,
+          target: ByLineId(line_id=lines[0].line_id, char_range=Some((3, 9))),
+          expected_text: "licate",
+          replacement_text: "B",
+          style_override: None,
+          shift_trailing_in_line: true,
+        },
+      ],
+      fonts=@textedit.FontResolver::none(),
+    )
+  catch {
+    OverlappingEditsOnLine(page=1, ..) => ()
+    other => fail("unexpected error: \{Repr(other)}")
+  } noraise {
+    _ => fail("expected OverlappingEditsOnLine")
+  }
+  // 4. Missing fallback glyph for CJK on Standard 14 Helvetica with FontResolver::none()
+  try
+    @textedit.apply_text_edits(
+      doc,
+      [
+        {
+          page: 1,
+          target: ByLineId(line_id=lines[0].line_id, char_range=None),
+          expected_text: "Duplicate",
+          replacement_text: "中文",
+          style_override: None,
+          shift_trailing_in_line: true,
+        },
+      ],
+      fonts=@textedit.FontResolver::none(),
+    )
+  catch {
+    FallbackGlyphMissing(basefont="Helvetica", ..) => ()
+    other => fail("unexpected error: \{Repr(other)}")
+  } noraise {
+    _ => fail("expected FallbackGlyphMissing")
+  }
+}
+
+///|
+test "WinAnsi simple TrueType subset rejects stripped glyf outlines instead of emitting notdef" {
+  let full_ttf = make_synthetic_ttf("TestWinAnsiSubset", [
+    ('A', 600),
+    ('B', 600),
+    ('C', 600),
+  ])
+  let doc = @pdflite.pdf_document_empty()
+  // Embed a legacy WinAnsi simple-font TrueType subset containing ONLY 'A' and 'B'.
+  // The embedded font retains 'C' in its cmap, but 'C' has a 0-byte stripped glyf slot!
+  let pack = doc.embed_truetype(
+    full_ttf,
+    "TestWinAnsiSubset",
+    ['A'.to_int(), 'B'.to_int()],
+    PdfWinAnsiEncoding,
+  )
+  let font_num = doc.write_font(pack.fonts[0])
+  let ops : Array[@content.PdfContentOp] = [
+    Op_BT,
+    Op_Tf(pdf_name("/F1"), 12.0),
+    Op_Tm({ a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: 72.0, f: 700.0, }),
+    Op_Tj(b"AB"),
+    Op_ET,
+  ]
+  let stream_num = doc.add_object(@pdflite.pdf_content_stream_of_ops(ops))
+  let blank = @page.pdf_page_blank(@geometry.paper_a4)
+  let page = {
+    ..blank,
+    content: [PdfIndirect(stream_num)],
+    resources: PdfDictionary([
+      (
+        pdf_name("/Font"),
+        PdfDictionary([(pdf_name("/F1"), PdfIndirect(font_num))]),
+      ),
+    ]),
+  }
+  let pt_num = doc.add_pagetree([page])
+  ignore(doc.add_root(pt_num, []))
+  let base_doc = @pdflite.pdf_read_document_from_bytes(
+    @pdflite.pdf_write_document(doc),
+  )
+  // Verified encoder must accept 'A' and 'B' and REJECT stripped 'C'!
+  let ver_enc = base_doc.verified_font_encoder(
+    base_doc.lookup_object_or_null(font_num),
+  )
+  assert_true(ver_enc.encode('A'.to_int()) is Some(_))
+  assert_true(ver_enc.encode('B'.to_int()) is Some(_))
+  assert_true(ver_enc.encode('C'.to_int()) is None)
+  let lines = @textedit.inspect_page_text_lines(base_doc, 1)
+  let resolver = @textedit.FontResolver::from_fonts([
+    { basefont_name: "TestWinAnsiSubset", bytes: full_ttf, face_index: 0, },
+  ])
+  let (edited, reports) = @textedit.apply_text_edits(
+    base_doc,
+    [
+      {
+        page: 1,
+        target: ByLineId(line_id=lines[0].line_id, char_range=None),
+        expected_text: "AB",
+        replacement_text: "ABC",
+        style_override: None,
+        shift_trailing_in_line: true,
+      },
+    ],
+    fonts=resolver,
+  )
+  // 'A' and 'B' reuse /F1; stripped 'C' safely switches to the embedded fallback subset!
+  assert_eq(reports[0].reused_original_glyphs, 2)
+  assert_eq(reports[0].fallback_glyphs, 1)
+  let reparsed = @pdflite.pdf_read_document_from_bytes(
+    @pdflite.pdf_write_document(edited),
+  )
+  let after = @textedit.inspect_page_text_lines(reparsed, 1)
+  // Two style/font runs ("AB" in /F1 and "C" in /FEdit) on the same baseline
+  let combined = [ for l in after => l.text ].join("")
+  assert_eq(combined, "ABC")
+}
+
+///|
+test "FontResolver::from_fonts prioritizes exact family, metric aliases, and regular weight over Light" {
+  let glyphs : ReadOnlyArray[(Char, Int32)] = [('A', 600), ('原', 1000)]
+  let heiti_light = make_synthetic_ttf("STHeitiSC-Light", glyphs)
+  let hiragino_reg = make_synthetic_ttf("HiraginoSansGB-W3", glyphs)
+  let songti_reg = make_synthetic_ttf("SongtiSC-Regular", glyphs)
+  let arial_unicode = make_synthetic_ttf("ArialUnicodeMS", glyphs)
+  let carlito_reg = make_synthetic_ttf("Carlito-Regular", glyphs)
+  // Put STHeitiSC-Light FIRST to ensure scoring (not catalog order) selects the right match
+  let resolver = @textedit.FontResolver::from_fonts([
+    { basefont_name: "STHeitiSC-Light", bytes: heiti_light, face_index: 0, },
+    { basefont_name: "HiraginoSansGB-W3", bytes: hiragino_reg, face_index: 0, },
+    { basefont_name: "SongtiSC-Regular", bytes: songti_reg, face_index: 0, },
+    { basefont_name: "ArialUnicodeMS", bytes: arial_unicode, face_index: 0, },
+    { basefont_name: "Carlito-Regular", bytes: carlito_reg, face_index: 0, },
+  ])
+  let arial_profile = @textedit.PdfFontStyleProfile::{
+    basefont: "ArialUnicodeMS",
+    is_serif: false,
+    is_monospace: false,
+    is_bold: false,
+    is_italic: false,
+    is_cjk: true,
+    cap_height_ratio: None,
+  }
+  assert_eq(
+    resolver.resolve(arial_profile, '原'.to_int()).map(f => f.basefont_name),
+    Some("ArialUnicodeMS"),
+  )
+  let simsun_profile = @textedit.PdfFontStyleProfile::{
+    basefont: "SimSun",
+    is_serif: true,
+    is_monospace: false,
+    is_bold: false,
+    is_italic: false,
+    is_cjk: true,
+    cap_height_ratio: None,
+  }
+  assert_eq(
+    resolver.resolve(simsun_profile, '原'.to_int()).map(f => f.basefont_name),
+    Some("SongtiSC-Regular"),
+  )
+  let yahei_profile = @textedit.PdfFontStyleProfile::{
+    basefont: "MicrosoftYaHei",
+    is_serif: false,
+    is_monospace: false,
+    is_bold: false,
+    is_italic: false,
+    is_cjk: true,
+    cap_height_ratio: None,
+  }
+  assert_eq(
+    resolver.resolve(yahei_profile, '原'.to_int()).map(f => f.basefont_name),
+    Some("HiraginoSansGB-W3"),
+  )
+  let calibri_profile = @textedit.PdfFontStyleProfile::{
+    basefont: "Calibri",
+    is_serif: false,
+    is_monospace: false,
+    is_bold: false,
+    is_italic: false,
+    is_cjk: false,
+    cap_height_ratio: None,
+  }
+  assert_eq(
+    resolver.resolve(calibri_profile, 'A'.to_int()).map(f => f.basefont_name),
+    Some("Carlito-Regular"),
+  )
+}

@@ -1,0 +1,119 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonbitlang/pdflite/textedit"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+  "moonbitlang/pdflite",
+  "moonbitlang/pdflite/content/colour",
+  "moonbitlang/pdflite/core",
+  "moonbitlang/pdflite/geometry",
+}
+
+// Values
+pub fn apply_text_edits(@pdflite.PdfDocument, ArrayView[PdfTextEdit], fonts~ : FontResolver) -> (@pdflite.PdfDocument, Array[AppliedTextEdit]) raise PdfTextEditError
+
+pub fn inspect_page_text_lines(@pdflite.PdfDocument, Int32) -> Array[EditableTextLine] raise PdfTextEditError
+
+pub fn resolve_text_edit_target(@pdflite.PdfDocument, Int32, TextEditTarget, expected_text~ : String) -> EditableTextLine raise PdfTextEditError
+
+// Errors
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) suberror PdfTextEditError {
+  Pdf(@core.PdfError)
+  PageOutOfRange(Int32)
+  InvalidCharRange(start~ : Int32, end~ : Int32, length~ : Int32)
+  OverlappingEditsOnLine(page~ : Int32, line_id~ : String)
+  TargetNotFound(page~ : Int32, expected~ : String)
+  AmbiguousTarget(page~ : Int32, candidates~ : Int32)
+  TextMismatch(expected~ : String, actual~ : String)
+  NotEditable(EditabilityStatus)
+  FallbackGlyphMissing(codepoint~ : Int32, basefont~ : String)
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct AppliedTextEdit {
+  page : Int32
+  line_id : String
+  old_bbox : @geometry.PdfRectangle
+  new_bbox : @geometry.PdfRectangle
+  reused_original_glyphs : Int32
+  fallback_glyphs : Int32
+  embedded_fallback_fonts : Array[String]
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) enum EditabilityStatus {
+  Editable
+  ReadOnlyType3Font
+  ReadOnlyVerticalOrDegenerateMatrix
+  ReadOnlyUnmappedEncoding
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct EditableTextLine {
+  page : Int32
+  line_id : String
+  bbox : @geometry.PdfRectangle
+  baseline_origin : @geometry.Point2
+  baseline_angle_rad : Double
+  text : String
+  font_size_user : Double
+  font_profile : PdfFontStyleProfile
+  fill_colour : @colour.PdfContentColour?
+  in_form_xobject : Bool
+  status : EditabilityStatus
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FallbackFontData {
+  basefont_name : String
+  bytes : Bytes
+  face_index : Int32
+}
+
+pub struct FontResolver {
+  // private fields
+}
+pub fn FontResolver::custom((PdfFontStyleProfile, Int32) -> FallbackFontData?) -> Self
+pub fn FontResolver::from_fonts(ArrayView[FallbackFontData]) -> Self
+pub fn FontResolver::none() -> Self
+pub fn FontResolver::resolve(Self, PdfFontStyleProfile, Int32) -> FallbackFontData?
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct PdfFontStyleProfile {
+  basefont : String
+  is_serif : Bool
+  is_monospace : Bool
+  is_bold : Bool
+  is_italic : Bool
+  is_cjk : Bool
+  cap_height_ratio : Double?
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct PdfTextEdit {
+  page : Int32
+  target : TextEditTarget
+  expected_text : String
+  replacement_text : String
+  style_override : TextStyleOverride?
+  shift_trailing_in_line : Bool
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) enum TextEditTarget {
+  ByLineId(line_id~ : String, char_range~ : (Int32, Int32)?)
+  ByGeometry(bbox~ : @geometry.PdfRectangle, iou_threshold~ : Double)
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct TextStyleOverride {
+  font_size_user : Double?
+  fill_colour : @colour.PdfContentColour?
+}
+
+// Type aliases
+
+// Traits
