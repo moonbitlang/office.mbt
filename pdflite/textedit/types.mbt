@@ -106,11 +106,90 @@ pub fn FontResolver::custom(
 }
 
 ///|
+fn normalize_font_family_token(name : String) -> String {
+  let buf = StringBuilder()
+  for ch in name {
+    if ch >= 'A' && ch <= 'Z' {
+      buf.write_char(Int32::unsafe_to_char(ch.to_int() + 32))
+    } else if (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') {
+      buf.write_char(ch)
+    }
+  }
+  buf.to_string()
+}
+
+///|
+fn is_light_weight_name(lower : String) -> Bool {
+  lower.contains("light") ||
+  lower.contains("thin") ||
+  lower.contains("hairline")
+}
+
+///|
+fn font_family_bucket(norm : String) -> Int32 {
+  if norm.contains("calibri") || norm.contains("carlito") {
+    1
+  } else if norm.contains("arial") ||
+    norm.contains("helvetica") ||
+    norm.contains("liberationsans") ||
+    norm.contains("arimo") {
+    2
+  } else if norm.contains("times") ||
+    norm.contains("liberationserif") ||
+    norm.contains("tinos") {
+    3
+  } else if norm.contains("courier") ||
+    norm.contains("liberationmono") ||
+    norm.contains("cousine") {
+    4
+  } else if norm.contains("simsun") ||
+    norm.contains("fangsong") ||
+    norm.contains("stsong") ||
+    norm.contains("songti") ||
+    norm.contains("notoserif") ||
+    norm.contains("sourcehanserif") {
+    5
+  } else if norm.contains("yahei") ||
+    norm.contains("simhei") ||
+    norm.contains("dengxian") ||
+    norm.contains("pingfang") ||
+    norm.contains("hiraginosans") ||
+    norm.contains("stheiti") ||
+    norm.contains("heiti") ||
+    norm.contains("notosans") ||
+    norm.contains("sourcehansans") {
+    6
+  } else if norm.contains("kaiti") || norm.contains("stkaiti") {
+    7
+  } else {
+    0
+  }
+}
+
+///|
 fn fallback_style_score(
   profile : PdfFontStyleProfile,
   candidate : FallbackFontData,
 ) -> Int32 {
+  let orig_lower = profile.basefont.to_lower()
   let lower = candidate.basefont_name.to_lower()
+  let orig_norm = normalize_font_family_token(profile.basefont)
+  let cand_norm = normalize_font_family_token(candidate.basefont_name)
+  let mut score = 0
+  if !orig_norm.is_empty() && orig_norm == cand_norm {
+    score += 100
+  } else {
+    let shorter_len = orig_norm.length().min(cand_norm.length())
+    if shorter_len >= 4 &&
+      (orig_norm.contains(cand_norm) || cand_norm.contains(orig_norm)) {
+      score += 50 + shorter_len.min(25)
+    } else {
+      let orig_bucket = font_family_bucket(orig_norm)
+      if orig_bucket > 0 && orig_bucket == font_family_bucket(cand_norm) {
+        score += 40
+      }
+    }
+  }
   let cand_mono = lower.contains("mono") ||
     lower.contains("courier") ||
     lower.contains("code") ||
@@ -128,18 +207,20 @@ fn fallback_style_score(
     lower.contains("heavy") ||
     lower.contains("black")
   let cand_italic = lower.contains("italic") || lower.contains("oblique")
-  let mut score = 0
   if profile.is_monospace == cand_mono {
-    score += 8
+    score += 16
   }
   if profile.is_serif == cand_serif {
-    score += 4
+    score += 8
   }
   if profile.is_bold == cand_bold {
-    score += 2
+    score += 4
   }
   if profile.is_italic == cand_italic {
-    score += 1
+    score += 2
+  }
+  if is_light_weight_name(orig_lower) != is_light_weight_name(lower) {
+    score -= 6
   }
   score
 }

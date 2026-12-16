@@ -723,3 +723,73 @@ test "WinAnsi simple TrueType subset rejects stripped glyf outlines instead of e
   let combined = [ for l in after => l.text ].join("")
   assert_eq(combined, "ABC")
 }
+
+///|
+test "FontResolver::from_fonts prioritizes exact family, metric aliases, and regular weight over Light" {
+  let glyphs : ReadOnlyArray[(Char, Int32)] = [('A', 600), ('原', 1000)]
+  let heiti_light = make_synthetic_ttf("STHeitiSC-Light", glyphs)
+  let hiragino_reg = make_synthetic_ttf("HiraginoSansGB-W3", glyphs)
+  let songti_reg = make_synthetic_ttf("SongtiSC-Regular", glyphs)
+  let arial_unicode = make_synthetic_ttf("ArialUnicodeMS", glyphs)
+  let carlito_reg = make_synthetic_ttf("Carlito-Regular", glyphs)
+  // Put STHeitiSC-Light FIRST to ensure scoring (not catalog order) selects the right match
+  let resolver = @textedit.FontResolver::from_fonts([
+    { basefont_name: "STHeitiSC-Light", bytes: heiti_light, face_index: 0, },
+    { basefont_name: "HiraginoSansGB-W3", bytes: hiragino_reg, face_index: 0, },
+    { basefont_name: "SongtiSC-Regular", bytes: songti_reg, face_index: 0, },
+    { basefont_name: "ArialUnicodeMS", bytes: arial_unicode, face_index: 0, },
+    { basefont_name: "Carlito-Regular", bytes: carlito_reg, face_index: 0, },
+  ])
+  let arial_profile = @textedit.PdfFontStyleProfile::{
+    basefont: "ArialUnicodeMS",
+    is_serif: false,
+    is_monospace: false,
+    is_bold: false,
+    is_italic: false,
+    is_cjk: true,
+    cap_height_ratio: None,
+  }
+  assert_eq(
+    resolver.resolve(arial_profile, '原'.to_int()).map(f => f.basefont_name),
+    Some("ArialUnicodeMS"),
+  )
+  let simsun_profile = @textedit.PdfFontStyleProfile::{
+    basefont: "SimSun",
+    is_serif: true,
+    is_monospace: false,
+    is_bold: false,
+    is_italic: false,
+    is_cjk: true,
+    cap_height_ratio: None,
+  }
+  assert_eq(
+    resolver.resolve(simsun_profile, '原'.to_int()).map(f => f.basefont_name),
+    Some("SongtiSC-Regular"),
+  )
+  let yahei_profile = @textedit.PdfFontStyleProfile::{
+    basefont: "MicrosoftYaHei",
+    is_serif: false,
+    is_monospace: false,
+    is_bold: false,
+    is_italic: false,
+    is_cjk: true,
+    cap_height_ratio: None,
+  }
+  assert_eq(
+    resolver.resolve(yahei_profile, '原'.to_int()).map(f => f.basefont_name),
+    Some("HiraginoSansGB-W3"),
+  )
+  let calibri_profile = @textedit.PdfFontStyleProfile::{
+    basefont: "Calibri",
+    is_serif: false,
+    is_monospace: false,
+    is_bold: false,
+    is_italic: false,
+    is_cjk: false,
+    cap_height_ratio: None,
+  }
+  assert_eq(
+    resolver.resolve(calibri_profile, 'A'.to_int()).map(f => f.basefont_name),
+    Some("Carlito-Regular"),
+  )
+}
