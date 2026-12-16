@@ -13,6 +13,33 @@ covers changes that have landed on `main` but are not yet published.
   `Archive::copy` in place of the old `read`, `add` and `clone`. Packages that
   import core ZIP directly must opt in to that experimental package in `moon.pkg`.
 
+### moonbitlang/office [0.3.6]
+
+A patch release: adds `office pdf text inspect` and `office pdf text edit` for
+in-place PDF text inspection and surgical single-line text replacement. Requires
+`moonbitlang/pdflite` 0.4.6, `moonbitlang/office-lib` 0.8.2, and
+`moonbitlang/pagelayout` 0.9.1.
+
+### moonbitlang/office-lib [0.8.2]
+
+A patch release: no breaking API changes. Registers `text inspect` and
+`text edit` variants under the `pdf` capability record (`office.capabilities/2`).
+Requires `moonbitlang/pptx` 0.4.0.
+
+### moonbitlang/pdflite [0.4.6]
+
+A patch release: all additions are backwards-compatible.
+
+- Adds `moonbitlang/pdflite/textedit` (`inspect_page_text_lines`,
+  `resolve_text_edit_target`, `apply_text_edits`, `FontResolver::from_fonts`)
+  for provenance-preserving text-line extraction in Page User Space and surgical
+  in-place PDF text rewriting across page streams and Copy-on-Write Form
+  XObjects.
+- Adds `PdfDocument::verified_font_encoder`, `PdfDocument::embed_cid_font_subset`,
+  `pdf_sfnt_has_glyph`, `PdfFont::text_charcode_spans`, and
+  `PdfFont::encode_text_charcode`, plus `/FontFile3` (`/CIDFontType0`) support
+  in `pdf_text_make_cid_keyed_font`.
+
 ### moonbitlang/pptx [0.4.0]
 
 Contains an API change (the type of three `RunProperties` fields), hence
