@@ -546,7 +546,16 @@ fn parse_connection_end(
 // --- GroupShape (recursive) ---
 
 ///|
-fn parse_group_shape(r : @xml.XmlReader) -> GroupShape raise SlideError {
+const MAX_GROUP_SHAPE_DEPTH : Int32 = 64
+
+///|
+fn parse_group_shape(
+  r : @xml.XmlReader,
+  depth~ : Int32 = 0,
+) -> GroupShape raise SlideError {
+  if depth >= MAX_GROUP_SHAPE_DEPTH {
+    raise Malformed("group shape nesting depth exceeds maximum")
+  }
   let mut id = 0
   let mut name = ""
   let mut transform : Transform? = None
@@ -581,7 +590,8 @@ fn parse_group_shape(r : @xml.XmlReader) -> GroupShape raise SlideError {
             "sp" => children.push(AutoShape(parse_auto_shape(r, child_attrs)))
             "pic" => children.push(Picture(parse_picture(r)))
             "cxnSp" => children.push(Connector(parse_connector(r)))
-            "grpSp" => children.push(Group(parse_group_shape(r)))
+            "grpSp" =>
+              children.push(Group(parse_group_shape(r, depth=depth + 1)))
             "graphicFrame" =>
               children.push(GraphicFrame(parse_graphic_frame(r)))
             // contentPart and future shape kinds — preserve the full

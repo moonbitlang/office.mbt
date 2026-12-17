@@ -158,19 +158,36 @@ pub fn Table::new(
 }
 
 ///|
+const MAX_TABLE_COLUMNS : Int32 = 1024
+
+///|
 /// The number of grid columns the table actually uses: the wider of the
 /// authored grid and the widest row's total span, so a row that spans
-/// past the declared grid still gets columns.
+/// past the declared grid still gets columns. Clamped to prevent unbounded
+/// allocation or 32-bit overflow on adversarial `w:gridSpan` values.
 pub fn Table::column_count(self : Table) -> Int32 {
-  let mut widest = self.grid.length()
+  let cap = MAX_TABLE_COLUMNS.to_int64()
+  let mut widest = self.grid.length().to_int64()
+  if widest > cap {
+    widest = cap
+  }
   for row in self.rows {
-    let mut span = 0
+    let mut span = 0L
     for cell in row.cells {
-      span += if cell.grid_span < 1 { 1 } else { cell.grid_span }
+      let cell_span = if cell.grid_span < 1 {
+        1L
+      } else {
+        cell.grid_span.to_int64()
+      }
+      span += cell_span
+      if span >= cap {
+        span = cap
+        break
+      }
     }
     if span > widest {
       widest = span
     }
   }
-  widest
+  widest.to_int()
 }

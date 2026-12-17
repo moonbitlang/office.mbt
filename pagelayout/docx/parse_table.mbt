@@ -135,7 +135,7 @@ fn read_cell(
           "w:tcW" => width = read_width(el)
           "w:gridSpan" =>
             match parse_int(attr(el, "w:val")) {
-              Some(v) if v > 0 => grid_span = v
+              Some(v) if v > 0 => grid_span = if v > 256 { 256 } else { v }
               _ => ()
             }
           "w:vMerge" =>

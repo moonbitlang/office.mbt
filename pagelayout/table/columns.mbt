@@ -70,11 +70,13 @@ pub fn Table::resolve_columns(
   for row in self.rows {
     let mut column = 0
     for cell in row.cells {
-      let span = if cell.grid_span < 1 { 1 } else { cell.grid_span }
       if column >= count {
         break
       }
-      let last = if column + span > count { count } else { column + span }
+      let remaining = count - column
+      let raw_span = if cell.grid_span < 1 { 1 } else { cell.grid_span }
+      let span = if raw_span > remaining { remaining } else { raw_span }
+      let last = column + span
       match width_pt(cell.width, table_pt) {
         Some(pt) if pt > 0.0 => {
           let mut all_unsized = true
@@ -160,12 +162,13 @@ pub fn cell_span_pt(
   column : Int32,
   grid_span : Int32,
 ) -> Double {
-  let span = if grid_span < 1 { 1 } else { grid_span }
-  let last = if column + span > columns.length() {
-    columns.length()
-  } else {
-    column + span
+  if column < 0 || column >= columns.length() {
+    return 0.0
   }
+  let remaining = columns.length() - column
+  let raw_span = if grid_span < 1 { 1 } else { grid_span }
+  let span = if raw_span > remaining { remaining } else { raw_span }
+  let last = column + span
   let mut width = 0.0
   for i in column..<last {
     width += columns[i]
@@ -177,6 +180,9 @@ pub fn cell_span_pt(
 /// The horizontal offset of grid column `column` from the table's left
 /// edge, in points.
 pub fn column_offset_pt(columns : Array[Double], column : Int32) -> Double {
+  if column <= 0 {
+    return 0.0
+  }
   let last = if column > columns.length() { columns.length() } else { column }
   let mut x = 0.0
   for i in 0..<last {

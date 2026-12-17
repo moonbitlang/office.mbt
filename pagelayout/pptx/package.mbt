@@ -1,4 +1,7 @@
 ///|
+const MAX_XML_NESTING_DEPTH : Int32 = 128
+
+///|
 fn xml_bytes(root : @xml.XmlElement) -> FixedArray[Byte] raise {
   let writer = @xml.XmlWriter::new()
   let ctx = @oxml.WriteCtx::with_well_known_prefixes()
@@ -18,16 +21,19 @@ fn xml_bytes(root : @xml.XmlElement) -> FixedArray[Byte] raise {
     writer.bind_namespace(prefix, uri)
     ctx.bind_namespace(prefix, uri)
   }
-  fn collect(element : @xml.XmlElement) {
+  fn collect(element : @xml.XmlElement, depth : Int32) -> Unit raise {
+    guard depth < MAX_XML_NESTING_DEPTH else {
+      raise InvalidPresentation("XML nesting depth exceeds maximum")
+    }
     bind(element.name.uri)
     for pair in element.attributes {
       bind(pair.0.uri)
     }
     for child in element_children(element) {
-      collect(child)
+      collect(child, depth + 1)
     }
   }
-  collect(root)
+  collect(root, 0)
   writer.start_element(root.name)
   for uri, prefix in bindings {
     writer.namespace_attr(prefix, uri)
@@ -51,7 +57,15 @@ fn xml_bytes(root : @xml.XmlElement) -> FixedArray[Byte] raise {
 /// unqualified relationships also occurs on its fntdata content-type entry.
 /// Normalization is confined to that entry, in memory, before strict parsing.
 fn open_package(bytes : Bytes) -> @opc.Package raise {
-  let archive = @zip.read_all(bytes)
+  let archive = @zip.read_all(
+    bytes,
+    limits=ReadLimits(
+      max_package_bytes=128 * 1024 * 1024,
+      max_entries=8192,
+      max_entry_uncompressed_bytes=64 * 1024 * 1024,
+      max_total_uncompressed_bytes=256 * 1024 * 1024,
+    ),
+  )
   guard archive.get("[Content_Types].xml") is Some(source) else {
     raise InvalidPresentation("missing [Content_Types].xml")
   }

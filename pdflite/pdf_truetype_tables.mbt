@@ -18,8 +18,12 @@ pub fn pdf_truetype_tables(
             pdf_truetype_read_u32_as_int(data, table_offset + 8),
             pdf_truetype_read_u32_as_int(data, table_offset + 12),
           ) {
-          (Some(tag), Some(checksum), Some(offset), Some(length)) =>
-            records.push({ tag, checksum, offset, length, })
+          (Some(tag), Some(checksum), Some(offset), Some(length)) => {
+            let end = offset.to_int64() + length.to_int64()
+            if offset >= 0 && length >= 0 && end <= data.length().to_int64() {
+              records.push({ tag, checksum, offset, length, })
+            }
+          }
           _ => break
         }
       }

@@ -428,7 +428,15 @@ pub fn splice_docx(
   original : BytesView,
   plan : SplicePlan,
 ) -> Bytes raise @core.DocxError {
-  let archive = @mbtzip.read_all(original) catch {
+  let archive = @mbtzip.read_all(
+    original,
+    limits=ReadLimits(
+      max_package_bytes=128 * 1024 * 1024,
+      max_entries=8192,
+      max_entry_uncompressed_bytes=64 * 1024 * 1024,
+      max_total_uncompressed_bytes=256 * 1024 * 1024,
+    ),
+  ) catch {
     ZipError(_, msg) =>
       raise InvalidZip(message="could not read the original package: \{msg}")
   }

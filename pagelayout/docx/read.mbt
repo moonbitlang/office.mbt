@@ -97,6 +97,9 @@ fn is_run_container(name : String) -> Bool {
 }
 
 ///|
+const MAX_DOCX_TREE_DEPTH : Int32 = 128
+
+///|
 /// Every `w:r` of a paragraph in document order, descending through
 /// wrapper elements. `w:del` (tracked deletions) is skipped: its content
 /// is not displayed.
@@ -104,7 +107,11 @@ fn collect_runs(
   el : @xml.XmlElement,
   out : Array[(@xml.XmlElement, String?)],
   simple_field~ : String? = None,
+  depth~ : Int32 = 0,
 ) -> Unit {
+  if depth >= MAX_DOCX_TREE_DEPTH {
+    return
+  }
   for child in el.children {
     guard child is XmlElement(node) else { continue }
     if node.name == "w:r" {
@@ -122,7 +129,7 @@ fn collect_runs(
       } else {
         simple_field
       }
-      collect_runs(node, out, simple_field=inherited)
+      collect_runs(node, out, simple_field=inherited, depth=depth + 1)
     }
   }
 }

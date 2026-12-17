@@ -66,6 +66,9 @@ fn resolved_name(name : @parser.XmlName) -> QName {
 }
 
 ///|
+const MAX_XML_DEPTH : Int32 = 256
+
+///|
 fn XmlReader::read_next(self : XmlReader) -> XmlEvent? raise XmlError {
   if self.pending is Some(event) {
     self.pending = None
@@ -87,6 +90,9 @@ fn XmlReader::read_next(self : XmlReader) -> XmlEvent? raise XmlError {
     }
     match event.kind {
       Start(element) => {
+        if self.depth >= MAX_XML_DEPTH {
+          raise Malformed("XML nesting depth exceeds maximum")
+        }
         self.depth += 1
         return Some(
           StartElement(
@@ -96,6 +102,9 @@ fn XmlReader::read_next(self : XmlReader) -> XmlEvent? raise XmlError {
         )
       }
       Empty(element) => {
+        if self.depth >= MAX_XML_DEPTH {
+          raise Malformed("XML nesting depth exceeds maximum")
+        }
         let name = resolved_name(element.name)
         self.pending = Some(EndElement(name))
         return Some(

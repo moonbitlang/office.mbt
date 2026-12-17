@@ -168,9 +168,29 @@ pub fn open_zip_archive(
 }
 
 ///|
+const MAX_ZIP_PACKAGE_BYTES : Int32 = 128 * 1024 * 1024
+
+///|
+const MAX_ZIP_ENTRIES : Int32 = 8192
+
+///|
+const MAX_ZIP_ENTRY_UNCOMPRESSED_BYTES : Int32 = 64 * 1024 * 1024
+
+///|
+const MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES : Int32 = 256 * 1024 * 1024
+
+///|
 /// Opens ZIP bytes into an in-memory archive.
 pub fn open_zip(data : BytesView) -> ZipArchive raise DocxError {
-  let archive = @mbtzip.read_all(data) catch {
+  let archive = @mbtzip.read_all(
+    data,
+    limits=ReadLimits(
+      max_package_bytes=MAX_ZIP_PACKAGE_BYTES,
+      max_entries=MAX_ZIP_ENTRIES,
+      max_entry_uncompressed_bytes=MAX_ZIP_ENTRY_UNCOMPRESSED_BYTES,
+      max_total_uncompressed_bytes=MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES,
+    ),
+  ) catch {
     ZipError(_, msg) => raise InvalidZip(message="invalid ZIP archive: \{msg}")
   }
   open_zip_archive(archive)

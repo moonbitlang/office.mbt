@@ -30,12 +30,32 @@ pub struct Package {
 // callers cannot desynchronise the index by changing the enumeration.
 
 ///|
+const MAX_OPC_PACKAGE_BYTES : Int32 = 128 * 1024 * 1024
+
+///|
+const MAX_OPC_ARCHIVE_ENTRIES : Int32 = 8192
+
+///|
+const MAX_OPC_ENTRY_UNCOMPRESSED_BYTES : Int32 = 64 * 1024 * 1024
+
+///|
+const MAX_OPC_TOTAL_UNCOMPRESSED_BYTES : Int32 = 256 * 1024 * 1024
+
+///|
 /// Open a package from raw OPC ZIP bytes.
 ///
 /// Wraps every ZIP failure in `OpcError::ZipFailure` so callers don't
 /// have to mix two error types.
 pub fn Package::open(bytes : FixedArray[Byte]) -> Package raise OpcError {
-  let archive = @zip.read_all(Bytes::from_array(bytes)) catch {
+  let archive = @zip.read_all(
+    Bytes::from_array(bytes),
+    limits=ReadLimits(
+      max_package_bytes=MAX_OPC_PACKAGE_BYTES,
+      max_entries=MAX_OPC_ARCHIVE_ENTRIES,
+      max_entry_uncompressed_bytes=MAX_OPC_ENTRY_UNCOMPRESSED_BYTES,
+      max_total_uncompressed_bytes=MAX_OPC_TOTAL_UNCOMPRESSED_BYTES,
+    ),
+  ) catch {
     e => raise wrap_zip(e)
   }
   let entries = archive.entries()

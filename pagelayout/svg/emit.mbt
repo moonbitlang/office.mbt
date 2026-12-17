@@ -175,6 +175,18 @@ fn emit_rect(sb : StringBuilder, rect : @pagelayout.RectItem) -> Unit {
 }
 
 ///|
+fn safe_raster_image_mime(raw : String) -> String? {
+  match raw.trim(chars=" \t\r\n").to_lower() {
+    "image/png" => Some("image/png")
+    "image/jpeg" | "image/jpg" => Some("image/jpeg")
+    "image/gif" => Some("image/gif")
+    "image/webp" => Some("image/webp")
+    "image/bmp" | "image/x-ms-bmp" => Some("image/bmp")
+    _ => None
+  }
+}
+
+///|
 /// An image as `<image>`, its numbers formatted by `num`; `fill` stretches
 /// it to its rectangle, as PDF draws it, rather than letting SVG keep its
 /// aspect ratio.
@@ -184,6 +196,7 @@ fn emit_image(
   num~ : (Double) -> String = fmt_num,
   fill~ : Bool = false,
 ) -> Unit {
+  guard safe_raster_image_mime(image.mime) is Some(mime) else { return }
   sb.write_string("  <image x=\"")
   sb.write_string(num(image.x_pt))
   sb.write_string("\" y=\"")
@@ -196,7 +209,7 @@ fn emit_image(
     sb.write_string("\" preserveAspectRatio=\"none")
   }
   sb.write_string("\" href=\"data:")
-  sb.write_string(image.mime)
+  sb.write_string(escape_xml(mime))
   sb.write_string(";base64,")
   sb.write_string(base64_encode(image.data))
   sb.write_string("\"/>\n")

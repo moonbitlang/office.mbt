@@ -1,8 +1,30 @@
 ///|
+const MAX_SCHEME_COLOR_DEPTH : Int32 = 16
+
+///|
+const MAX_SHAPE_NESTING_DEPTH : Int32 = 64
+
+///|
+fn safe_picture_mime(raw : String) -> String? {
+  match raw.trim(chars=" \t\r\n").to_lower() {
+    "image/png" => Some("image/png")
+    "image/jpeg" | "image/jpg" => Some("image/jpeg")
+    "image/gif" => Some("image/gif")
+    "image/webp" => Some("image/webp")
+    "image/bmp" | "image/x-ms-bmp" => Some("image/bmp")
+    _ => None
+  }
+}
+
+///|
 fn color(
   context : SlideContext,
   source : @oxml.Color,
+  depth~ : Int32 = 0,
 ) -> (@pagelayout.Color, Double) raise {
+  guard depth < MAX_SCHEME_COLOR_DEPTH else {
+    raise InvalidPresentation("cyclic theme color reference in \{context.part}")
+  }
   let rgb = match source.base {
     Srgb(rgb) => rgb
     Hsl(hsl) => hsl.to_rgb()
@@ -15,7 +37,7 @@ fn color(
         .bind(mapping => mapping.resolve(slot))
         .unwrap_or(slot)
       let resolved = @slide_master.lookup_theme_slot(slot, theme.color_scheme)
-      let (rgb, _) = color(context, resolved)
+      let (rgb, _) = color(context, resolved, depth=depth + 1)
       @units.RgbColor::new(rgb.r, rgb.g, rgb.b)
     }
     Preset(name) =>
@@ -829,8 +851,11 @@ fn draw_shape(
   context : SlideContext,
   shape : @slide.Shape,
   ops : Array[@pagelayout.GraphicOp],
+  depth~ : Int32 = 0,
 ) -> Unit raise {
-  skippable(context, ops, context => draw_shape_content(context, shape, ops))
+  skippable(context, ops, context => {
+    draw_shape_content(context, shape, ops, depth)
+  })
 }
 
 ///|
@@ -838,7 +863,13 @@ fn draw_shape_content(
   context : SlideContext,
   shape : @slide.Shape,
   ops : Array[@pagelayout.GraphicOp],
+  depth : Int32,
 ) -> Unit raise {
+  guard depth < MAX_SHAPE_NESTING_DEPTH else {
+    raise InvalidPresentation(
+      "shape nesting depth exceeds maximum in \{context.part}",
+    )
+  }
   match shape {
     AutoShape(shape) => {
       if shape.effects is Some(effects) && effects != @oxml.EffectList::empty() {
@@ -986,6 +1017,11 @@ fn draw_shape_content(
       guard context.pkg.part_by_name(image_part_name) is Some(image) else {
         raise InvalidPresentation("picture part \{image_part_name} is missing")
       }
+      guard safe_picture_mime(image.content_type) is Some(mime) else {
+        raise Unsupported(
+          "unsupported picture media type in \{context.part}, object \{picture.id}",
+        )
+      }
       let crop = fill.src_rect
       let left = crop.map(crop => crop.left.value() / 100.0).unwrap_or(0.0)
       let top = crop.map(crop => crop.top.value() / 100.0).unwrap_or(0.0)
@@ -1006,7 +1042,7 @@ fn draw_shape_content(
           w_pt: scaled_w,
           h_pt: scaled_h,
           data: Bytes::from_array(image.bytes()),
-          mime: image.content_type,
+          mime,
         }),
       )
       ops.push(Restore)
@@ -1033,7 +1069,7 @@ fn draw_shape_content(
         }),
       )
       for shape in group.children {
-        draw_shape(context, shape, ops)
+        draw_shape(context, shape, ops, depth=depth + 1)
       }
       ops.push(Restore)
     }
@@ -1042,7 +1078,7 @@ fn draw_shape_content(
       // we understand, or the fallback. Skip wrappers we can't read, as
       // before they were part of the shape tree.
       if shape.resolve_alternate_content() is Some(resolved) {
-        draw_shape(context, resolved, ops)
+        draw_shape(context, resolved, ops, depth=depth + 1)
       }
     Connector(connector) => {
       if connector.effects is Some(effects) &&

@@ -105,17 +105,24 @@ pub fn collect_subtree(
 }
 
 ///|
+const MAX_XML_NESTING_DEPTH : Int32 = 128
+
+///|
 /// Consume events up to (and including) the matching EndElement for the
 /// currently open element, building the child list along the way.
 fn collect_children(
   r : @xml.XmlReader,
+  depth~ : Int32 = 0,
 ) -> Array[@xml.XmlNode] raise XmlReadError {
+  guard depth < MAX_XML_NESTING_DEPTH else {
+    raise XmlReadError("XML nesting depth exceeds maximum")
+  }
   let children = []
   while true {
     let ev = next_event(r)
     match ev {
       StartElement(child_name, child_attrs) => {
-        let grandchildren = collect_children(r)
+        let grandchildren = collect_children(r, depth=depth + 1)
         children.push(
           @xml.XmlNode::Element(
             @xml.XmlElement::new(child_name, child_attrs, grandchildren),
