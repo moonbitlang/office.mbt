@@ -13,6 +13,24 @@ covers changes that have landed on `main` but are not yet published.
   `Archive::copy` in place of the old `read`, `add` and `clone`. Packages that
   import core ZIP directly must opt in to that experimental package in `moon.pkg`.
 
+### moonbitlang/office [0.3.7]
+
+A patch release: updates `moonbitlang/pdflite` to 0.4.7 so `office pdf text inspect`
+and `office pdf text edit` merge same-baseline visual lines and keep contiguous
+words in one consistent font across repeated mixed-script edits.
+
+### moonbitlang/pdflite [0.4.7]
+
+A patch release: no breaking API changes.
+
+- `moonbitlang/pdflite/textedit` now merges same-baseline adjacent runs across
+  `Tf` font switches and intra-line `Td`/`Tm` steps into unified visual
+  `EditableTextLine`s while preserving multi-column table separation and
+  superscript/subscript isolation.
+- `apply_text_edits` now evaluates contiguous Latin/digit word tokens as single
+  typographic units and narrows unchanged prefixes/suffixes at word boundaries
+  so mixed CJK-Latin edits never split a word across subset and fallback fonts.
+
 ### moonbitlang/ooxml [0.1.6]
 
 - Adds `Part::payload_equals` to compare bytes without copying the stored
