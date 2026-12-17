@@ -712,16 +712,185 @@ test "WinAnsi simple TrueType subset rejects stripped glyf outlines instead of e
     ],
     fonts=resolver,
   )
-  // 'A' and 'B' reuse /F1; stripped 'C' safely switches to the embedded fallback subset!
-  assert_eq(reports[0].reused_original_glyphs, 2)
-  assert_eq(reports[0].fallback_glyphs, 1)
+  // Because 'C' is missing from /F1, the contiguous word "ABC" uses the fallback
+  // font as a single typographic unit and round-trips as ONE visual line!
+  assert_eq(reports[0].reused_original_glyphs, 0)
+  assert_eq(reports[0].fallback_glyphs, 3)
   let reparsed = @pdflite.pdf_read_document_from_bytes(
     @pdflite.pdf_write_document(edited),
   )
   let after = @textedit.inspect_page_text_lines(reparsed, 1)
-  // Two style/font runs ("AB" in /F1 and "C" in /FEdit) on the same baseline
-  let combined = [ for l in after => l.text ].join("")
-  assert_eq(combined, "ABC")
+  assert_eq(after.length(), 1)
+  assert_eq(after[0].text, "ABC")
+}
+
+///|
+test "mixed CJK-Latin replacement keeps whole English word in one font and merges back into a single visual line across repeated edits" {
+  let cjk_ttf = make_synthetic_ttf("TestSongtiSC-Regular", [
+    (' ', 300),
+    ('e', 500),
+    ('m', 780),
+    ('证', 1000),
+    ('明', 1000),
+    ('即', 1000),
+    ('构', 1000),
+    ('造', 1000),
+    ('类', 1000),
+    ('型', 1000),
+  ])
+  let latin_fb_ttf = make_synthetic_ttf("TestLiberationSerif-Regular", [
+    (' ', 250),
+    ('t', 350),
+    ('e', 450),
+    ('r', 350),
+    ('m', 780),
+    ('l', 280),
+    ('a', 450),
+    ('b', 500),
+    ('d', 500),
+  ])
+  // Original PDF subset intentionally contains 'e' and 'm' (from elsewhere in the
+  // document) alongside "证明即构造", while lacking 't' and 'r'.
+  let doc = @pdflite.pdf_document_empty()
+  let subset_cps : Array[Int32] = [
+    for ch in "证明即构造类型em" => ch.to_int()
+  ]
+  let (f1_num, f1_enc) = doc.embed_cid_font_subset(
+    cjk_ttf,
+    basefont_name="TestSongtiSC-Regular",
+    subset_cps,
+  )
+  let encode_cjk = (s : String) => {
+    let buf : Array[Byte] = []
+    for ch in s {
+      let (b, _) = f1_enc.encode_bytes(ch.to_int()).unwrap()
+      for byte in b {
+        buf.push(byte)
+      }
+    }
+    Bytes::from_array(buf)
+  }
+  // Simulate Typst/XeLaTeX per-character Td positioning on line 1 + line 2 below
+  let ops : Array[@content.PdfContentOp] = [
+    Op_BT,
+    Op_Tf(pdf_name("/F1"), 18.0),
+    Op_Tm({ a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: 72.0, f: 700.0, }),
+    Op_Tj(encode_cjk("证")),
+    Op_Td(18.0, 0.0),
+    Op_Tj(encode_cjk("明")),
+    Op_Td(18.0, 0.0),
+    Op_Tj(encode_cjk("即")),
+    Op_Td(18.0, 0.0),
+    Op_Tj(encode_cjk("构")),
+    Op_Td(18.0, 0.0),
+    Op_Tj(encode_cjk("造")),
+    Op_Td(-72.0, -30.0),
+    Op_Tj(encode_cjk("类型")),
+    Op_ET,
+  ]
+  let stream_num = doc.add_object(@pdflite.pdf_content_stream_of_ops(ops))
+  let blank = @page.pdf_page_blank(@geometry.paper_a4)
+  let page = {
+    ..blank,
+    content: [PdfIndirect(stream_num)],
+    resources: PdfDictionary([
+      (
+        pdf_name("/Font"),
+        PdfDictionary([(pdf_name("/F1"), PdfIndirect(f1_num))]),
+      ),
+    ]),
+  }
+  let pt_num = doc.add_pagetree([page])
+  ignore(doc.add_root(pt_num, []))
+  let doc0 = @pdflite.pdf_read_document_from_bytes(
+    @pdflite.pdf_write_document(doc),
+  )
+  // 1. Visual line merging unites the 5 per-char Td runs into ONE line "证明即构造"
+  let lines0 = @textedit.inspect_page_text_lines(doc0, 1)
+  assert_eq(lines0.length(), 2)
+  assert_eq(lines0[0].text, "证明即构造")
+  assert_eq(lines0[1].text, "类型")
+  let orig_line2_x = lines0[1].bbox.min_x
+  let resolver = @textedit.FontResolver::from_fonts([
+    {
+      basefont_name: "TestLiberationSerif-Regular",
+      bytes: latin_fb_ttf,
+      face_index: 0,
+    },
+    { basefont_name: "TestSongtiSC-Regular", bytes: cjk_ttf, face_index: 0, },
+  ])
+  // 2. Edit #1: "证明即构造" -> "证明即term"
+  // Even though 'e' and 'm' exist in /F1, all 4 chars of "term" must use one
+  // consistent fallback font (fallback_glyphs == 4), and re-inspection must
+  // return ONE merged visual line "证明即term" (not 4 fragments!).
+  let (doc1_raw, rep1) = @textedit.apply_text_edits(
+    doc0,
+    [
+      {
+        page: 1,
+        target: ByLineId(line_id=lines0[0].line_id, char_range=None),
+        expected_text: "证明即构造",
+        replacement_text: "证明即term",
+        style_override: None,
+        shift_trailing_in_line: true,
+      },
+    ],
+    fonts=resolver,
+  )
+  assert_eq(rep1[0].reused_original_glyphs, 3)
+  assert_eq(rep1[0].fallback_glyphs, 4)
+  let doc1 = @pdflite.pdf_read_document_from_bytes(
+    @pdflite.pdf_write_document(doc1_raw),
+  )
+  let lines1 = @textedit.inspect_page_text_lines(doc1, 1)
+  assert_eq(lines1.length(), 2)
+  assert_eq(lines1[0].text, "证明即term")
+  assert_eq(lines1[1].text, "类型")
+  assert_true((lines1[1].bbox.min_x - orig_line2_x).abs() < 0.01)
+  // 3. Edit #2 on the already-edited multi-font line: "证明即term" -> "证明即lambda"
+  let (doc2_raw, _) = @textedit.apply_text_edits(
+    doc1,
+    [
+      {
+        page: 1,
+        target: ByLineId(line_id=lines1[0].line_id, char_range=None),
+        expected_text: "证明即term",
+        replacement_text: "证明即lambda",
+        style_override: None,
+        shift_trailing_in_line: true,
+      },
+    ],
+    fonts=resolver,
+  )
+  let doc2 = @pdflite.pdf_read_document_from_bytes(
+    @pdflite.pdf_write_document(doc2_raw),
+  )
+  let lines2 = @textedit.inspect_page_text_lines(doc2, 1)
+  assert_eq(lines2.length(), 2)
+  assert_eq(lines2[0].text, "证明即lambda")
+  assert_eq(lines2[1].text, "类型")
+  // 4. Edit #3 on the second line: "类型" -> "类型 term"
+  let (doc3_raw, _) = @textedit.apply_text_edits(
+    doc2,
+    [
+      {
+        page: 1,
+        target: ByLineId(line_id=lines2[1].line_id, char_range=None),
+        expected_text: "类型",
+        replacement_text: "类型 term",
+        style_override: None,
+        shift_trailing_in_line: true,
+      },
+    ],
+    fonts=resolver,
+  )
+  let doc3 = @pdflite.pdf_read_document_from_bytes(
+    @pdflite.pdf_write_document(doc3_raw),
+  )
+  let lines3 = @textedit.inspect_page_text_lines(doc3, 1)
+  assert_eq(lines3.length(), 2)
+  assert_eq(lines3[0].text, "证明即lambda")
+  assert_eq(lines3[1].text, "类型 term")
 }
 
 ///|

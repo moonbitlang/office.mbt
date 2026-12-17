@@ -95,7 +95,15 @@ fn build_font_style_profile(
       lower.contains("mincho") ||
       lower.contains("ming") ||
       lower.contains("garamond") ||
-      lower.contains("georgia")
+      lower.contains("georgia") ||
+      lower.contains("palatino") ||
+      lower.contains("baskerville") ||
+      lower.contains("cambria") ||
+      lower.contains("lmroman") ||
+      lower.contains("newcm") ||
+      lower.has_prefix("cmr") ||
+      lower.has_prefix("cmbx") ||
+      lower.has_prefix("cmti")
     )
   let is_italic = (flags & 64) != 0 ||
     italic_angle.abs() > 0.5 ||

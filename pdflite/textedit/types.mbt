@@ -146,6 +146,7 @@ fn font_family_bucket(norm : String) -> Int32 {
     norm.contains("fangsong") ||
     norm.contains("stsong") ||
     norm.contains("songti") ||
+    norm.contains("fandolsong") ||
     norm.contains("notoserif") ||
     norm.contains("sourcehanserif") {
     5
@@ -156,10 +157,13 @@ fn font_family_bucket(norm : String) -> Int32 {
     norm.contains("hiraginosans") ||
     norm.contains("stheiti") ||
     norm.contains("heiti") ||
+    norm.contains("fandolhei") ||
     norm.contains("notosans") ||
     norm.contains("sourcehansans") {
     6
-  } else if norm.contains("kaiti") || norm.contains("stkaiti") {
+  } else if norm.contains("kaiti") ||
+    norm.contains("stkaiti") ||
+    norm.contains("fandolkai") {
     7
   } else {
     0

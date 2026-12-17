@@ -19,23 +19,28 @@ fn AtomPos::compare(self : AtomPos, other : AtomPos) -> Int32 {
 }
 
 ///|
-fn AtomPos::in_range(self : AtomPos, lo : AtomPos, hi : AtomPos) -> Bool {
-  self.compare(lo) >= 0 && self.compare(hi) <= 0
+fn AtomPos::key(self : AtomPos) -> String {
+  "\{self.op_index}:\{self.tj_elem_index}:\{self.start_byte}"
 }
 
 ///|
-fn atom_pos_of(atom : IndexedAtom) -> AtomPos {
+fn atom_pos_opt(atom : IndexedAtom) -> AtomPos? {
   match atom.source {
     RealChar(op_index~, tj_elem_index~, start_byte~) =>
-      { op_index, tj_elem_index, start_byte, }
+      Some({ op_index, tj_elem_index, start_byte, })
     VirtualSpace(op_index~, tj_elem_index~) =>
-      { op_index, tj_elem_index, start_byte: 0, }
+      Some({ op_index, tj_elem_index, start_byte: 0, })
+    MergeSpace => None
   }
 }
 
 ///|
 priv enum PlannedChar {
-  OriginalChar(bytes~ : Bytes, width_em~ : Double)
+  OriginalChar(
+    font_res_name~ : @core.PdfName,
+    bytes~ : Bytes,
+    width_em~ : Double,
+  )
   FallbackChar(fb_key~ : String, fb_name~ : String, codepoint~ : Int32)
 }
 
@@ -47,17 +52,20 @@ priv struct FallbackBucket {
 }
 
 ///|
+priv enum ReplacementFontTarget {
+  OrigFont(@core.PdfName)
+  FallbackFont(String)
+}
+
+///|
 priv struct EncodedReplacementRun {
-  is_original : Bool
-  fb_key : String
+  font_target : ReplacementFontTarget
   bytes : Bytes
 }
 
 ///|
 priv struct PreparedEdit {
-  start_pos : AtomPos
-  end_pos : AtomPos
-  is_insertion : Bool
+  anchor_pos : AtomPos
   insert_after : Bool
   orig_font_name : @core.PdfName
   orig_font_size : Double
@@ -66,6 +74,45 @@ priv struct PreparedEdit {
   override_fill_colour : @colour.PdfContentColour?
   runs : Array[EncodedReplacementRun]
   immediate_compensate_tj : Double
+}
+
+///|
+priv enum ReplacementToken {
+  WordToken(Array[Int32])
+  SingleToken(Int32)
+}
+
+///|
+fn is_word_token_codepoint(cp : Int32) -> Bool {
+  (cp >= 0x30 && cp <= 0x39) ||
+  (cp >= 0x41 && cp <= 0x5A) ||
+  (cp >= 0x61 && cp <= 0x7A) ||
+  (cp >= 0xC0 && cp <= 0x024F) ||
+  cp == 0x2D ||
+  cp == 0x5F
+}
+
+///|
+fn tokenize_replacement_text(text : String) -> Array[ReplacementToken] {
+  let tokens : Array[ReplacementToken] = []
+  let word_buf : Array[Int32] = []
+  let flush_word = () => {
+    if !word_buf.is_empty() {
+      tokens.push(WordToken(word_buf.copy()))
+      word_buf.clear()
+    }
+  }
+  for ch in text {
+    let cp = ch.to_int()
+    if is_word_token_codepoint(cp) {
+      word_buf.push(cp)
+    } else {
+      flush_word()
+      tokens.push(SingleToken(cp))
+    }
+  }
+  flush_word()
+  tokens
 }
 
 ///|
@@ -155,6 +202,7 @@ fn add_xobject_to_resources_dict(
 ///|
 fn compute_updated_bbox(
   line : IndexedLine,
+  anchor_run : IndexedRun,
   old_bbox : @geometry.PdfRectangle,
   new_advance_local_x : Double,
   effective_font_size : Double,
@@ -162,9 +210,9 @@ fn compute_updated_bbox(
   let angle = line.public_line.baseline_angle_rad
   let cos_a = @math.cos(angle)
   let sin_a = @math.sin(angle)
-  let new_width_user = (new_advance_local_x * line.user_scale).max(0.0)
-  let size_ratio = if line.font_size_local > 0.0 {
-    effective_font_size / line.font_size_local
+  let new_width_user = (new_advance_local_x * anchor_run.user_scale).max(0.0)
+  let size_ratio = if anchor_run.font_size_local > 0.0 {
+    effective_font_size / anchor_run.font_size_local
   } else {
     1.0
   }
@@ -199,6 +247,163 @@ fn compute_updated_bbox(
 }
 
 ///|
+fn narrow_edit_slice(
+  line : IndexedLine,
+  atom_start : Int32,
+  atom_end : Int32,
+  replacement_text : String,
+  allow_narrow : Bool,
+) -> (Int32, Int32, String, Int32) {
+  if !allow_narrow || atom_start >= atom_end {
+    return (atom_start, atom_end, replacement_text, 0)
+  }
+  let mut a_lo = atom_start
+  let mut rep_lo = 0
+  let rep_total = replacement_text.length()
+  while a_lo < atom_end {
+    let atom = line.atoms[a_lo]
+    let atom_str = line.public_line.text[atom.utf16_start:atom.utf16_end]
+    let alen = atom_str.length()
+    if rep_lo + alen <= rep_total &&
+      replacement_text[rep_lo:rep_lo + alen] == atom_str {
+      a_lo += 1
+      rep_lo += alen
+    } else {
+      break
+    }
+  }
+  let mut a_hi = atom_end
+  let mut rep_hi = rep_total
+  while a_hi > a_lo {
+    let atom = line.atoms[a_hi - 1]
+    let atom_str = line.public_line.text[atom.utf16_start:atom.utf16_end]
+    let alen = atom_str.length()
+    if rep_hi - alen >= rep_lo &&
+      replacement_text[rep_hi - alen:rep_hi] == atom_str {
+      a_hi -= 1
+      rep_hi -= alen
+    } else {
+      break
+    }
+  }
+  // If identical no-op, return immediately
+  if a_lo == a_hi && rep_lo == rep_hi {
+    let mut untouched = 0
+    for i in atom_start..<atom_end {
+      if line.atoms[i].source is RealChar(..) {
+        untouched += 1
+      }
+    }
+    return (a_lo, a_hi, "", untouched)
+  }
+  // Snap narrowed boundaries out to contiguous Latin/digit word boundaries so
+  // editing inside or appending to a word evaluates font coverage for the whole
+  // word as a single typographic unit instead of mixing fonts mid-word.
+  let atom_is_word = (idx : Int32) => {
+    let a = line.atoms[idx]
+    let s = line.public_line.text[a.utf16_start:a.utf16_end]
+    let mut any = false
+    for ch in s {
+      any = true
+      if !is_word_token_codepoint(ch.to_int()) {
+        return false
+      }
+    }
+    any
+  }
+  while a_lo > atom_start &&
+        atom_is_word(a_lo - 1) &&
+        (
+          (
+            rep_lo < rep_hi &&
+            is_word_token_codepoint(replacement_text[rep_lo].to_int())
+          ) ||
+          (a_lo < a_hi && atom_is_word(a_lo))
+        ) {
+    a_lo -= 1
+    let prev = line.atoms[a_lo]
+    rep_lo -= prev.utf16_end - prev.utf16_start
+  }
+  while a_hi < atom_end &&
+        atom_is_word(a_hi) &&
+        (
+          (
+            rep_hi > rep_lo &&
+            is_word_token_codepoint(replacement_text[rep_hi - 1].to_int())
+          ) ||
+          (a_hi > a_lo && atom_is_word(a_hi - 1))
+        ) {
+    let next = line.atoms[a_hi]
+    rep_hi += next.utf16_end - next.utf16_start
+    a_hi += 1
+  }
+  // Do not leave a TJ VirtualSpace orphaned on the boundary of a split TJ op
+  while a_lo > atom_start && line.atoms[a_lo - 1].source is VirtualSpace(..) {
+    a_lo -= 1
+    let prev = line.atoms[a_lo]
+    rep_lo -= prev.utf16_end - prev.utf16_start
+  }
+  while a_hi < atom_end && line.atoms[a_hi].source is VirtualSpace(..) {
+    let next = line.atoms[a_hi]
+    rep_hi += next.utf16_end - next.utf16_start
+    a_hi += 1
+  }
+  // Ensure narrowed boundaries never anchor solely on a synthetic MergeSpace
+  while a_lo > atom_start &&
+        (
+          (a_lo < a_hi && line.atoms[a_lo].source is MergeSpace) ||
+          (
+            a_lo == a_hi &&
+            (
+              (
+                a_lo < line.atoms.length() &&
+                line.atoms[a_lo].source is MergeSpace
+              ) ||
+              (a_lo > 0 && line.atoms[a_lo - 1].source is MergeSpace)
+            )
+          )
+        ) {
+    a_lo -= 1
+    let prev = line.atoms[a_lo]
+    rep_lo -= prev.utf16_end - prev.utf16_start
+  }
+  while a_hi < atom_end &&
+        a_lo < a_hi &&
+        line.atoms[a_hi - 1].source is MergeSpace {
+    let next = line.atoms[a_hi]
+    rep_hi += next.utf16_end - next.utf16_start
+    a_hi += 1
+  }
+  // If still pure insertion at the very start/end of a MergeSpace, absorb 1 adjacent real atom
+  if a_lo == a_hi {
+    if a_lo < atom_end && line.atoms[a_lo].source is MergeSpace {
+      if a_lo + 1 <= atom_end {
+        let next = line.atoms[a_lo]
+        rep_hi += next.utf16_end - next.utf16_start
+        a_hi += 1
+        if a_hi < atom_end && line.atoms[a_hi - 1].source is MergeSpace {
+          let next2 = line.atoms[a_hi]
+          rep_hi += next2.utf16_end - next2.utf16_start
+          a_hi += 1
+        }
+      }
+    }
+  }
+  let mut untouched_reused = 0
+  for i in atom_start..<a_lo {
+    if line.atoms[i].source is RealChar(..) {
+      untouched_reused += 1
+    }
+  }
+  for i in a_hi..<atom_end {
+    if line.atoms[i].source is RealChar(..) {
+      untouched_reused += 1
+    }
+  }
+  (a_lo, a_hi, replacement_text[rep_lo:rep_hi].to_owned(), untouched_reused)
+}
+
+///|
 fn emit_prepared_edit_ops(
   out : Array[@content.PdfContentOp],
   edit : PreparedEdit,
@@ -214,10 +419,10 @@ fn emit_prepared_edit_ops(
   let mut active_font = edit.orig_font_name
   let mut active_size = edit.orig_font_size
   for run in edit.runs {
-    let target_font = if run.is_original {
-      edit.orig_font_name
-    } else {
-      stream_fb_names.get(run.fb_key).unwrap_or(edit.orig_font_name)
+    let target_font = match run.font_target {
+      OrigFont(f_name) => f_name
+      FallbackFont(fb_key) =>
+        stream_fb_names.get(fb_key).unwrap_or(edit.orig_font_name)
     }
     let target_size = edit.effective_font_size
     if target_font != active_font ||
@@ -333,10 +538,13 @@ fn flush_untouched_parts(
 ///|
 fn rewrite_single_stream(
   doc : @pdflite.PdfDocument,
+  stream_idx : Int32,
   stream : IndexedStream,
-  page_lines : ArrayView[IndexedLine],
+  all_runs : ArrayView[IndexedRun],
   stream_edits : ArrayView[PreparedEdit],
-  line_end_compensations : Map[Int32, (AtomPos, Double)],
+  consumed_positions : Map[String, Int32],
+  pre_adjustments : Map[String, (AtomPos, Double)],
+  post_adjustments : Map[String, (AtomPos, Double)],
   embedded_fallbacks : Map[
     String,
     (Int32, @pdflite.PdfVerifiedFontEncoder, String),
@@ -346,8 +554,9 @@ fn rewrite_single_stream(
   let stream_fb_names : Map[String, @core.PdfName] = Map([])
   for edit in stream_edits {
     for run in edit.runs {
-      if !run.is_original && !stream_fb_names.contains(run.fb_key) {
-        if embedded_fallbacks.get(run.fb_key) is Some((font_obj_num, _, _)) {
+      if run.font_target is FallbackFont(fb_key) &&
+        !stream_fb_names.contains(fb_key) {
+        if embedded_fallbacks.get(fb_key) is Some((font_obj_num, _, _)) {
           let (res_name, next_res) = add_font_to_resources_dict(
             doc,
             stream.resources,
@@ -355,40 +564,41 @@ fn rewrite_single_stream(
             font_obj_num,
           )
           stream.resources = next_res
-          stream_fb_names[run.fb_key] = res_name
+          stream_fb_names[fb_key] = res_name
         }
       }
     }
   }
-  // 2. Index which op_indices are touched by edits or line-end compensations,
-  //    and associate each touched op_index with its parsed PdfFont.
+  // 2. Associate each op_index in this stream with its parsed PdfFont
   let op_fonts : Map[Int32, @pdflite.PdfFont] = Map([])
-  for line_idx, line in page_lines {
-    if !line.atoms.is_empty() {
-      for atom in line.atoms {
-        let p = atom_pos_of(atom)
-        if !op_fonts.contains(p.op_index) {
-          op_fonts[p.op_index] = line.parsed_font
-        }
-      }
-      if line_end_compensations.get(line_idx) is Some((end_pos, _)) {
-        if !op_fonts.contains(end_pos.op_index) {
-          op_fonts[end_pos.op_index] = line.parsed_font
+  for run in all_runs {
+    if run.stream_idx == stream_idx {
+      for patom in run.atoms {
+        match patom.source {
+          RealChar(op_index~, ..) | VirtualSpace(op_index~, ..) =>
+            if !op_fonts.contains(op_index) {
+              op_fonts[op_index] = run.parsed_font
+            }
+          MergeSpace => ()
         }
       }
     }
   }
   let touched_ops : Map[Int32, Bool] = Map([])
   for edit in stream_edits {
-    for op_i in edit.start_pos.op_index..<=edit.end_pos.op_index {
-      touched_ops[op_i] = true
-    }
+    touched_ops[edit.anchor_pos.op_index] = true
   }
-  for _, pair in line_end_compensations {
+  for _, op_i in consumed_positions {
+    touched_ops[op_i] = true
+  }
+  for _, pair in pre_adjustments {
+    touched_ops[pair.0.op_index] = true
+  }
+  for _, pair in post_adjustments {
     touched_ops[pair.0.op_index] = true
   }
   let sorted_edits = stream_edits.to_owned()
-  sorted_edits.sort_by((a, b) => a.start_pos.compare(b.start_pos))
+  sorted_edits.sort_by((a, b) => a.anchor_pos.compare(b.anchor_pos))
   let emitted_edit : Array[Bool] = Array::make(sorted_edits.length(), false)
   let new_ops : Array[@content.PdfContentOp] = Array(
     capacity=stream.ops.length() + sorted_edits.length() * 4,
@@ -412,25 +622,24 @@ fn rewrite_single_stream(
       let pos = match part {
         PartBytes(pos~, ..) | PartAdjustment(pos~, ..) => pos
       }
-      // Check pre-insertions or replacements starting at `pos`
+      let pkey = pos.key()
+      // Pre-shift adjustments for trailing runs in another flow_chain_id
+      if pre_adjustments.get(pkey) is Some((_, pre_tj)) && pre_tj.abs() > 0.0001 {
+        flush_untouched_parts(new_ops, as_tj_array, string_buf, tj_items)
+        new_ops.push(Op_TJ(PdfArray([PdfReal(pre_tj)])))
+      }
+      // Pre-insertions or replacements anchored at `pos`
       for e_idx, edit in sorted_edits {
         if !emitted_edit[e_idx] &&
-          !(edit.is_insertion && edit.insert_after) &&
-          pos.compare(edit.start_pos) == 0 {
+          !edit.insert_after &&
+          pos.compare(edit.anchor_pos) == 0 {
           flush_untouched_parts(new_ops, as_tj_array, string_buf, tj_items)
           emit_prepared_edit_ops(new_ops, edit, stream_fb_names)
           emitted_edit[e_idx] = true
         }
       }
-      // Check whether `pos` is consumed by a non-insertion edit
-      let mut consumed = false
-      for edit in sorted_edits {
-        if !edit.is_insertion && pos.in_range(edit.start_pos, edit.end_pos) {
-          consumed = true
-          break
-        }
-      }
-      if !consumed {
+      // Skip consumed atoms
+      if !consumed_positions.contains(pkey) {
         match part {
           PartBytes(bytes~, ..) => string_buf.push(bytes)
           PartAdjustment(obj~, ..) => {
@@ -442,24 +651,21 @@ fn rewrite_single_stream(
           }
         }
       }
-      // Check post-insertions (insert at end of line) anchored after `pos`
+      // Post-insertions (append after end of line) anchored at `pos`
       for e_idx, edit in sorted_edits {
         if !emitted_edit[e_idx] &&
-          edit.is_insertion &&
           edit.insert_after &&
-          pos.compare(edit.end_pos) == 0 {
+          pos.compare(edit.anchor_pos) == 0 {
           flush_untouched_parts(new_ops, as_tj_array, string_buf, tj_items)
           emit_prepared_edit_ops(new_ops, edit, stream_fb_names)
           emitted_edit[e_idx] = true
         }
       }
-      // Check line-end flow compensations anchored right after `pos`
-      for _, pair in line_end_compensations {
-        let (end_pos, comp_tj) = pair
-        if pos.compare(end_pos) == 0 && comp_tj.abs() > 0.0001 {
-          flush_untouched_parts(new_ops, as_tj_array, string_buf, tj_items)
-          new_ops.push(Op_TJ(PdfArray([PdfReal(comp_tj)])))
-        }
+      // Flow-chain end compensations anchored right after `pos`
+      if post_adjustments.get(pkey) is Some((_, post_tj)) &&
+        post_tj.abs() > 0.0001 {
+        flush_untouched_parts(new_ops, as_tj_array, string_buf, tj_items)
+        new_ops.push(Op_TJ(PdfArray([PdfReal(post_tj)])))
       }
     }
     flush_untouched_parts(new_ops, as_tj_array, string_buf, tj_items)
@@ -473,7 +679,6 @@ fn commit_dirty_page_streams(
   page_index : PageIndex,
   dirty_streams : Map[Int32, Bool],
 ) -> @page.PdfPage raise @core.PdfError {
-  // Propagate dirty flags upward from Form XObjects to their parent stream
   let mut idx = page_index.streams.length() - 1
   while idx >= 0 {
     if dirty_streams.contains(idx) {
@@ -485,7 +690,6 @@ fn commit_dirty_page_streams(
     }
     idx -= 1
   }
-  // Commit children before parents (Copy-on-Write for Form XObjects)
   idx = page_index.streams.length() - 1
   while idx >= 0 {
     if dirty_streams.contains(idx) {
@@ -531,13 +735,25 @@ fn commit_dirty_page_streams(
 }
 
 ///|
+priv struct NarrowedEditPlan {
+  order : Int32
+  edit : PdfTextEdit
+  slice : ResolvedLineSlice
+  a_lo : Int32
+  a_hi : Int32
+  untouched_reused : Int32
+  anchor_run_idx : Int32
+  planned : Array[PlannedChar]
+  reused_count : Int32
+  fallback_count : Int32
+  used_fb_names : Array[String]
+}
+
+///|
 /// Surgically apply one or more in-place text edits to `doc`, reusing verified
-/// glyphs from original font resources and embedding shared `/Type0`
-/// (`/Identity-H`) subsets for any fallback characters.
-///
-/// Preserves surrounding vector graphics, images, marked-content tags, `BT..ET`
-/// line matrices (`T_lm` for subsequent `Td`/`T*` lines), and isolates shared
-/// Form XObjects via Copy-on-Write.
+/// glyphs from original font resources (with word-level font consistency so
+/// contiguous words never split across subset/fallback fonts) and embedding
+/// shared `/Type0` (`/Identity-H`) subsets for fallback characters.
 pub fn apply_text_edits(
   doc : @pdflite.PdfDocument,
   edits : ArrayView[PdfTextEdit],
@@ -553,7 +769,7 @@ pub fn apply_text_edits(
       page_indices[edit.page] = build_page_index(doc, pages, edit.page)
     }
   }
-  // 1. Resolve all targets and reject overlapping edits on the same line
+  // 1. Resolve all targets and reject overlapping edits on the same visual line
   let resolved_edits : Array[(Int32, PdfTextEdit, ResolvedLineSlice)] = Array(
     capacity=edits.length(),
   )
@@ -584,74 +800,224 @@ pub fn apply_text_edits(
     existing.push((slice.atom_start, slice.atom_end))
     resolved_edits.push((order, edit, slice))
   }
-  // 2. Plan glyph encodings and accumulate document-wide fallback subsets
+  // 2. Narrow unchanged prefix/suffix, plan glyph encodings with word-level
+  //    font consistency, and accumulate document-wide fallback subsets
   let orig_encoders : Map[String, @pdflite.PdfVerifiedFontEncoder] = Map([])
-  let fallback_buckets : Map[String, FallbackBucket] = Map([])
-  let planned_per_edit : Array[
-    (Array[PlannedChar], Int32, Int32, Array[String]),
-  ] = Array(capacity=resolved_edits.length())
-  for item in resolved_edits {
-    let (_, edit, slice) = item
-    let p_index = page_indices[edit.page]
-    let line = p_index.lines[slice.line_idx]
-    let enc_key = "\{edit.page}:\{line.stream_idx}:\{name_of_pdf_name(line.font_res_name)}"
-    let orig_enc = match orig_encoders.get(enc_key) {
-      Some(e) => e
+  let get_orig_encoder = (
+    page_num : Int32,
+    stream_idx : Int32,
+    font_res_name : @core.PdfName,
+    font_obj : @syntax.PdfObject,
+  ) => {
+    let key = "\{page_num}:\{stream_idx}:\{name_of_pdf_name(font_res_name)}"
+    match orig_encoders.get(key) {
+      Some(enc) => enc
       None => {
-        let built = doc.verified_font_encoder(line.font_obj) catch {
+        let built = doc.verified_font_encoder(font_obj) catch {
           err => raise Pdf(err)
         }
-        orig_encoders[enc_key] = built
+        orig_encoders[key] = built
         built
+      }
+    }
+  }
+  let fallback_buckets : Map[String, FallbackBucket] = Map([])
+  let register_fallback_cp = (
+    fb_data : FallbackFontData,
+    cp : Int32,
+    used_fb_names : Array[String],
+  ) => {
+    let fb_key = fallback_bucket_key(fb_data)
+    let bucket = fallback_buckets.get_or_init(fb_key, () => {
+      data: fb_data,
+      codepoints: [],
+      seen: Map([]),
+    })
+    if !bucket.seen.contains(cp) {
+      bucket.seen[cp] = true
+      bucket.codepoints.push(cp)
+    }
+    if !used_fb_names.contains(fb_data.basefont_name) {
+      used_fb_names.push(fb_data.basefont_name)
+    }
+    FallbackChar(fb_key~, fb_name=fb_data.basefont_name, codepoint=cp)
+  }
+  let edit_plans : Array[NarrowedEditPlan] = Array(
+    capacity=resolved_edits.length(),
+  )
+  for item in resolved_edits {
+    let (order, edit, slice) = item
+    let p_index = page_indices[edit.page]
+    let line = p_index.lines[slice.line_idx]
+    let (a_lo, a_hi, narrowed_rep, untouched_reused) = narrow_edit_slice(
+      line,
+      slice.atom_start,
+      slice.atom_end,
+      edit.replacement_text,
+      edit.style_override is None,
+    )
+    let anchor_run_idx = if a_lo < a_hi {
+      line.atoms[a_lo].run_idx
+    } else if a_lo < line.atoms.length() {
+      line.atoms[a_lo].run_idx
+    } else {
+      line.atoms[line.atoms.length() - 1].run_idx
+    }
+    let anchor_run = line.runs[anchor_run_idx]
+    // Collect distinct original font resources available on this visual line,
+    // starting with the anchor run's font resource.
+    let line_fonts : Array[
+      (@core.PdfName, PdfFontStyleProfile, @pdflite.PdfVerifiedFontEncoder),
+    ] = []
+    let seen_res : Map[String, Bool] = Map([])
+    let push_line_font = (r : IndexedRun) => {
+      let rkey = name_of_pdf_name(r.font_res_name)
+      if !seen_res.contains(rkey) {
+        seen_res[rkey] = true
+        let enc = get_orig_encoder(
+          edit.page,
+          line.stream_idx,
+          r.font_res_name,
+          r.font_obj,
+        )
+        line_fonts.push((r.font_res_name, r.font_profile, enc))
+      }
+    }
+    push_line_font(anchor_run)
+    for r in line.runs {
+      push_line_font(r)
+    }
+    let mut non_cjk_line_profile : PdfFontStyleProfile? = None
+    for entry in line_fonts {
+      if !entry.1.is_cjk {
+        non_cjk_line_profile = Some(entry.1)
+        break
       }
     }
     let planned : Array[PlannedChar] = []
     let mut reused_count = 0
     let mut fallback_count = 0
     let used_fb_names : Array[String] = []
-    for ch in edit.replacement_text {
-      let cp = ch.to_int()
-      match orig_enc.encode_bytes(cp) {
-        Some((raw_b, width_em)) => {
-          planned.push(OriginalChar(bytes=raw_b, width_em~))
-          reused_count += 1
-        }
-        None =>
-          match fonts.resolve(line.public_line.font_profile, cp) {
-            Some(fb_data) => {
-              let fb_key = fallback_bucket_key(fb_data)
-              let bucket = fallback_buckets.get_or_init(fb_key, () => {
-                data: fb_data,
-                codepoints: [],
-                seen: Map([]),
-              })
-              if !bucket.seen.contains(cp) {
-                bucket.seen[cp] = true
-                bucket.codepoints.push(cp)
+    let tokens = tokenize_replacement_text(narrowed_rep)
+    for token in tokens {
+      match token {
+        WordToken(cps) => {
+          // Check if a single original font on this visual line covers EVERY
+          // character of this word token. When the anchor font is CJK and the
+          // line also has a non-CJK font that covers the entire word, prefer
+          // that non-CJK font so Latin words keep consistent Latin metrics.
+          let mut chosen_orig : (@core.PdfName, @pdflite.PdfVerifiedFontEncoder)? = None
+          if anchor_run.font_profile.is_cjk {
+            for entry in line_fonts {
+              if !entry.1.is_cjk &&
+                cps.iter().all(cp => entry.2.encode_bytes(cp) is Some(_)) {
+                chosen_orig = Some((entry.0, entry.2))
+                break
               }
-              if !used_fb_names.contains(fb_data.basefont_name) {
-                used_fb_names.push(fb_data.basefont_name)
+            }
+          }
+          if chosen_orig is None {
+            for entry in line_fonts {
+              if cps.iter().all(cp => entry.2.encode_bytes(cp) is Some(_)) {
+                chosen_orig = Some((entry.0, entry.2))
+                break
               }
-              planned.push(
-                FallbackChar(
-                  fb_key~,
-                  fb_name=fb_data.basefont_name,
-                  codepoint=cp,
-                ),
+            }
+          }
+          match chosen_orig {
+            Some((f_name, enc)) =>
+              for cp in cps {
+                let (raw_b, width_em) = enc.encode_bytes(cp).unwrap()
+                planned.push(
+                  OriginalChar(font_res_name=f_name, bytes=raw_b, width_em~),
+                )
+                reused_count += 1
+              }
+            None => {
+              let word_profile = non_cjk_line_profile.unwrap_or(
+                anchor_run.font_profile,
               )
-              fallback_count += 1
+              let primary_fb = fonts.resolve(word_profile, cps[0])
+              match primary_fb {
+                Some(fb_data) if cps
+                  .iter()
+                  .all(cp => {
+                    @pdflite.pdf_sfnt_has_glyph(
+                      fb_data.bytes,
+                      cp,
+                      face_index=fb_data.face_index,
+                    )
+                  }) =>
+                  for cp in cps {
+                    planned.push(
+                      register_fallback_cp(fb_data, cp, used_fb_names),
+                    )
+                    fallback_count += 1
+                  }
+                _ =>
+                  for cp in cps {
+                    match fonts.resolve(word_profile, cp) {
+                      Some(fb_data) => {
+                        planned.push(
+                          register_fallback_cp(fb_data, cp, used_fb_names),
+                        )
+                        fallback_count += 1
+                      }
+                      None =>
+                        raise FallbackGlyphMissing(
+                          codepoint=cp,
+                          basefont=word_profile.basefont,
+                        )
+                    }
+                  }
+              }
+            }
+          }
+        }
+        SingleToken(cp) => {
+          let mut encoded_orig : PlannedChar? = None
+          for entry in line_fonts {
+            if entry.2.encode_bytes(cp) is Some((raw_b, width_em)) {
+              encoded_orig = Some(
+                OriginalChar(font_res_name=entry.0, bytes=raw_b, width_em~),
+              )
+              break
+            }
+          }
+          match encoded_orig {
+            Some(pch) => {
+              planned.push(pch)
+              reused_count += 1
             }
             None =>
-              raise FallbackGlyphMissing(
-                codepoint=cp,
-                basefont=line.public_line.font_profile.basefont,
-              )
+              match fonts.resolve(anchor_run.font_profile, cp) {
+                Some(fb_data) => {
+                  planned.push(register_fallback_cp(fb_data, cp, used_fb_names))
+                  fallback_count += 1
+                }
+                None =>
+                  raise FallbackGlyphMissing(
+                    codepoint=cp,
+                    basefont=anchor_run.font_profile.basefont,
+                  )
+              }
           }
+        }
       }
     }
-    planned_per_edit.push(
-      (planned, reused_count, fallback_count, used_fb_names),
-    )
+    edit_plans.push({
+      order,
+      edit,
+      slice,
+      a_lo,
+      a_hi,
+      untouched_reused,
+      anchor_run_idx,
+      planned,
+      reused_count,
+      fallback_count,
+      used_fb_names,
+    })
   }
   // 3. Embed each distinct fallback font subset once into `doc`
   let embedded_fallbacks : Map[
@@ -673,36 +1039,77 @@ pub fn apply_text_edits(
       bucket.data.basefont_name,
     )
   }
-  // 4. Materialize EncodedReplacementRuns, horizontal deltas, and compensations
+  // 4. Materialize EncodedReplacementRuns, consumed AtomPos sets, and flow shifts
   let prepared_by_page_stream : Map[String, Array[PreparedEdit]] = Map([])
-  let line_flow_deltas : Map[String, Double] = Map([])
-  let reports_with_order : Array[(Int32, AppliedTextEdit)] = Array(
-    capacity=resolved_edits.length(),
+  let consumed_by_page_stream : Map[String, Map[String, Int32]] = Map([])
+  let pre_adj_by_page_stream : Map[String, Map[String, (AtomPos, Double)]] = Map([],
   )
-  for idx, item in resolved_edits {
-    let (order, edit, slice) = item
-    let (planned, reused_count, fallback_count, used_fb_names) = planned_per_edit[idx]
+  let post_adj_by_page_stream : Map[String, Map[String, (AtomPos, Double)]] = Map([],
+  )
+  let reports_with_order : Array[(Int32, AppliedTextEdit)] = Array(
+    capacity=edit_plans.length(),
+  )
+  for plan in edit_plans {
+    let {
+      order,
+      edit,
+      slice,
+      a_lo,
+      a_hi,
+      untouched_reused,
+      anchor_run_idx,
+      planned,
+      reused_count,
+      fallback_count,
+      used_fb_names,
+    } = plan
     let p_index = page_indices[edit.page]
     let line = p_index.lines[slice.line_idx]
+    let anchor_run = line.runs[anchor_run_idx]
+    // No-op identical replacement
+    if a_lo == a_hi && planned.is_empty() {
+      reports_with_order.push(
+        (
+          order,
+          {
+            page: edit.page,
+            line_id: line.public_line.line_id,
+            old_bbox: slice.slice_bbox,
+            new_bbox: slice.slice_bbox,
+            reused_original_glyphs: untouched_reused,
+            fallback_glyphs: 0,
+            embedded_fallback_fonts: [],
+          },
+        ),
+      )
+      continue
+    }
     let effective_font_size = match edit.style_override {
       Some({ font_size_user: Some(fs_u), .. }) if fs_u > 0.0 =>
-        fs_u / line.user_scale
-      _ => line.font_size_local
+        fs_u / anchor_run.user_scale
+      _ => anchor_run.font_size_local
     }
     let override_fill_colour = match edit.style_override {
       Some({ fill_colour, .. }) => fill_colour
       None => None
     }
     let runs : Array[EncodedReplacementRun] = []
-    let mut cur_is_orig = true
-    let mut cur_fb_key = ""
+    let mut cur_target : ReplacementFontTarget = OrigFont(
+      anchor_run.font_res_name,
+    )
     let cur_chunks : Array[Bytes] = []
     let mut new_advance_local_x = 0.0
+    let same_target = (a : ReplacementFontTarget, b : ReplacementFontTarget) => {
+      match (a, b) {
+        (OrigFont(x), OrigFont(y)) => x == y
+        (FallbackFont(x), FallbackFont(y)) => x == y
+        _ => false
+      }
+    }
     let flush_run = () => {
       if !cur_chunks.is_empty() {
         runs.push({
-          is_original: cur_is_orig,
-          fb_key: cur_fb_key,
+          font_target: cur_target,
           bytes: concat_byte_chunks(cur_chunks),
         })
         cur_chunks.clear()
@@ -710,115 +1117,276 @@ pub fn apply_text_edits(
     }
     for pch in planned {
       match pch {
-        OriginalChar(bytes~, width_em~) => {
-          if !cur_chunks.is_empty() && !cur_is_orig {
+        OriginalChar(font_res_name~, bytes~, width_em~) => {
+          let next_t = OrigFont(font_res_name)
+          if !cur_chunks.is_empty() && !same_target(cur_target, next_t) {
             flush_run()
           }
-          cur_is_orig = true
-          cur_fb_key = ""
+          cur_target = next_t
           cur_chunks.push(bytes)
           let ws = if bytes.length() == 1 && bytes[0] == b' ' {
-            line.word_spacing
+            anchor_run.word_spacing
           } else {
             0.0
           }
           new_advance_local_x += (
-              width_em * effective_font_size + line.character_spacing + ws
+              width_em * effective_font_size + anchor_run.character_spacing + ws
             ) *
-            line.horizontal_scaling
+            anchor_run.horizontal_scaling
         }
         FallbackChar(fb_key~, fb_name~, codepoint~) => {
           guard embedded_fallbacks.get(fb_key) is Some((_, fb_enc, _)) &&
             fb_enc.encode_bytes(codepoint) is Some((bytes, width_em)) else {
             raise FallbackGlyphMissing(codepoint~, basefont=fb_name)
           }
-          if !cur_chunks.is_empty() && (cur_is_orig || cur_fb_key != fb_key) {
+          let next_t = FallbackFont(fb_key)
+          if !cur_chunks.is_empty() && !same_target(cur_target, next_t) {
             flush_run()
           }
-          cur_is_orig = false
-          cur_fb_key = fb_key
+          cur_target = next_t
           cur_chunks.push(bytes)
           new_advance_local_x += (
-              width_em * effective_font_size + line.character_spacing
+              width_em * effective_font_size + anchor_run.character_spacing
             ) *
-            line.horizontal_scaling
+            anchor_run.horizontal_scaling
         }
       }
     }
     flush_run()
-    let mut old_advance_local_x = 0.0
-    for a_i in slice.atom_start..<slice.atom_end {
-      old_advance_local_x += line.atoms[a_i].advance_local_x
+    let ps_key = "\{edit.page}:\{line.stream_idx}"
+    let consumed_map = consumed_by_page_stream.get_or_init(ps_key, () => Map([]))
+    let pre_map = pre_adj_by_page_stream.get_or_init(ps_key, () => Map([]))
+    let post_map = post_adj_by_page_stream.get_or_init(ps_key, () => Map([]))
+    // Track net local advance delta per flow_chain_id touched by this edit
+    let chain_deltas : Map[Int32, Double] = Map([])
+    chain_deltas[anchor_run.flow_chain_id] = new_advance_local_x
+    for a_i in a_lo..<a_hi {
+      let atom = line.atoms[a_i]
+      if atom_pos_opt(atom) is Some(pos) {
+        consumed_map[pos.key()] = pos.op_index
+        let r = line.runs[atom.run_idx]
+        let prev = chain_deltas.get(r.flow_chain_id).unwrap_or(0.0)
+        chain_deltas[r.flow_chain_id] = prev - atom.advance_local_x
+      }
     }
-    let delta_local_x = new_advance_local_x - old_advance_local_x
-    let has_trailing_in_line = slice.atom_end < line.atoms.length()
-    let has_later_in_flow = p_index.lines
-      .iter()
-      .any(other => {
-        other.stream_idx == line.stream_idx &&
-        other.flow_chain_id == line.flow_chain_id &&
-        !other.atoms.is_empty() &&
-        !line.atoms.is_empty() &&
-        atom_pos_of(other.atoms[0]).compare(
-          atom_pos_of(line.atoms[line.atoms.length() - 1]),
-        ) >
-        0
-      })
-    let immediate_compensate_tj = if !edit.shift_trailing_in_line &&
-      (has_trailing_in_line || has_later_in_flow) {
-      delta_local_x * 1000.0 / (line.horizontal_scaling * line.font_size_local)
+    // Resolve anchor AtomPos (first real atom in narrowed slice, or insertion anchor)
+    let (insert_after, anchor_pos) = if a_lo == a_hi {
+      if a_lo < line.atoms.length() {
+        let mut p_opt : AtomPos? = None
+        for look in a_lo..<line.atoms.length() {
+          if atom_pos_opt(line.atoms[look]) is Some(p) {
+            p_opt = Some(p)
+            break
+          }
+        }
+        match p_opt {
+          Some(p) => (false, p)
+          None => {
+            let mut back_p : AtomPos? = None
+            let mut idx = a_lo - 1
+            while idx >= 0 {
+              if atom_pos_opt(line.atoms[idx]) is Some(p) {
+                back_p = Some(p)
+                break
+              }
+              idx -= 1
+            }
+            (true, back_p.unwrap())
+          }
+        }
+      } else {
+        let mut back_p : AtomPos? = None
+        let mut idx = line.atoms.length() - 1
+        while idx >= 0 {
+          if atom_pos_opt(line.atoms[idx]) is Some(p) {
+            back_p = Some(p)
+            break
+          }
+          idx -= 1
+        }
+        (true, back_p.unwrap())
+      }
+    } else {
+      let mut first_p : AtomPos? = None
+      for look in a_lo..<a_hi {
+        if atom_pos_opt(line.atoms[look]) is Some(p) {
+          first_p = Some(p)
+          break
+        }
+      }
+      (false, first_p.unwrap())
+    }
+    // Compute Page User Space horizontal shift along baseline for trailing runs
+    let angle = line.public_line.baseline_angle_rad
+    let cos_a = @math.cos(angle)
+    let sin_a = @math.sin(angle)
+    let old_span_u = if a_lo < a_hi {
+      let (lo_u, _) = rect_proj_range(line.atoms[a_lo].bbox, cos_a, sin_a)
+      let (_, hi_u) = rect_proj_range(
+        slice_bbox_of_atoms(line, a_lo, a_hi),
+        cos_a,
+        sin_a,
+      )
+      (hi_u - lo_u).max(0.0)
     } else {
       0.0
     }
-    if edit.shift_trailing_in_line && has_later_in_flow {
-      let lkey = "\{edit.page}:\{line.stream_idx}:\{slice.line_idx}"
-      let prev_d = line_flow_deltas.get(lkey).unwrap_or(0.0)
-      line_flow_deltas[lkey] = prev_d + delta_local_x
-    }
-    let (is_insertion, insert_after, start_pos, end_pos) = if slice.atom_start ==
-      slice.atom_end {
-      if slice.atom_start < line.atoms.length() {
-        let p = atom_pos_of(line.atoms[slice.atom_start])
-        (true, false, p, p)
-      } else {
-        let p = atom_pos_of(line.atoms[line.atoms.length() - 1])
-        (true, true, p, p)
+    let new_span_u = new_advance_local_x * anchor_run.user_scale
+    let delta_user_u = new_span_u - old_span_u
+    // Check if unconsumed trailing atoms exist on this visual line
+    let has_trailing_same_chain = {
+      let mut found = false
+      for t_i in a_hi..<line.atoms.length() {
+        let t_atom = line.atoms[t_i]
+        if !(t_atom.source is MergeSpace) &&
+          line.runs[t_atom.run_idx].flow_chain_id == anchor_run.flow_chain_id {
+          found = true
+          break
+        }
       }
-    } else {
+      found
+    }
+    // Pre-shift trailing unconsumed runs on the SAME visual line that sit in
+    // different flow_chain_ids (e.g. separate Tm/Td blocks on the same line)
+    if edit.shift_trailing_in_line &&
+      delta_user_u.abs() > 0.0001 &&
+      a_hi < line.atoms.length() {
+      let shifted_chains : Map[Int32, Bool] = Map([])
+      shifted_chains[anchor_run.flow_chain_id] = true
+      for t_i in a_hi..<line.atoms.length() {
+        let t_atom = line.atoms[t_i]
+        if atom_pos_opt(t_atom) is Some(t_pos) {
+          let t_run = line.runs[t_atom.run_idx]
+          if !shifted_chains.contains(t_run.flow_chain_id) {
+            shifted_chains[t_run.flow_chain_id] = true
+            let shift_local = delta_user_u / t_run.user_scale
+            let pre_tj = -shift_local *
+              1000.0 /
+              (t_run.horizontal_scaling * t_run.font_size_local)
+            let pkey = t_pos.key()
+            let prev_pre = pre_map.get(pkey).map(p => p.1).unwrap_or(0.0)
+            pre_map[pkey] = (t_pos, prev_pre + pre_tj)
+            let prev_cd = chain_deltas.get(t_run.flow_chain_id).unwrap_or(0.0)
+            chain_deltas[t_run.flow_chain_id] = prev_cd + shift_local
+          }
+        }
+      }
+    }
+    // Helper: check if an unmerged run later in the page shares `chain_id`
+    let line_run_orders : Map[Int32, Bool] = Map([])
+    for r in line.runs {
+      line_run_orders[r.run_order] = true
+    }
+    let has_external_later_in_chain = (chain_id : Int32, max_order : Int32) => {
+      p_index.all_runs
+      .iter()
+      .any(other => {
+        other.stream_idx == line.stream_idx &&
+        other.flow_chain_id == chain_id &&
+        !line_run_orders.contains(other.run_order) &&
+        other.run_order > max_order
+      })
+    }
+    let anchor_chain_max_order = {
+      let mut m = anchor_run.run_order
+      for r in line.runs {
+        if r.flow_chain_id == anchor_run.flow_chain_id && r.run_order > m {
+          m = r.run_order
+        }
+      }
+      m
+    }
+    let anchor_chain_delta = chain_deltas
+      .get(anchor_run.flow_chain_id)
+      .unwrap_or(0.0)
+    let immediate_compensate_tj = if !edit.shift_trailing_in_line &&
       (
-        false,
-        false,
-        atom_pos_of(line.atoms[slice.atom_start]),
-        atom_pos_of(line.atoms[slice.atom_end - 1]),
+        has_trailing_same_chain ||
+        has_external_later_in_chain(
+          anchor_run.flow_chain_id,
+          anchor_chain_max_order,
+        )
+      ) {
+      let tj = anchor_chain_delta *
+        1000.0 /
+        (anchor_run.horizontal_scaling * anchor_run.font_size_local)
+      chain_deltas[anchor_run.flow_chain_id] = 0.0
+      tj
+    } else {
+      0.0
+    }
+    // Register line-end compensations for any touched flow_chain_id that has
+    // an external unmerged column following later in the same flow_chain_id
+    for chain_id, net_dx in chain_deltas {
+      if net_dx.abs() <= 0.000001 {
+        continue
+      }
+      let mut last_chain_run : IndexedRun? = None
+      let mut last_chain_pos : AtomPos? = None
+      for atom in line.atoms {
+        if atom_pos_opt(atom) is Some(p) {
+          let r = line.runs[atom.run_idx]
+          if r.flow_chain_id == chain_id {
+            last_chain_run = Some(r)
+            last_chain_pos = Some(p)
+          }
+        }
+      }
+      if last_chain_run is Some(c_run) &&
+        last_chain_pos is Some(c_pos) &&
+        has_external_later_in_chain(chain_id, c_run.run_order) {
+        let comp_tj = net_dx *
+          1000.0 /
+          (c_run.horizontal_scaling * c_run.font_size_local)
+        let pkey = c_pos.key()
+        let prev_post = post_map.get(pkey).map(p => p.1).unwrap_or(0.0)
+        post_map[pkey] = (c_pos, prev_post + comp_tj)
+      }
+    }
+    // Compute updated bounding box across the requested slice (including any
+    // untouched prefix/suffix atoms within `slice`)
+    let narrowed_old_box = if a_lo < a_hi {
+      slice_bbox_of_atoms(line, a_lo, a_hi)
+    } else {
+      slice.slice_bbox
+    }
+    let mut new_bbox = compute_updated_bbox(
+      line, anchor_run, narrowed_old_box, new_advance_local_x, effective_font_size,
+    )
+    if slice.atom_start < a_lo {
+      new_bbox = rect_union(
+        new_bbox,
+        slice_bbox_of_atoms(line, slice.atom_start, a_lo),
       )
     }
-    let new_bbox = compute_updated_bbox(
-      line,
-      slice.slice_bbox,
-      new_advance_local_x,
-      effective_font_size,
-    )
+    if a_hi < slice.atom_end {
+      let suffix_box = slice_bbox_of_atoms(line, a_hi, slice.atom_end)
+      let shifted_suffix = @geometry.PdfRectangle::{
+        min_x: suffix_box.min_x + cos_a * delta_user_u,
+        min_y: suffix_box.min_y + sin_a * delta_user_u,
+        max_x: suffix_box.max_x + cos_a * delta_user_u,
+        max_y: suffix_box.max_y + sin_a * delta_user_u,
+      }
+      new_bbox = rect_union(new_bbox, shifted_suffix)
+    }
     let report = AppliedTextEdit::{
       page: edit.page,
       line_id: line.public_line.line_id,
       old_bbox: slice.slice_bbox,
       new_bbox,
-      reused_original_glyphs: reused_count,
+      reused_original_glyphs: untouched_reused + reused_count,
       fallback_glyphs: fallback_count,
       embedded_fallback_fonts: used_fb_names,
     }
     reports_with_order.push((order, report))
-    let ps_key = "\{edit.page}:\{line.stream_idx}"
     let list = prepared_by_page_stream.get_or_init(ps_key, () => [])
     list.push({
-      start_pos,
-      end_pos,
-      is_insertion,
+      anchor_pos,
       insert_after,
-      orig_font_name: line.font_res_name,
-      orig_font_size: line.font_size_local,
+      orig_font_name: anchor_run.font_res_name,
+      orig_font_size: anchor_run.font_size_local,
       effective_font_size,
-      orig_fill_colour: line.public_line.fill_colour,
+      orig_fill_colour: anchor_run.fill_colour,
       override_fill_colour,
       runs,
       immediate_compensate_tj,
@@ -833,26 +1401,18 @@ pub fn apply_text_edits(
         !stream_edits.is_empty() else {
         continue
       }
-      let line_end_compensations : Map[Int32, (AtomPos, Double)] = Map([])
-      for line_idx, line in p_index.lines {
-        if line.stream_idx == stream_idx && !line.atoms.is_empty() {
-          let lkey = "\{page_num}:\{stream_idx}:\{line_idx}"
-          if line_flow_deltas.get(lkey) is Some(flow_dx) &&
-            flow_dx.abs() > 0.000001 {
-            let comp_tj = flow_dx *
-              1000.0 /
-              (line.horizontal_scaling * line.font_size_local)
-            let last_pos = atom_pos_of(line.atoms[line.atoms.length() - 1])
-            line_end_compensations[line_idx] = (last_pos, comp_tj)
-          }
-        }
-      }
+      let consumed_map = consumed_by_page_stream.get(ps_key).unwrap_or(Map([]))
+      let pre_map = pre_adj_by_page_stream.get(ps_key).unwrap_or(Map([]))
+      let post_map = post_adj_by_page_stream.get(ps_key).unwrap_or(Map([]))
       rewrite_single_stream(
         doc,
+        stream_idx,
         p_index.streams[stream_idx],
-        p_index.lines,
+        p_index.all_runs,
         stream_edits,
-        line_end_compensations,
+        consumed_map,
+        pre_map,
+        post_map,
         embedded_fallbacks,
       ) catch {
         err => raise Pdf(err)

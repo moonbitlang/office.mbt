@@ -28,15 +28,16 @@ priv struct IndexedStream {
 priv enum AtomSource {
   RealChar(op_index~ : Int32, tj_elem_index~ : Int32, start_byte~ : Int32)
   VirtualSpace(op_index~ : Int32, tj_elem_index~ : Int32)
+  MergeSpace
 }
 
 ///|
 priv struct IndexedAtom {
   source : AtomSource
+  run_idx : Int32
   utf16_start : Int32
   utf16_end : Int32
   bbox : @geometry.PdfRectangle
-  baseline_pt : @geometry.Point2
   advance_local_x : Double
 }
 
@@ -50,18 +51,37 @@ priv struct PendingAtom {
 }
 
 ///|
-priv struct IndexedLine {
-  public_line : EditableTextLine
+priv struct IndexedRun {
+  run_order : Int32
   stream_idx : Int32
+  in_form : Bool
   flow_chain_id : Int32
   font_res_name : @core.PdfName
   font_obj : @syntax.PdfObject
   parsed_font : @pdflite.PdfFont
+  font_profile : PdfFontStyleProfile
   font_size_local : Double
   user_scale : Double
+  font_size_user : Double
   horizontal_scaling : Double
   character_spacing : Double
   word_spacing : Double
+  fill_colour : @colour.PdfContentColour?
+  bbox : @geometry.PdfRectangle
+  baseline_origin : @geometry.Point2
+  baseline_angle_rad : Double
+  status : EditabilityStatus
+  text : String
+  first_op : Int32
+  last_op : Int32
+  atoms : Array[PendingAtom]
+}
+
+///|
+priv struct IndexedLine {
+  public_line : EditableTextLine
+  stream_idx : Int32
+  runs : Array[IndexedRun]
   atoms : Array[IndexedAtom]
 }
 
@@ -70,6 +90,7 @@ priv struct PageIndex {
   page_number : Int32
   page : @page.PdfPage
   streams : Array[IndexedStream]
+  all_runs : Array[IndexedRun]
   lines : Array[IndexedLine]
 }
 
@@ -134,6 +155,36 @@ fn rect_iou(a : @geometry.PdfRectangle, b : @geometry.PdfRectangle) -> Double {
 }
 
 ///|
+fn rect_proj_range(
+  r : @geometry.PdfRectangle,
+  cos_a : Double,
+  sin_a : Double,
+) -> (Double, Double) {
+  let p0 = r.min_x * cos_a + r.min_y * sin_a
+  let p1 = r.max_x * cos_a + r.min_y * sin_a
+  let p2 = r.max_x * cos_a + r.max_y * sin_a
+  let p3 = r.min_x * cos_a + r.max_y * sin_a
+  let lo = p0.min(p1).min(p2).min(p3)
+  let hi = p0.max(p1).max(p2).max(p3)
+  (lo, hi)
+}
+
+///|
+fn angle_abs_diff(a : Double, b : Double) -> Double {
+  let pi = 3.141592653589793
+  let two_pi = 6.283185307179586
+  let mut d = (a - b).abs()
+  while d > two_pi {
+    d -= two_pi
+  }
+  if d > pi {
+    two_pi - d
+  } else {
+    d
+  }
+}
+
+///|
 fn codepoints_to_string(codepoints : ArrayView[Int32]) -> (String, Bool) {
   let sb = StringBuilder()
   let mut valid = true
@@ -154,17 +205,74 @@ fn codepoints_to_string(codepoints : ArrayView[Int32]) -> (String, Bool) {
 }
 
 ///|
+fn is_cjk_codepoint(cp : Int32) -> Bool {
+  (cp >= 0x2E80 && cp <= 0x30FF) ||
+  (cp >= 0x31C0 && cp <= 0x31FF) ||
+  (cp >= 0x3400 && cp <= 0x9FFF) ||
+  (cp >= 0xF900 && cp <= 0xFAFF) ||
+  (cp >= 0xFF00 && cp <= 0xFFEF) ||
+  (cp >= 0x20000 && cp <= 0x2FA1F)
+}
+
+///|
 fn is_cjk_joinable_str(s : String) -> Bool {
   for ch in s {
-    let cp = ch.to_int()
-    if (cp >= 0x3000 && cp <= 0x30FF) ||
-      (cp >= 0x31C0 && cp <= 0x31FF) ||
-      (cp >= 0x3400 && cp <= 0x9FFF) ||
-      (cp >= 0xF900 && cp <= 0xFAFF) {
+    if is_cjk_codepoint(ch.to_int()) {
       return true
     }
   }
   false
+}
+
+///|
+fn string_ends_with_space(s : String) -> Bool {
+  let mut last : Char? = None
+  for ch in s {
+    last = Some(ch)
+  }
+  match last {
+    Some(' ' | '\t' | '\u3000' | '\u00A0') => true
+    _ => false
+  }
+}
+
+///|
+fn string_starts_with_space(s : String) -> Bool {
+  for ch in s {
+    return ch == ' ' || ch == '\t' || ch == '\u3000' || ch == '\u00A0'
+  }
+  false
+}
+
+///|
+fn string_last_char_is_cjk(s : String) -> Bool {
+  let mut last : Char? = None
+  for ch in s {
+    last = Some(ch)
+  }
+  match last {
+    Some(ch) => is_cjk_codepoint(ch.to_int())
+    None => false
+  }
+}
+
+///|
+fn string_first_char_is_cjk(s : String) -> Bool {
+  for ch in s {
+    return is_cjk_codepoint(ch.to_int())
+  }
+  false
+}
+
+///|
+fn non_space_char_count(s : String) -> Int32 {
+  let mut n = 0
+  for ch in s {
+    if ch != ' ' && ch != '\t' {
+      n += 1
+    }
+  }
+  n
 }
 
 ///|
@@ -311,9 +419,8 @@ fn place_single_char(
 }
 
 ///|
-fn flush_pending_line(
-  lines : Array[IndexedLine],
-  page_number : Int32,
+fn flush_pending_run(
+  runs : Array[IndexedRun],
   stream_idx : Int32,
   in_form : Bool,
   flow_chain_id : Int32,
@@ -339,25 +446,11 @@ fn flush_pending_line(
     pending.clear()
     return
   }
-  // Trim trailing virtual space if a column break occurred right after a medium adjustment
-  let atoms : Array[IndexedAtom] = Array(capacity=pending.length())
   let sb = StringBuilder()
-  let mut utf16_pos = 0
   let mut bbox = pending[0].bbox
   for item in pending {
-    let start = utf16_pos
-    let end = start + item.text.length()
-    utf16_pos = end
     sb.write_string(item.text)
     bbox = rect_union(bbox, item.bbox)
-    atoms.push({
-      source: item.source,
-      utf16_start: start,
-      utf16_end: end,
-      bbox: item.bbox,
-      baseline_pt: item.baseline_pt,
-      advance_local_x: item.advance_local_x,
-    })
   }
   let full_text = sb.to_string()
   if full_text.is_empty() {
@@ -385,41 +478,40 @@ fn flush_pending_line(
         Editable
       }
   }
-  let first_op = match atoms[0].source {
+  let first_op = match pending[0].source {
     RealChar(op_index~, ..) | VirtualSpace(op_index~, ..) => op_index
+    MergeSpace => 0
   }
-  let last_op = match atoms[atoms.length() - 1].source {
+  let last_op = match pending[pending.length() - 1].source {
     RealChar(op_index~, ..) | VirtualSpace(op_index~, ..) => op_index
+    MergeSpace => first_op
   }
-  let line_index = lines.length()
-  let line_id = "p\{page_number}:s\{stream_idx}:o\{first_op}-\{last_op}:l\{line_index}"
   let font_profile = build_font_style_profile(font, full_text)
-  let public_line = EditableTextLine::{
-    page: page_number,
-    line_id,
-    bbox,
-    baseline_origin: atoms[0].baseline_pt,
-    baseline_angle_rad,
-    text: full_text,
-    font_size_user,
-    font_profile,
-    fill_colour,
-    in_form_xobject: in_form,
-    status,
-  }
-  lines.push({
-    public_line,
+  let run_order = runs.length()
+  runs.push({
+    run_order,
     stream_idx,
+    in_form,
     flow_chain_id,
     font_res_name: f_name,
     font_obj: f_obj,
     parsed_font: font,
+    font_profile,
     font_size_local,
     user_scale,
+    font_size_user,
     horizontal_scaling,
     character_spacing,
     word_spacing,
-    atoms,
+    fill_colour,
+    bbox,
+    baseline_origin: pending[0].baseline_pt,
+    baseline_angle_rad,
+    status,
+    text: full_text,
+    first_op,
+    last_op,
+    atoms: pending.copy(),
   })
   pending.clear()
 }
@@ -427,9 +519,8 @@ fn flush_pending_line(
 ///|
 fn index_stream_recursive(
   doc : @pdflite.PdfDocument,
-  page_number : Int32,
   streams : Array[IndexedStream],
-  lines : Array[IndexedLine],
+  runs : Array[IndexedRun],
   owner : StreamOwner,
   resources : @syntax.PdfObject,
   raw_stream_objs : ArrayView[@syntax.PdfObject],
@@ -457,9 +548,8 @@ fn index_stream_recursive(
   let mut line_unmapped = false
   let mut current_flow_id = flow_counter.val
   let flush = () => {
-    flush_pending_line(
-      lines,
-      page_number,
+    flush_pending_run(
+      runs,
       stream_idx,
       in_form,
       current_flow_id,
@@ -537,6 +627,108 @@ fn index_stream_recursive(
         baseline_pt,
         advance_local_x: adv_x,
       })
+    }
+  }
+  let apply_tj_adjustment = (
+    font : @pdflite.PdfFont,
+    vertical : Bool,
+    op_index : Int32,
+    elem_idx : Int32,
+    elements : ArrayView[@syntax.PdfObject],
+    adj : Double,
+  ) => {
+    let (dx, dy) = if vertical {
+      (0.0, -adj / 1000.0 * text_state.font_size)
+    } else {
+      (
+        -adj / 1000.0 * text_state.horizontal_scaling * text_state.font_size,
+        0.0,
+      )
+    }
+    if !vertical && adj < tj_column_break_thousandths {
+      // Large horizontal jump (> 1.5em): split column without breaking flow_chain_id
+      flush()
+      text_state = {
+        ..text_state,
+        text_matrix: @geometry.transform_matrix_compose(
+          text_state.text_matrix,
+          @geometry.transform_translate(dx, dy),
+        ),
+      }
+    } else if !vertical &&
+      adj <= tj_word_space_min_thousandths &&
+      !pending.is_empty() {
+      let mut next_str : Bytes? = None
+      for look in (elem_idx + 1)..<elements.length() {
+        match elements[look] {
+          PdfString(b) if b.length() > 0 => {
+            next_str = Some(b)
+            break
+          }
+          PdfReal(a) | PdfExactReal(a) if a < tj_column_break_thousandths =>
+            break
+          PdfInteger(a) if a.to_double() < tj_column_break_thousandths => break
+          _ => ()
+        }
+      }
+      if next_str is None {
+        flush()
+        text_state = {
+          ..text_state,
+          text_matrix: @geometry.transform_matrix_compose(
+            text_state.text_matrix,
+            @geometry.transform_translate(dx, dy),
+          ),
+        }
+      } else {
+        let prev_text = pending[pending.length() - 1].text
+        let next_cjk = match next_str {
+          Some(nb) =>
+            try font.text_extractor().codepoints_of_text(nb) catch {
+              _ => false
+            } noraise {
+              cps => is_cjk_joinable_str(codepoints_to_string(cps).0)
+            }
+          None => false
+        }
+        let emit_virtual_space = !(is_cjk_joinable_str(prev_text) && next_cjk)
+        let before_pt = @geometry.transform_matrix_compose(
+          ctm,
+          text_state.text_matrix,
+        ).apply(@geometry.point2(0.0, 0.0))
+        let next_tm = @geometry.transform_matrix_compose(
+          text_state.text_matrix,
+          @geometry.transform_translate(dx, dy),
+        )
+        let after_pt = @geometry.transform_matrix_compose(ctm, next_tm).apply(
+          @geometry.point2(0.0, 0.0),
+        )
+        text_state = { ..text_state, text_matrix: next_tm, }
+        if emit_virtual_space {
+          let last_box = pending[pending.length() - 1].bbox
+          let sp_box = @geometry.PdfRectangle::{
+            min_x: before_pt.x.min(after_pt.x),
+            min_y: last_box.min_y,
+            max_x: before_pt.x.max(after_pt.x),
+            max_y: last_box.max_y,
+          }
+          pending.push({
+            source: VirtualSpace(op_index~, tj_elem_index=elem_idx),
+            text: " ",
+            bbox: sp_box,
+            baseline_pt: before_pt,
+            advance_local_x: dx,
+          })
+        }
+      }
+    } else {
+      text_state = {
+        ..text_state,
+        text_matrix: @geometry.transform_matrix_compose(
+          text_state.text_matrix,
+          @geometry.transform_translate(dx, dy),
+        ),
+      }
     }
   }
   for op_index, op in ops {
@@ -636,173 +828,19 @@ fn index_stream_recursive(
         for elem_idx, elem in elements {
           match elem {
             PdfString(bytes) => push_string_bytes(op_index, elem_idx, bytes)
-            PdfReal(adj) | PdfExactReal(adj) => {
-              let (dx, dy) = if vertical {
-                (0.0, -adj / 1000.0 * text_state.font_size)
-              } else {
-                (
-                  -adj /
-                  1000.0 *
-                  text_state.horizontal_scaling *
-                  text_state.font_size,
-                  0.0,
-                )
-              }
-              if !vertical && adj < tj_column_break_thousandths {
-                // Large horizontal jump (> 1.5em): split column without breaking flow_chain_id
-                flush()
-                text_state = {
-                  ..text_state,
-                  text_matrix: @geometry.transform_matrix_compose(
-                    text_state.text_matrix,
-                    @geometry.transform_translate(dx, dy),
-                  ),
-                }
-              } else if !vertical &&
-                adj <= tj_word_space_min_thousandths &&
-                !pending.is_empty() {
-                // Check whether a non-empty string follows in this TJ before next column break
-                let mut next_str : Bytes? = None
-                for look in (elem_idx + 1)..<elements.length() {
-                  match elements[look] {
-                    PdfString(b) if b.length() > 0 => {
-                      next_str = Some(b)
-                      break
-                    }
-                    PdfReal(a) | PdfExactReal(a) if a <
-                      tj_column_break_thousandths => break
-                    PdfInteger(a) if a.to_double() < tj_column_break_thousandths =>
-                      break
-                    _ => ()
-                  }
-                }
-                let prev_text = pending[pending.length() - 1].text
-                let next_cjk = match next_str {
-                  Some(nb) =>
-                    try font.text_extractor().codepoints_of_text(nb) catch {
-                      _ => false
-                    } noraise {
-                      cps => is_cjk_joinable_str(codepoints_to_string(cps).0)
-                    }
-                  None => false
-                }
-                let emit_virtual_space = next_str is Some(_) &&
-                  !(is_cjk_joinable_str(prev_text) && next_cjk)
-                let before_pt = @geometry.transform_matrix_compose(
-                  ctm,
-                  text_state.text_matrix,
-                ).apply(@geometry.point2(0.0, 0.0))
-                let next_tm = @geometry.transform_matrix_compose(
-                  text_state.text_matrix,
-                  @geometry.transform_translate(dx, dy),
-                )
-                let after_pt = @geometry.transform_matrix_compose(ctm, next_tm).apply(
-                  @geometry.point2(0.0, 0.0),
-                )
-                text_state = { ..text_state, text_matrix: next_tm, }
-                if emit_virtual_space {
-                  let last_box = pending[pending.length() - 1].bbox
-                  let sp_box = @geometry.PdfRectangle::{
-                    min_x: before_pt.x.min(after_pt.x),
-                    min_y: last_box.min_y,
-                    max_x: before_pt.x.max(after_pt.x),
-                    max_y: last_box.max_y,
-                  }
-                  pending.push({
-                    source: VirtualSpace(op_index~, tj_elem_index=elem_idx),
-                    text: " ",
-                    bbox: sp_box,
-                    baseline_pt: before_pt,
-                    advance_local_x: dx,
-                  })
-                }
-              } else {
-                text_state = {
-                  ..text_state,
-                  text_matrix: @geometry.transform_matrix_compose(
-                    text_state.text_matrix,
-                    @geometry.transform_translate(dx, dy),
-                  ),
-                }
-              }
-            }
-            PdfInteger(int_adj) => {
-              let adj = int_adj.to_double()
-              let (dx, dy) = if vertical {
-                (0.0, -adj / 1000.0 * text_state.font_size)
-              } else {
-                (
-                  -adj /
-                  1000.0 *
-                  text_state.horizontal_scaling *
-                  text_state.font_size,
-                  0.0,
-                )
-              }
-              if !vertical && adj < tj_column_break_thousandths {
-                flush()
-                text_state = {
-                  ..text_state,
-                  text_matrix: @geometry.transform_matrix_compose(
-                    text_state.text_matrix,
-                    @geometry.transform_translate(dx, dy),
-                  ),
-                }
-              } else if !vertical &&
-                adj <= tj_word_space_min_thousandths &&
-                !pending.is_empty() {
-                let mut has_following = false
-                for look in (elem_idx + 1)..<elements.length() {
-                  match elements[look] {
-                    PdfString(b) if b.length() > 0 => {
-                      has_following = true
-                      break
-                    }
-                    PdfReal(a) | PdfExactReal(a) if a <
-                      tj_column_break_thousandths => break
-                    PdfInteger(a) if a.to_double() < tj_column_break_thousandths =>
-                      break
-                    _ => ()
-                  }
-                }
-                let before_pt = @geometry.transform_matrix_compose(
-                  ctm,
-                  text_state.text_matrix,
-                ).apply(@geometry.point2(0.0, 0.0))
-                let next_tm = @geometry.transform_matrix_compose(
-                  text_state.text_matrix,
-                  @geometry.transform_translate(dx, dy),
-                )
-                let after_pt = @geometry.transform_matrix_compose(ctm, next_tm).apply(
-                  @geometry.point2(0.0, 0.0),
-                )
-                text_state = { ..text_state, text_matrix: next_tm, }
-                if has_following {
-                  let last_box = pending[pending.length() - 1].bbox
-                  let sp_box = @geometry.PdfRectangle::{
-                    min_x: before_pt.x.min(after_pt.x),
-                    min_y: last_box.min_y,
-                    max_x: before_pt.x.max(after_pt.x),
-                    max_y: last_box.max_y,
-                  }
-                  pending.push({
-                    source: VirtualSpace(op_index~, tj_elem_index=elem_idx),
-                    text: " ",
-                    bbox: sp_box,
-                    baseline_pt: before_pt,
-                    advance_local_x: dx,
-                  })
-                }
-              } else {
-                text_state = {
-                  ..text_state,
-                  text_matrix: @geometry.transform_matrix_compose(
-                    text_state.text_matrix,
-                    @geometry.transform_translate(dx, dy),
-                  ),
-                }
-              }
-            }
+            PdfReal(adj) | PdfExactReal(adj) =>
+              apply_tj_adjustment(
+                font, vertical, op_index, elem_idx, elements, adj,
+              )
+            PdfInteger(int_adj) =>
+              apply_tj_adjustment(
+                font,
+                vertical,
+                op_index,
+                elem_idx,
+                elements,
+                int_adj.to_double(),
+              )
             _ => ()
           }
         }
@@ -816,9 +854,8 @@ fn index_stream_recursive(
             flow_counter.val += 1
             index_stream_recursive(
               doc,
-              page_number,
               streams,
-              lines,
+              runs,
               FormInvocation(
                 parent_stream_idx=stream_idx,
                 do_op_index=op_index,
@@ -843,6 +880,243 @@ fn index_stream_recursive(
 }
 
 ///|
+priv struct BaselineBand {
+  anchor : IndexedRun
+  runs : Array[IndexedRun]
+}
+
+///|
+fn materialize_visual_line_group(
+  page_number : Int32,
+  group : Array[IndexedRun],
+) -> (Int32, IndexedLine) {
+  let first_run = group[0]
+  let cos_a = @math.cos(first_run.baseline_angle_rad)
+  let sin_a = @math.sin(first_run.baseline_angle_rad)
+  let atoms : Array[IndexedAtom] = []
+  let sb = StringBuilder()
+  let mut utf16_pos = 0
+  let mut bbox = first_run.bbox
+  let mut first_op = first_run.first_op
+  let mut last_op = first_run.last_op
+  let mut dominant_idx = 0
+  let mut dominant_chars = non_space_char_count(first_run.text)
+  for r_idx, run in group {
+    if r_idx > 0 {
+      let prev = group[r_idx - 1]
+      let (_, prev_max_u) = rect_proj_range(prev.bbox, cos_a, sin_a)
+      let (next_min_u, _) = rect_proj_range(run.bbox, cos_a, sin_a)
+      let gap = next_min_u - prev_max_u
+      let max_fs = prev.font_size_user.max(run.font_size_user)
+      if !string_ends_with_space(prev.text) &&
+        !string_starts_with_space(run.text) {
+        let prev_cjk = string_last_char_is_cjk(prev.text)
+        let next_cjk = string_first_char_is_cjk(run.text)
+        let sp_threshold = if prev_cjk && next_cjk {
+          max_fs * 0.45
+        } else if prev_cjk || next_cjk {
+          max_fs * 0.35
+        } else {
+          max_fs * 0.16
+        }
+        if gap >= sp_threshold {
+          let sp_start = utf16_pos
+          let sp_end = sp_start + 1
+          utf16_pos = sp_end
+          sb.write_string(" ")
+          let sp_box = @geometry.PdfRectangle::{
+            min_x: prev.bbox.max_x.min(run.bbox.min_x),
+            min_y: prev.bbox.min_y.min(run.bbox.min_y),
+            max_x: prev.bbox.max_x.max(run.bbox.min_x),
+            max_y: prev.bbox.max_y.max(run.bbox.max_y),
+          }
+          bbox = rect_union(bbox, sp_box)
+          atoms.push({
+            source: MergeSpace,
+            run_idx: r_idx - 1,
+            utf16_start: sp_start,
+            utf16_end: sp_end,
+            bbox: sp_box,
+            advance_local_x: 0.0,
+          })
+        }
+      }
+      let cnt = non_space_char_count(run.text)
+      if cnt > dominant_chars {
+        dominant_chars = cnt
+        dominant_idx = r_idx
+      }
+    }
+    bbox = rect_union(bbox, run.bbox)
+    if run.first_op < first_op {
+      first_op = run.first_op
+    }
+    if run.last_op > last_op {
+      last_op = run.last_op
+    }
+    for patom in run.atoms {
+      let start = utf16_pos
+      let end = start + patom.text.length()
+      utf16_pos = end
+      sb.write_string(patom.text)
+      atoms.push({
+        source: patom.source,
+        run_idx: r_idx,
+        utf16_start: start,
+        utf16_end: end,
+        bbox: patom.bbox,
+        advance_local_x: patom.advance_local_x,
+      })
+    }
+  }
+  let full_text = sb.to_string()
+  let dom = group[dominant_idx]
+  // Combined font profile reflects CJK presence across the whole merged visual line
+  let merged_profile = if string_has_cjk_codepoint(full_text) &&
+    !dom.font_profile.is_cjk {
+    { ..dom.font_profile, is_cjk: true, }
+  } else {
+    dom.font_profile
+  }
+  let placeholder_line = EditableTextLine::{
+    page: page_number,
+    line_id: "",
+    bbox,
+    baseline_origin: first_run.baseline_origin,
+    baseline_angle_rad: first_run.baseline_angle_rad,
+    text: full_text,
+    font_size_user: dom.font_size_user,
+    font_profile: merged_profile,
+    fill_colour: dom.fill_colour,
+    in_form_xobject: first_run.in_form,
+    status: first_run.status,
+  }
+  (
+    first_run.run_order,
+    {
+      public_line: placeholder_line,
+      stream_idx: first_run.stream_idx,
+      runs: group,
+      atoms,
+    },
+  )
+}
+
+///|
+fn merge_runs_into_visual_lines(
+  page_number : Int32,
+  raw_runs : Array[IndexedRun],
+) -> Array[IndexedLine] {
+  if raw_runs.is_empty() {
+    return []
+  }
+  let ordered_groups : Array[(Int32, IndexedLine)] = []
+  let bands : Array[BaselineBand] = []
+  for run in raw_runs {
+    if !(run.status is Editable) {
+      ordered_groups.push(materialize_visual_line_group(page_number, [run]))
+      continue
+    }
+    let mut matched_band : Int32? = None
+    for b_idx, band in bands {
+      let anchor = band.anchor
+      if anchor.stream_idx != run.stream_idx || anchor.in_form != run.in_form {
+        continue
+      }
+      if angle_abs_diff(anchor.baseline_angle_rad, run.baseline_angle_rad) >
+        0.035 {
+        continue
+      }
+      let max_fs = anchor.font_size_user.max(run.font_size_user)
+      let min_fs = anchor.font_size_user.min(run.font_size_user)
+      if max_fs <= 0.0 || min_fs < max_fs * 0.72 {
+        continue
+      }
+      let cos_a = @math.cos(anchor.baseline_angle_rad)
+      let sin_a = @math.sin(anchor.baseline_angle_rad)
+      let dx = run.baseline_origin.x - anchor.baseline_origin.x
+      let dy = run.baseline_origin.y - anchor.baseline_origin.y
+      let perp = (-dx * sin_a + dy * cos_a).abs()
+      if perp <= max_fs * 0.22 {
+        matched_band = Some(b_idx)
+        break
+      }
+    }
+    match matched_band {
+      Some(b_idx) => bands[b_idx].runs.push(run)
+      None => bands.push({ anchor: run, runs: [run], })
+    }
+  }
+  for band in bands {
+    let cos_a = @math.cos(band.anchor.baseline_angle_rad)
+    let sin_a = @math.sin(band.anchor.baseline_angle_rad)
+    let sorted = band.runs.copy()
+    sorted.sort_by((a, b) => {
+      let (a_lo, _) = rect_proj_range(a.bbox, cos_a, sin_a)
+      let (b_lo, _) = rect_proj_range(b.bbox, cos_a, sin_a)
+      let c = a_lo - b_lo
+      if c < -0.01 {
+        -1
+      } else if c > 0.01 {
+        1
+      } else {
+        a.run_order.compare(b.run_order)
+      }
+    })
+    let mut cur_group : Array[IndexedRun] = [sorted[0]]
+    let (first_lo, first_hi) = rect_proj_range(sorted[0].bbox, cos_a, sin_a)
+    let mut prev_min_u = first_lo
+    let mut prev_max_u = first_hi
+    let mut group_max_u = first_hi
+    for idx in 1..<sorted.length() {
+      let cand = sorted[idx]
+      let prev = cur_group[cur_group.length() - 1]
+      let (cand_min_u, cand_max_u) = rect_proj_range(cand.bbox, cos_a, sin_a)
+      let max_fs = prev.font_size_user.max(cand.font_size_user)
+      let prev_span = (prev_max_u - prev_min_u).max(0.0)
+      let not_overstrike = prev_span <= 0.01 ||
+        cand_min_u >= prev_min_u + prev_span * 0.45
+      let gap = cand_min_u - group_max_u
+      if not_overstrike && gap >= -max_fs * 0.30 && gap <= max_fs * 1.40 {
+        cur_group.push(cand)
+        prev_min_u = cand_min_u
+        prev_max_u = cand_max_u
+        if cand_max_u > group_max_u {
+          group_max_u = cand_max_u
+        }
+      } else {
+        ordered_groups.push(
+          materialize_visual_line_group(page_number, cur_group),
+        )
+        cur_group = [cand]
+        prev_min_u = cand_min_u
+        prev_max_u = cand_max_u
+        group_max_u = cand_max_u
+      }
+    }
+    ordered_groups.push(materialize_visual_line_group(page_number, cur_group))
+  }
+  ordered_groups.sort_by((a, b) => a.0.compare(b.0))
+  let out : Array[IndexedLine] = Array(capacity=ordered_groups.length())
+  for line_index, pair in ordered_groups {
+    let raw_line = pair.1
+    let mut first_op = raw_line.runs[0].first_op
+    let mut last_op = raw_line.runs[0].last_op
+    for run in raw_line.runs {
+      if run.first_op < first_op {
+        first_op = run.first_op
+      }
+      if run.last_op > last_op {
+        last_op = run.last_op
+      }
+    }
+    let line_id = "p\{page_number}:s\{raw_line.stream_idx}:o\{first_op}-\{last_op}:l\{line_index}"
+    out.push({ ..raw_line, public_line: { ..raw_line.public_line, line_id, }, })
+  }
+  out
+}
+
+///|
 fn build_page_index(
   doc : @pdflite.PdfDocument,
   pages : ArrayView[@page.PdfPage],
@@ -853,13 +1127,12 @@ fn build_page_index(
   }
   let page = pages[page_number - 1]
   let streams : Array[IndexedStream] = []
-  let lines : Array[IndexedLine] = []
+  let all_runs : Array[IndexedRun] = []
   let flow_counter = Ref::{ val: 1, }
   index_stream_recursive(
     doc,
-    page_number,
     streams,
-    lines,
+    all_runs,
     PageRoot,
     page.resources,
     page.content,
@@ -870,7 +1143,8 @@ fn build_page_index(
   ) catch {
     err => raise Pdf(err)
   }
-  { page_number, page, streams, lines, }
+  let lines = merge_runs_into_visual_lines(page_number, all_runs)
+  { page_number, page, streams, all_runs, lines, }
 }
 
 ///|
@@ -1092,7 +1366,7 @@ fn resolve_slice_in_page(
 }
 
 ///|
-/// Inspect a 1-based physical `page` of `doc` and return all logical text lines
+/// Inspect a 1-based physical `page` of `doc` and return all visual text lines
 /// in Page User Space coordinates along with their editability status and font
 /// style profiles.
 pub fn inspect_page_text_lines(
