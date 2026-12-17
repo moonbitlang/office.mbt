@@ -158,6 +158,8 @@ jobs:
 
       - name: Set up .NET 8
         uses: actions/setup-dotnet@v4
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
         with:
           dotnet-version: "8.0.x"
 
@@ -266,6 +268,8 @@ jobs:
 
       - name: Set up .NET 8
         uses: actions/setup-dotnet@v4
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
         with:
           dotnet-version: "8.0.x"
 
