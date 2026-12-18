@@ -13,6 +13,25 @@ covers changes that have landed on `main` but are not yet published.
   `Archive::copy` in place of the old `read`, `add` and `clone`. Packages that
   import core ZIP directly must opt in to that experimental package in `moon.pkg`.
 
+### moonbitlang/office [0.3.9]
+
+A patch release: updates `moonbitlang/pdflite` to 0.4.9 with rich per-run text
+block inspection, multi-line prose paragraph reflow, and weight-aware Latin/CJK
+companion font resolution.
+
+### moonbitlang/pdflite [0.4.9]
+
+A patch release: additive APIs only, no breaking changes.
+
+- Adds `EditableTextSpan`, `EditableTextBlock`, `PdfRichSegment`,
+  `PdfRichBlockEdit`, `inspect_page_text_blocks`, and `apply_rich_block_edits`
+  for per-run multi-style text editing and multi-line wrapped prose paragraph
+  reflow across arbitrary page/Form CTMs.
+- Fixes cross-run font borrowing so prose edits never borrow incompatible
+  smaller monospace inline-code fonts, resolves Latin words/digits inside CJK
+  runs via matching-weight Latin companion profiles, and scores numeric font
+  weights (`200..800`).
+
 ### moonbitlang/office [0.3.8]
 
 A patch release: updates `moonbitlang/pdflite` to 0.4.8 so `office pdf text inspect`
