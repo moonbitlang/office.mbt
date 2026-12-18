@@ -13,6 +13,25 @@ covers changes that have landed on `main` but are not yet published.
   `Archive::copy` in place of the old `read`, `add` and `clone`. Packages that
   import core ZIP directly must opt in to that experimental package in `moon.pkg`.
 
+### moonbitlang/office [0.3.8]
+
+A patch release: updates `moonbitlang/pdflite` to 0.4.8 so `office pdf text inspect`
+resolves PDF `/ColorSpace` fill colors (`cs`/`sc`/`scn`) and `office pdf text edit`
+scores broader Latin and CJK system fallback fonts.
+
+### moonbitlang/pdflite [0.4.8]
+
+A patch release: no breaking API changes.
+
+- `moonbitlang/pdflite/textedit` now resolves PDF `/ColorSpace` operators
+  (`cs`, `sc`, `scn`) and resource dictionaries across `DeviceGray`/`RGB`/`CMYK`,
+  `/DefaultGray`/`RGB`/`CMYK`, `ICCBased`, `CalGray`, `CalRGB`, `Lab`, `Indexed`,
+  `Separation` / `DeviceN` (with PDF Function Types 0/2/3/4), and `Pattern`,
+  tracking fill color state across `q`/`Q` frames and Form XObjects.
+- Expanded `FontResolver` family buckets and weight scoring for `Menlo`, `Monaco`,
+  `Consolas`, `Libertinus`, `NewCM`, `LMRoman`, `Georgia`, `Cambria`, `Garamond`,
+  `Palatino`, and `-W6`/`-W7`/`-W8`/`Demi` bold faces.
+
 ### moonbitlang/office [0.3.7]
 
 A patch release: updates `moonbitlang/pdflite` to 0.4.7 so `office pdf text inspect`
