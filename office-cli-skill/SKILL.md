@@ -3,17 +3,21 @@ name: office-cli
 description: >-
   Inspect, create, edit, validate, and preview DOCX and XLSX files through the
   unified Office CLI, including comments, tracked changes, transactional edits,
-  DOCX and static PPTX rendering to PDF or SVG, PPTX identification, slide/notes text reads,
-  fresh one-slide creation, and existing-PDF operations under office pdf. Use
-  when working with this CLI or when a portable command-line workflow fits the
-  document task. Does not edit existing PowerPoint files.
+  DOCX rendering to PDF or SVG, existing-PDF operations under office pdf, and
+  read-only inspection or static PDF/SVG/HTML rendering of existing PPTX files
+  that were not generated from Typst (or whose .typ source is unavailable). To
+  create new presentations/PPTX or update decks when .typ source is available,
+  use the typst skill instead. Does not edit existing PowerPoint files.
 ---
 
 # Office documents through the CLI
 
-Prefer the unified `office` command for its supported DOCX/XLSX operations
-the PPTX capabilities listed by `office help pptx --json`, and the PDF
-operations listed by `office help pdf --json`.
+Prefer the unified `office` command for its supported DOCX/XLSX operations,
+the PDF operations listed by `office help pdf --json`, and read-only inspection
+or static rendering of existing external `.pptx` files (not generated from
+Typst or lacking `.typ` source). To create new presentations or `.pptx` decks,
+or to revise a presentation whose `.typ` source is available, use the `typst`
+skill instead.
 Honor an explicit user choice of another tool. Use the format-specific fallbacks
 below when the task needs a capability absent from `office`.
 
