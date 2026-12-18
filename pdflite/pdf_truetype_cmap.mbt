@@ -429,12 +429,17 @@ pub fn pdf_truetype_cmap_glyphs(
               }
               let record_offset = cmap_offset + 4 + record_index * 8
               match pdf_truetype_read_u32_as_int(data, record_offset + 4) {
-                Some(subtable_offset) =>
-                  pdf_truetype_cmap_subtable_glyphs(
-                    data,
-                    cmap_offset + subtable_offset,
-                    entries,
-                  )
+                Some(subtable_offset) => {
+                  let abs_offset = cmap_offset.to_int64() +
+                    subtable_offset.to_int64()
+                  if abs_offset >= 0L && abs_offset <= data.length().to_int64() {
+                    pdf_truetype_cmap_subtable_glyphs(
+                      data,
+                      abs_offset.to_int(),
+                      entries,
+                    )
+                  }
+                }
                 None => break
               }
             }

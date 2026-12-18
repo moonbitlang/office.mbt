@@ -584,3 +584,69 @@ test "pictures clip to roundRect and ellipse, and non-val adjust formulas fail i
     _ => fail("non-val adjust formula must raise Unsupported in strict mode")
   }
 }
+
+///|
+test "bentConnector4/5 and curvedConnector4/5 follow ECMA-376 geometry in cxnSp and sp" {
+  // 1270000 EMU = 100pt, 1016000 EMU = 80pt
+  let shapes = [
+    "<p:cxnSp><p:nvCxnSpPr><p:cNvPr id=\"2\" name=\"Bent4\"/><p:cNvCxnSpPr/><p:nvPr/></p:nvCxnSpPr><p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"1270000\" cy=\"1016000\"/></a:xfrm><a:prstGeom prst=\"bentConnector4\"><a:avLst><a:gd name=\"adj1\" fmla=\"val 25000\"/><a:gd name=\"adj2\" fmla=\"val 50000\"/></a:avLst></a:prstGeom><a:ln w=\"12700\"><a:solidFill><a:srgbClr val=\"111111\"/></a:solidFill></a:ln></p:spPr></p:cxnSp>",
+    "<p:cxnSp><p:nvCxnSpPr><p:cNvPr id=\"3\" name=\"Bent5\"/><p:cNvCxnSpPr/><p:nvPr/></p:nvCxnSpPr><p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"1270000\" cy=\"1016000\"/></a:xfrm><a:prstGeom prst=\"bentConnector5\"><a:avLst><a:gd name=\"adj1\" fmla=\"val 20000\"/><a:gd name=\"adj2\" fmla=\"val 50000\"/><a:gd name=\"adj3\" fmla=\"val 80000\"/></a:avLst></a:prstGeom><a:ln w=\"12700\"><a:solidFill><a:srgbClr val=\"222222\"/></a:solidFill></a:ln></p:spPr></p:cxnSp>",
+    "<p:cxnSp><p:nvCxnSpPr><p:cNvPr id=\"4\" name=\"Curved4\"/><p:cNvCxnSpPr/><p:nvPr/></p:nvCxnSpPr><p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"1270000\" cy=\"1016000\"/></a:xfrm><a:prstGeom prst=\"curvedConnector4\"><a:avLst><a:gd name=\"adj1\" fmla=\"val 40000\"/><a:gd name=\"adj2\" fmla=\"val 50000\"/></a:avLst></a:prstGeom><a:ln w=\"12700\"><a:solidFill><a:srgbClr val=\"333333\"/></a:solidFill></a:ln></p:spPr></p:cxnSp>",
+    "<p:cxnSp><p:nvCxnSpPr><p:cNvPr id=\"5\" name=\"Curved5\"/><p:cNvCxnSpPr/><p:nvPr/></p:nvCxnSpPr><p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"1270000\" cy=\"1016000\"/></a:xfrm><a:prstGeom prst=\"curvedConnector5\"><a:avLst><a:gd name=\"adj1\" fmla=\"val 20000\"/><a:gd name=\"adj2\" fmla=\"val 50000\"/><a:gd name=\"adj3\" fmla=\"val 80000\"/></a:avLst></a:prstGeom><a:ln w=\"12700\"><a:solidFill><a:srgbClr val=\"444444\"/></a:solidFill></a:ln></p:spPr></p:cxnSp>",
+    "<p:sp><p:nvSpPr><p:cNvPr id=\"6\" name=\"AutoShapeBent4\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"1270000\" cy=\"1016000\"/></a:xfrm><a:prstGeom prst=\"bentConnector4\"><a:avLst/></a:prstGeom><a:ln w=\"12700\"><a:solidFill><a:srgbClr val=\"555555\"/></a:solidFill></a:ln></p:spPr></p:sp>",
+  ].join("")
+  let layout = layout_presentation(source_package([source_slide(shapes)], [0]))
+  assert_eq(layout.unsupported, [])
+  assert_eq(layout.model.validate(), [])
+  guard layout.model.pages[0].items[0] is Graphic(graphic) else {
+    fail("missing graphic")
+  }
+  let paths = graphic.ops.filter_map(op => {
+    match op {
+      Path(path) => Some(path)
+      _ => None
+    }
+  })
+  assert_eq(paths.length(), 5)
+  assert_eq(paths[0].segments, [
+    MoveTo(0.0, 0.0),
+    LineTo(25.0, 0.0),
+    LineTo(25.0, 40.0),
+    LineTo(100.0, 40.0),
+    LineTo(100.0, 80.0),
+  ])
+  assert_eq(paths[1].segments, [
+    MoveTo(0.0, 0.0),
+    LineTo(20.0, 0.0),
+    LineTo(20.0, 40.0),
+    LineTo(80.0, 40.0),
+    LineTo(80.0, 80.0),
+    LineTo(100.0, 80.0),
+  ])
+  // curvedConnector4: w=100, h=80, adj1=0.4 (x2=40), adj2=0.5 (y4=40)
+  // x1=20, x3=70, x4=55, x5=85; y1=20, y2=10, y3=30, y5=60
+  assert_eq(paths[2].segments, [
+    MoveTo(0.0, 0.0),
+    CurveTo(20.0, 0.0, 40.0, 10.0, 40.0, 20.0),
+    CurveTo(40.0, 30.0, 55.0, 40.0, 70.0, 40.0),
+    CurveTo(85.0, 40.0, 100.0, 60.0, 100.0, 80.0),
+  ])
+  // curvedConnector5: w=100, h=80, adj1=0.2 (x3=20), adj2=0.5 (y4=40), adj3=0.8 (x6=80)
+  // x1=50, x2=10, x4=35, x5=65, x7=90; y1=20, y2=10, y3=30, y5=60, y6=50, y7=70
+  assert_eq(paths[3].segments, [
+    MoveTo(0.0, 0.0),
+    CurveTo(10.0, 0.0, 20.0, 10.0, 20.0, 20.0),
+    CurveTo(20.0, 30.0, 35.0, 40.0, 50.0, 40.0),
+    CurveTo(65.0, 40.0, 80.0, 50.0, 80.0, 60.0),
+    CurveTo(80.0, 70.0, 90.0, 80.0, 100.0, 80.0),
+  ])
+  // AutoShape bentConnector4 with default adj1=adj2=0.5
+  assert_eq(paths[4].segments, [
+    MoveTo(0.0, 0.0),
+    LineTo(50.0, 0.0),
+    LineTo(50.0, 40.0),
+    LineTo(100.0, 40.0),
+    LineTo(100.0, 80.0),
+  ])
+  assert_true(paths[4].fill is None)
+}

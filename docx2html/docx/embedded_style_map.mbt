@@ -42,7 +42,15 @@ pub fn embed_style_map(
 fn unzip_write_entries(
   data : BytesView,
 ) -> Array[ZipWriteEntry] raise DocxError {
-  let archive = @mbtzip.read_all(data) catch {
+  let archive = @mbtzip.read_all(
+    data,
+    limits=ReadLimits(
+      max_package_bytes=128 * 1024 * 1024,
+      max_entries=8192,
+      max_entry_uncompressed_bytes=64 * 1024 * 1024,
+      max_total_uncompressed_bytes=256 * 1024 * 1024,
+    ),
+  ) catch {
     ZipError(_, msg) => raise InvalidZip(message="invalid ZIP archive: \{msg}")
   }
   let entries : Array[ZipWriteEntry] = []

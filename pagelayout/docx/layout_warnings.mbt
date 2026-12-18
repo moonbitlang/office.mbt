@@ -6,7 +6,11 @@ fn collect_layout_warnings(
   warnings : Array[String],
   in_table~ : Bool = false,
   in_paragraph~ : Bool = false,
+  depth~ : Int32 = 0,
 ) -> Unit {
+  if depth >= MAX_DOCX_TREE_DEPTH {
+    return
+  }
   if element.name
     is ("w:del"
     | "w:moveFrom"
@@ -47,6 +51,7 @@ fn collect_layout_warnings(
         warnings,
         in_table=in_table || element.name == "w:tbl",
         in_paragraph=in_paragraph || element.name == "w:p",
+        depth=depth + 1,
       )
     }
   }
@@ -55,13 +60,19 @@ fn collect_layout_warnings(
 ///|
 // Preserve the displayed content of block controls while leaving control
 // semantics to the host. Direct paragraphs keep their original XML nodes.
-fn layout_body_elements(element : @xml.XmlElement) -> Array[@xml.XmlElement] {
+fn layout_body_elements(
+  element : @xml.XmlElement,
+  depth~ : Int32 = 0,
+) -> Array[@xml.XmlElement] {
+  if depth >= MAX_DOCX_TREE_DEPTH {
+    return []
+  }
   let result : Array[@xml.XmlElement] = []
   for node in element.children {
     guard node is XmlElement(child) else { continue }
     if child.name == "w:sdt" {
       if child.first("w:sdtContent") is Some(content) {
-        result.append(layout_body_elements(content))
+        result.append(layout_body_elements(content, depth=depth + 1))
       }
     } else {
       result.push(child)

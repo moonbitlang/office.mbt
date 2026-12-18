@@ -278,20 +278,42 @@ fn subpaths(segments : Array[@pagelayout.PathSegment]) -> Array[Subpath] {
 /// is closed (drawn as the undashed path is), and a dash running to its
 /// end is continued by the one starting at its start, one subpath through
 /// the start corner.
+
+///|
+const MAX_HAIRLINE_DASH_STEPS : Int32 = 10_000
+
+///|
 fn dashed(
   segments : Array[@pagelayout.PathSegment],
   dash : Array[Double],
   phase : Double,
 ) -> Array[@pagelayout.PathSegment] {
   let pattern = if dash.length() % 2 == 1 { dash + dash } else { dash }
+  for d in pattern {
+    if d < 0.0 || d.is_nan() || d.is_inf() {
+      return segments
+    }
+  }
   let period = pattern.fold(init=0.0, (sum, d) => sum + d)
   // at least one length is positive (see `PageModel::validate`)
-  guard period > 0.0 else { return segments }
+  guard period > 0.0 &&
+    !period.is_nan() &&
+    !period.is_inf() &&
+    !phase.is_nan() &&
+    !phase.is_inf() else {
+    return segments
+  }
   // where in the pattern each subpath starts, and how much of that length
   // is left: from the phase, lengths it reaches the end of are passed
   // (unless it is 0, so that a dash of length 0 first is drawn)
   let mut first = 0
-  let mut into = phase - (phase / period).floor() * period
+  let mut into = phase % period
+  if into < 0.0 {
+    into += period
+  }
+  if into.is_nan() || into.is_inf() || into >= period {
+    into = 0.0
+  }
   if into > 0.0 {
     while first < pattern.length() && into >= pattern[first] {
       into -= pattern[first]
@@ -304,6 +326,7 @@ fn dashed(
   }
   let first_left = pattern[first] - into
   let out : Array[@pagelayout.PathSegment] = []
+  let mut total_steps = 0
   for subpath in subpaths(segments) {
     let mut index = first
     let mut left = first_left
@@ -317,8 +340,15 @@ fn dashed(
     let mut at_start = true
     for piece in subpath.pieces {
       let m = measure(piece)
+      if m.length.is_nan() || m.length.is_inf() {
+        return segments
+      }
       let mut s = 0.0
       while m.length - s > 0.0 {
+        total_steps += 1
+        if total_steps > MAX_HAIRLINE_DASH_STEPS {
+          return segments
+        }
         let on = index % 2 == 0
         let rest = m.length - s
         let step = if left >= rest { rest } else { left }
@@ -341,7 +371,11 @@ fn dashed(
         }
         to_end = on && left >= rest
         at_start = false
-        s += step
+        let next_s = s + step
+        if step > 0.0 && next_s <= s {
+          return segments
+        }
+        s = next_s
         left -= step
         if left <= 0.0 {
           index = (index + 1) % pattern.length()

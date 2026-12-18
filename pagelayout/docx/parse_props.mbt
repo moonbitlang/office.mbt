@@ -93,6 +93,9 @@ fn parse_decimal(s : String) -> Double? {
     return None
   }
   let value = whole + frac
+  if value.is_nan() || value.is_inf() {
+    return None
+  }
   Some(if negative { -value } else { value })
 }
 
@@ -362,6 +365,100 @@ pub fn read_para_props(ppr : @xml.XmlElement) -> (ParaProps, String?) {
 }
 
 ///|
+const MIN_CONTENT_BOX_PT : Double = 36.0
+
+///|
+fn sanitize_section_geometry(
+  section : @paginate.SectionProps,
+) -> @paginate.SectionProps {
+  let defaults = @paginate.SectionProps::default()
+  let page_width_pt = if section.page_width_pt.is_nan() ||
+    section.page_width_pt.is_inf() ||
+    section.page_width_pt < MIN_CONTENT_BOX_PT {
+    defaults.page_width_pt
+  } else {
+    section.page_width_pt
+  }
+  let page_height_pt = if section.page_height_pt.is_nan() ||
+    section.page_height_pt.is_inf() ||
+    section.page_height_pt < MIN_CONTENT_BOX_PT {
+    defaults.page_height_pt
+  } else {
+    section.page_height_pt
+  }
+  let mut margin_left_pt = if section.margin_left_pt.is_nan() ||
+    section.margin_left_pt.is_inf() ||
+    section.margin_left_pt < 0.0 {
+    0.0
+  } else {
+    section.margin_left_pt
+  }
+  let mut margin_right_pt = if section.margin_right_pt.is_nan() ||
+    section.margin_right_pt.is_inf() ||
+    section.margin_right_pt < 0.0 {
+    0.0
+  } else {
+    section.margin_right_pt
+  }
+  let max_horiz_margins = page_width_pt - MIN_CONTENT_BOX_PT
+  let horiz_sum = margin_left_pt + margin_right_pt
+  if horiz_sum > max_horiz_margins && horiz_sum > 0.0 {
+    let scale = max_horiz_margins / horiz_sum
+    margin_left_pt *= scale
+    margin_right_pt *= scale
+  }
+  let mut margin_top_pt = if section.margin_top_pt.is_nan() ||
+    section.margin_top_pt.is_inf() ||
+    section.margin_top_pt < 0.0 {
+    0.0
+  } else {
+    section.margin_top_pt
+  }
+  let mut margin_bottom_pt = if section.margin_bottom_pt.is_nan() ||
+    section.margin_bottom_pt.is_inf() ||
+    section.margin_bottom_pt < 0.0 {
+    0.0
+  } else {
+    section.margin_bottom_pt
+  }
+  let max_vert_margins = page_height_pt - MIN_CONTENT_BOX_PT
+  let vert_sum = margin_top_pt + margin_bottom_pt
+  if vert_sum > max_vert_margins && vert_sum > 0.0 {
+    let scale = max_vert_margins / vert_sum
+    margin_top_pt *= scale
+    margin_bottom_pt *= scale
+  }
+  let header_pt = if section.header_pt.is_nan() ||
+    section.header_pt.is_inf() ||
+    section.header_pt < 0.0 {
+    0.0
+  } else if section.header_pt > page_height_pt {
+    page_height_pt
+  } else {
+    section.header_pt
+  }
+  let footer_pt = if section.footer_pt.is_nan() ||
+    section.footer_pt.is_inf() ||
+    section.footer_pt < 0.0 {
+    0.0
+  } else if section.footer_pt > page_height_pt {
+    page_height_pt
+  } else {
+    section.footer_pt
+  }
+  {
+    page_width_pt,
+    page_height_pt,
+    margin_top_pt,
+    margin_right_pt,
+    margin_bottom_pt,
+    margin_left_pt,
+    header_pt,
+    footer_pt,
+  }
+}
+
+///|
 /// Read `w:sectPr` page geometry. Missing values keep Word's defaults
 /// (US Letter, 1in margins).
 pub fn read_section_props(sectpr : @xml.XmlElement) -> @paginate.SectionProps {
@@ -434,5 +531,5 @@ pub fn read_section_props(sectpr : @xml.XmlElement) -> @paginate.SectionProps {
       _ => ()
     }
   }
-  section
+  sanitize_section_geometry(section)
 }

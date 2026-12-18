@@ -1,8 +1,30 @@
 ///|
+const MAX_SCHEME_COLOR_DEPTH : Int32 = 16
+
+///|
+const MAX_SHAPE_NESTING_DEPTH : Int32 = 64
+
+///|
+fn safe_picture_mime(raw : String) -> String? {
+  match raw.trim(chars=" \t\r\n").to_lower() {
+    "image/png" => Some("image/png")
+    "image/jpeg" | "image/jpg" => Some("image/jpeg")
+    "image/gif" => Some("image/gif")
+    "image/webp" => Some("image/webp")
+    "image/bmp" | "image/x-ms-bmp" => Some("image/bmp")
+    _ => None
+  }
+}
+
+///|
 fn color(
   context : SlideContext,
   source : @oxml.Color,
+  depth~ : Int32 = 0,
 ) -> (@pagelayout.Color, Double) raise {
+  guard depth < MAX_SCHEME_COLOR_DEPTH else {
+    raise InvalidPresentation("cyclic theme color reference in \{context.part}")
+  }
   let rgb = match source.base {
     Srgb(rgb) => rgb
     Hsl(hsl) => hsl.to_rgb()
@@ -15,7 +37,7 @@ fn color(
         .bind(mapping => mapping.resolve(slot))
         .unwrap_or(slot)
       let resolved = @slide_master.lookup_theme_slot(slot, theme.color_scheme)
-      let (rgb, _) = color(context, resolved)
+      let (rgb, _) = color(context, resolved, depth=depth + 1)
       @units.RgbColor::new(rgb.r, rgb.g, rgb.b)
     }
     Preset(name) =>
@@ -52,7 +74,10 @@ fn color(
         b *= factor
       }
       LumMod(percent) => {
-        let hsl = @units.RgbColor::new(r.to_int(), g.to_int(), b.to_int()).to_hsl()
+        let cr = if is_finite(r) { r.to_int().clamp(min=0, max=255) } else { 0 }
+        let cg = if is_finite(g) { g.to_int().clamp(min=0, max=255) } else { 0 }
+        let cb = if is_finite(b) { b.to_int().clamp(min=0, max=255) } else { 0 }
+        let hsl = @units.RgbColor::new(cr, cg, cb).to_hsl()
         let updated = @units.HslColor::new(
           hsl.hue,
           hsl.saturation,
@@ -63,7 +88,10 @@ fn color(
         b = updated.b.to_double()
       }
       SatMod(percent) => {
-        let hsl = @units.RgbColor::new(r.to_int(), g.to_int(), b.to_int()).to_hsl()
+        let cr = if is_finite(r) { r.to_int().clamp(min=0, max=255) } else { 0 }
+        let cg = if is_finite(g) { g.to_int().clamp(min=0, max=255) } else { 0 }
+        let cb = if is_finite(b) { b.to_int().clamp(min=0, max=255) } else { 0 }
+        let hsl = @units.RgbColor::new(cr, cg, cb).to_hsl()
         let updated = @units.HslColor::new(
           hsl.hue,
           hsl.saturation * percent.value() / 100.0,
@@ -75,14 +103,23 @@ fn color(
       }
     }
   }
-  (
-    @pagelayout.Color::rgb(
-      (r + 0.5).to_int().clamp(min=0, max=255),
-      (g + 0.5).to_int().clamp(min=0, max=255),
-      (b + 0.5).to_int().clamp(min=0, max=255),
-    ),
-    alpha,
-  )
+  let channel = fn(v : Double) -> Int32 {
+    if !is_finite(v) {
+      0
+    } else {
+      (v + 0.5).to_int().clamp(min=0, max=255)
+    }
+  }
+  let clamped_alpha = if !is_finite(alpha) {
+    1.0
+  } else if alpha < 0.0 {
+    0.0
+  } else if alpha > 1.0 {
+    1.0
+  } else {
+    alpha
+  }
+  (@pagelayout.Color::rgb(channel(r), channel(g), channel(b)), clamped_alpha)
 }
 
 ///|
@@ -303,6 +340,9 @@ fn has_text(body : @slide.TextBody) -> Bool {
 const CIRCLE_BEZIER_K : Double = 0.5522847498307936
 
 ///|
+const MAX_ADJUST_VALUE : Double = 2147483647.0
+
+///|
 fn parse_adjust_value(
   context : SlideContext,
   adjusts : Array[@slide.ShapeAdjustValue],
@@ -341,7 +381,14 @@ fn parse_adjust_value(
       "non-finite geometry adjust value for object \{shape_id}",
     )
   }
-  Some(parsed)
+  let clamped = if parsed < -MAX_ADJUST_VALUE {
+    -MAX_ADJUST_VALUE
+  } else if parsed > MAX_ADJUST_VALUE {
+    MAX_ADJUST_VALUE
+  } else {
+    parsed
+  }
+  Some(clamped)
 }
 
 ///|
@@ -685,6 +732,57 @@ fn connector_subpaths(
         ),
       ]
     }
+    Some(Preset(BentConnector4, adjusts)) => {
+      let adj1 = adjust_fraction_unclamped(
+        context, adjusts, "adj1", 0.5, connector_id,
+      )
+      let adj2 = adjust_fraction_unclamped(
+        context, adjusts, "adj2", 0.5, connector_id,
+      )
+      let x1 = width * adj1
+      let y2 = height * adj2
+      [
+        (
+          [
+            MoveTo(0.0, 0.0),
+            LineTo(x1, 0.0),
+            LineTo(x1, y2),
+            LineTo(width, y2),
+            LineTo(width, height),
+          ],
+          PathFillNone,
+          true,
+        ),
+      ]
+    }
+    Some(Preset(BentConnector5, adjusts)) => {
+      let adj1 = adjust_fraction_unclamped(
+        context, adjusts, "adj1", 0.5, connector_id,
+      )
+      let adj2 = adjust_fraction_unclamped(
+        context, adjusts, "adj2", 0.5, connector_id,
+      )
+      let adj3 = adjust_fraction_unclamped(
+        context, adjusts, "adj3", 0.5, connector_id,
+      )
+      let x1 = width * adj1
+      let y2 = height * adj2
+      let x3 = width * adj3
+      [
+        (
+          [
+            MoveTo(0.0, 0.0),
+            LineTo(x1, 0.0),
+            LineTo(x1, y2),
+            LineTo(x3, y2),
+            LineTo(x3, height),
+            LineTo(width, height),
+          ],
+          PathFillNone,
+          true,
+        ),
+      ]
+    }
     Some(Preset(CurvedConnector2, _)) =>
       [
         (
@@ -729,6 +827,76 @@ fn connector_subpaths(
               width,
               height,
             ),
+          ],
+          PathFillNone,
+          true,
+        ),
+      ]
+    }
+    Some(Preset(CurvedConnector4, adjusts)) => {
+      // Exact ECMA-376 presetShapeDefinitions.xml guides for curvedConnector4.
+      let adj1 = adjust_fraction_unclamped(
+        context, adjusts, "adj1", 0.5, connector_id,
+      )
+      let adj2 = adjust_fraction_unclamped(
+        context, adjusts, "adj2", 0.5, connector_id,
+      )
+      let x2 = width * adj1
+      let x1 = x2 * 0.5
+      let x3 = (width + x2) * 0.5
+      let x4 = (x2 + x3) * 0.5
+      let x5 = (x3 + width) * 0.5
+      let y4 = height * adj2
+      let y1 = y4 * 0.5
+      let y2 = y1 * 0.5
+      let y3 = (y1 + y4) * 0.5
+      let y5 = (height + y4) * 0.5
+      [
+        (
+          [
+            MoveTo(0.0, 0.0),
+            CurveTo(x1, 0.0, x2, y2, x2, y1),
+            CurveTo(x2, y3, x4, y4, x3, y4),
+            CurveTo(x5, y4, width, y5, width, height),
+          ],
+          PathFillNone,
+          true,
+        ),
+      ]
+    }
+    Some(Preset(CurvedConnector5, adjusts)) => {
+      // Exact ECMA-376 presetShapeDefinitions.xml guides for curvedConnector5.
+      let adj1 = adjust_fraction_unclamped(
+        context, adjusts, "adj1", 0.5, connector_id,
+      )
+      let adj2 = adjust_fraction_unclamped(
+        context, adjusts, "adj2", 0.5, connector_id,
+      )
+      let adj3 = adjust_fraction_unclamped(
+        context, adjusts, "adj3", 0.5, connector_id,
+      )
+      let x3 = width * adj1
+      let x6 = width * adj3
+      let x1 = (x3 + x6) * 0.5
+      let x2 = x3 * 0.5
+      let x4 = (x3 + x1) * 0.5
+      let x5 = (x6 + x1) * 0.5
+      let x7 = (x6 + width) * 0.5
+      let y4 = height * adj2
+      let y1 = y4 * 0.5
+      let y2 = y1 * 0.5
+      let y3 = (y1 + y4) * 0.5
+      let y5 = (height + y4) * 0.5
+      let y6 = (y5 + y4) * 0.5
+      let y7 = (y5 + height) * 0.5
+      [
+        (
+          [
+            MoveTo(0.0, 0.0),
+            CurveTo(x2, 0.0, x3, y2, x3, y1),
+            CurveTo(x3, y3, x4, y4, x1, y4),
+            CurveTo(x5, y4, x6, y6, x6, y5),
+            CurveTo(x6, y7, x7, height, width, height),
           ],
           PathFillNone,
           true,
@@ -829,8 +997,11 @@ fn draw_shape(
   context : SlideContext,
   shape : @slide.Shape,
   ops : Array[@pagelayout.GraphicOp],
+  depth~ : Int32 = 0,
 ) -> Unit raise {
-  skippable(context, ops, context => draw_shape_content(context, shape, ops))
+  skippable(context, ops, context => {
+    draw_shape_content(context, shape, ops, depth)
+  })
 }
 
 ///|
@@ -838,7 +1009,13 @@ fn draw_shape_content(
   context : SlideContext,
   shape : @slide.Shape,
   ops : Array[@pagelayout.GraphicOp],
+  depth : Int32,
 ) -> Unit raise {
+  guard depth < MAX_SHAPE_NESTING_DEPTH else {
+    raise InvalidPresentation(
+      "shape nesting depth exceeds maximum in \{context.part}",
+    )
+  }
   match shape {
     AutoShape(shape) => {
       if shape.effects is Some(effects) && effects != @oxml.EffectList::empty() {
@@ -860,6 +1037,20 @@ fn draw_shape_content(
           [([MoveTo(0.0, 0.0), LineTo(width, height)], PathFillNone, true)]
         Some(Preset(LineInv, _)) =>
           [([MoveTo(0.0, height), LineTo(width, 0.0)], PathFillNone, true)]
+        Some(
+          Preset(
+            BentConnector2
+            | BentConnector3
+            | BentConnector4
+            | BentConnector5
+            | CurvedConnector2
+            | CurvedConnector3
+            | CurvedConnector4
+            | CurvedConnector5,
+            _,
+          ),
+        ) =>
+          connector_subpaths(context, shape.geometry, width, height, shape.id)
         Some(Preset(RoundRect, adjusts)) =>
           [
             (
@@ -986,6 +1177,11 @@ fn draw_shape_content(
       guard context.pkg.part_by_name(image_part_name) is Some(image) else {
         raise InvalidPresentation("picture part \{image_part_name} is missing")
       }
+      guard safe_picture_mime(image.content_type) is Some(mime) else {
+        raise Unsupported(
+          "unsupported picture media type in \{context.part}, object \{picture.id}",
+        )
+      }
       let crop = fill.src_rect
       let left = crop.map(crop => crop.left.value() / 100.0).unwrap_or(0.0)
       let top = crop.map(crop => crop.top.value() / 100.0).unwrap_or(0.0)
@@ -1006,7 +1202,7 @@ fn draw_shape_content(
           w_pt: scaled_w,
           h_pt: scaled_h,
           data: Bytes::from_array(image.bytes()),
-          mime: image.content_type,
+          mime,
         }),
       )
       ops.push(Restore)
@@ -1033,7 +1229,7 @@ fn draw_shape_content(
         }),
       )
       for shape in group.children {
-        draw_shape(context, shape, ops)
+        draw_shape(context, shape, ops, depth=depth + 1)
       }
       ops.push(Restore)
     }
@@ -1042,7 +1238,7 @@ fn draw_shape_content(
       // we understand, or the fallback. Skip wrappers we can't read, as
       // before they were part of the shape tree.
       if shape.resolve_alternate_content() is Some(resolved) {
-        draw_shape(context, resolved, ops)
+        draw_shape(context, resolved, ops, depth=depth + 1)
       }
     Connector(connector) => {
       if connector.effects is Some(effects) &&

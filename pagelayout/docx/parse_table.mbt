@@ -17,7 +17,14 @@ fn read_width(el : @xml.XmlElement) -> @table.Width {
         Some(raw) =>
           if raw.has_suffix("%") {
             match parse_decimal(raw[0:raw.length() - 1].to_owned()) {
-              Some(percent) => Percent(percent * 50.0)
+              Some(percent) => {
+                let pct = percent * 50.0
+                if pct.is_nan() || pct.is_inf() {
+                  Auto
+                } else {
+                  Percent(pct)
+                }
+              }
               None => Auto
             }
           } else {
@@ -135,7 +142,7 @@ fn read_cell(
           "w:tcW" => width = read_width(el)
           "w:gridSpan" =>
             match parse_int(attr(el, "w:val")) {
-              Some(v) if v > 0 => grid_span = v
+              Some(v) if v > 0 => grid_span = if v > 256 { 256 } else { v }
               _ => ()
             }
           "w:vMerge" =>

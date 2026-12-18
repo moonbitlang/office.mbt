@@ -3,7 +3,11 @@ fn substitute_ph_clr(
   element : @xml.XmlElement,
   resolved : @pagelayout.Color,
   alpha : Double,
-) -> @xml.XmlElement {
+  depth~ : Int32 = 0,
+) -> @xml.XmlElement raise {
+  guard depth < MAX_XML_NESTING_DEPTH else {
+    raise InvalidPresentation("theme fill XML nesting depth exceeds maximum")
+  }
   if element.name.uri == @oxml.drawing_ns &&
     element.name.local_name == "schemeClr" &&
     attribute(element, "val") == Some("phClr") {
@@ -29,15 +33,19 @@ fn substitute_ph_clr(
       children,
     }
   }
-  {
-    ..element,
-    children: element.children.map(node => {
-      match node {
-        Element(element) => Element(substitute_ph_clr(element, resolved, alpha))
-        _ => node
-      }
-    }),
+  let children : Array[@xml.XmlNode] = []
+  for node in element.children {
+    match node {
+      Element(child_element) =>
+        children.push(
+          Element(
+            substitute_ph_clr(child_element, resolved, alpha, depth=depth + 1),
+          ),
+        )
+      _ => children.push(node)
+    }
   }
+  { ..element, children, }
 }
 
 ///|

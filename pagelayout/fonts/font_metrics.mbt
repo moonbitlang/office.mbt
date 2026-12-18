@@ -280,6 +280,14 @@ fn parse_face(
 }
 
 ///|
+fn has_table_slice(data : Bytes, offset : Int32, required : Int32) -> Bool {
+  if offset < 0 || required < 0 {
+    return false
+  }
+  offset.to_int64() + required.to_int64() <= data.length().to_int64()
+}
+
+///|
 fn parse_sfnt(
   family : String,
   bold : Bool,
@@ -287,6 +295,12 @@ fn parse_sfnt(
   data : Bytes,
 ) -> FaceMetrics raise {
   let metrics = @pdflite.pdf_truetype_metrics(data)
+  guard metrics.units_per_em > 0 else {
+    fail("face \{family} has non-positive units_per_em")
+  }
+  guard !metrics.advance_widths.is_empty() else {
+    fail("face \{family} has no glyph advance widths")
+  }
   let cmap : Map[Int32, Int32] = Map([])
   // later subtables replace earlier mappings, matching cpdf's reader
   for entry in @pdflite.pdf_truetype_cmap_glyphs(data) {
@@ -295,12 +309,15 @@ fn parse_sfnt(
   guard @pdflite.pdf_truetype_table(data, "hhea") is Some(hhea) else {
     fail("face \{family} lacks an hhea table")
   }
+  guard hhea.length >= 10 && has_table_slice(data, hhea.offset, 10) else {
+    fail("face \{family} has a truncated hhea table")
+  }
   let ascender = read_i16(data, hhea.offset + 4)
   let descender = read_i16(data, hhea.offset + 6)
   let line_gap = read_i16(data, hhea.offset + 8)
   let (typo_ascender, typo_descender, typo_line_gap) = match
     @pdflite.pdf_truetype_table(data, "OS/2") {
-    Some(table) if table.length >= 74 =>
+    Some(table) if table.length >= 74 && has_table_slice(data, table.offset, 74) =>
       (
         read_i16(data, table.offset + 68),
         read_i16(data, table.offset + 70),
@@ -310,7 +327,9 @@ fn parse_sfnt(
   }
   let (underline_position, underline_thickness) = match
     @pdflite.pdf_truetype_table(data, "post") {
-    Some(table) if table.length >= 12 && read_i16(data, table.offset + 10) > 0 =>
+    Some(table) if table.length >= 12 &&
+      has_table_slice(data, table.offset, 12) &&
+      read_i16(data, table.offset + 10) > 0 =>
       (read_i16(data, table.offset + 8), read_i16(data, table.offset + 10))
     _ =>
       (-metrics.units_per_em / 10, @cmp.maximum(1, metrics.units_per_em / 20))
@@ -335,7 +354,10 @@ fn parse_sfnt(
 }
 
 ///|
-fn read_i16(data : Bytes, offset : Int32) -> Int32 {
+fn read_i16(data : Bytes, offset : Int32) -> Int32 raise {
+  guard has_table_slice(data, offset, 2) else {
+    fail("truncated TrueType table")
+  }
   let hi = data[offset].to_int()
   let lo = data[offset + 1].to_int()
   let value = (hi << 8) | lo

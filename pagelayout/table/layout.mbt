@@ -85,7 +85,9 @@ pub fn layout_table(table : Table, available_pt : Double) -> TableLayoutResult {
       if column >= columns.length() {
         break
       }
-      let span = if cell.grid_span < 1 { 1 } else { cell.grid_span }
+      let remaining = columns.length() - column
+      let raw_span = if cell.grid_span < 1 { 1 } else { cell.grid_span }
+      let span = if raw_span > remaining { remaining } else { raw_span }
       let width = cell_span_pt(columns, column, span)
       let x = column_offset_pt(columns, column)
       let inner = width - cell.margins.left.to_pt() - cell.margins.right.to_pt()

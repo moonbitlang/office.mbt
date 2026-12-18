@@ -1,4 +1,59 @@
 ///|
+fn write_hex_codepoint(sb : StringBuilder, code : Int32) -> Unit {
+  let digits = "0123456789abcdef"
+  let buf : Array[Char] = []
+  let mut n = code
+  if n == 0 {
+    buf.push('0')
+  } else {
+    while n > 0 {
+      buf.push(digits.get_char(n & 0xF).unwrap())
+      n = n >> 4
+    }
+  }
+  for i = buf.length() - 1; i >= 0; i = i - 1 {
+    sb.write_char(buf[i])
+  }
+}
+
+///|
+/// Escape a font family name for use inside a single-quoted CSS string within
+/// an SVG `<style>` element. Escapes every CSS/XML metacharacter and control
+/// character using CSS hex escapes so untrusted names cannot break out of the
+/// string or `@font-face` rule even under HTML5 foreign-content entity decoding.
+fn escape_css_string(text : String) -> String {
+  let sb = StringBuilder()
+  for c in text {
+    let code = c.to_int()
+    if code == 0 {
+      sb.write_string("\\fffd ")
+    } else if code < 0x20 ||
+      code == 0x7F ||
+      c
+      is ('\\'
+      | '\''
+      | '"'
+      | '<'
+      | '>'
+      | '&'
+      | '/'
+      | '{'
+      | '}'
+      | ';'
+      | '('
+      | ')'
+      | '@') {
+      sb.write_char('\\')
+      write_hex_codepoint(sb, code)
+      sb.write_char(' ')
+    } else {
+      sb.write_char(c)
+    }
+  }
+  sb.to_string()
+}
+
+///|
 fn emit_fonts(
   sb : StringBuilder,
   model : @pagelayout.PageModel,
@@ -41,12 +96,7 @@ fn emit_fonts(
     // PDF subsets intentionally omit browser-required OS/2, name and post
     // tables. Keep the original sfnt so OpenType sanitizers accept the face.
     let data = program
-    let family = face.metrics.family
-      .replace(old="\\", new="\\\\")
-      .replace(old="'", new="\\'")
-      .replace(old="<", new="\\3c ")
-      .replace(old="\n", new=" ")
-      .replace(old="\r", new=" ")
+    let family = escape_css_string(face.metrics.family)
     sb.write_string("<style>@font-face{font-family:'")
     sb.write_string(escape_xml(family))
     sb.write_string("';font-weight:")
