@@ -114,7 +114,12 @@ fn build_font_style_profile(
     lower.contains("semibold") ||
     lower.contains("demi") ||
     lower.contains("heavy") ||
-    lower.contains("black")
+    lower.contains("black") ||
+    lower.contains("-w6") ||
+    lower.contains("-w7") ||
+    lower.contains("-w8") ||
+    lower.contains("-w9") ||
+    lower.has_prefix("cmbx")
   let is_cjk = is_cid ||
     string_has_cjk_codepoint(sample_text) ||
     lower.contains("sc") ||

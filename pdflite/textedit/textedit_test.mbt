@@ -1209,3 +1209,249 @@ test "inspect_page_text_lines resolves ICCBased, Indexed, Separation Type2/Type4
   assert_eq(lines[6].fill_colour, Some(PdfContentRGB(0.2, 0.7, 0.3)))
   assert_eq(lines[7].fill_colour, None)
 }
+
+///|
+test "inspect_page_text_blocks and apply_rich_block_edits preserve inline 0.8em code spans, avoid cross-run monospace theft, reflow wrapped prose paragraphs under top-down CTM, and isolate code blocks" {
+  let cjk_glyphs : Array[(Char, Int32)] = []
+  for
+    ch in "写出命题，用给它命名；内核只检查本身是否合法。 " {
+    let w = if ch == ' ' { 300 } else { 1000 }
+    cjk_glyphs.push((ch, w))
+  }
+  let mono_glyphs : Array[(Char, Int32)] = []
+  for ch in "1+=2theoremonePlusOprfby: " {
+    mono_glyphs.push((ch, 600))
+  }
+  let sans_glyphs : Array[(Char, Int32)] = []
+  for ch in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 " {
+    sans_glyphs.push((ch, 520))
+  }
+  let full_mono_glyphs : Array[(Char, Int32)] = []
+  for ch in "1+=2theoremonePlusOprfbytwTu: " {
+    full_mono_glyphs.push((ch, 600))
+  }
+  let cjk_ttf = make_synthetic_ttf("NotoSansSC-Regular", cjk_glyphs)
+  let mono_ttf = make_synthetic_ttf("FiraCode-Regular", mono_glyphs)
+  let helv_neue_ttf = make_synthetic_ttf("HelveticaNeue", sans_glyphs)
+  let menlo_ttf = make_synthetic_ttf("Menlo-Regular", full_mono_glyphs)
+
+  let doc = @pdflite.pdf_document_empty()
+  let (f_cjk_num, f_cjk_enc) = doc.embed_cid_font_subset(
+    cjk_ttf,
+    basefont_name="NotoSansSC-Regular",
+    [
+      for p in cjk_glyphs => p.0.to_int()
+    ],
+  )
+  let (f_mono_num, f_mono_enc) = doc.embed_cid_font_subset(
+    mono_ttf,
+    basefont_name="FiraCode-Regular",
+    [
+      for p in mono_glyphs => p.0.to_int()
+    ],
+  )
+  let enc_with = (enc : @pdflite.PdfVerifiedFontEncoder, s : String) => {
+    let buf : Array[Byte] = []
+    for ch in s {
+      let (b, _) = enc.encode_bytes(ch.to_int()).unwrap()
+      for byte in b {
+        buf.push(byte)
+      }
+    }
+    Bytes::from_array(buf)
+  }
+
+  // Simulate Typst top-down Y-flipped CTM `[1, 0, 0, -1, 0, 595]`!
+  // Left column wrapped 2-line prose paragraph with 8.8pt white inline code
+  // inside 11pt slate-gray Chinese prose, PLUS right column 2-line syntax-
+  // highlighted monospace code block (`    p := by` with leading indentation).
+  let ops : Array[@content.PdfContentOp] = [
+    Op_q,
+    Op_cm({ a: 1.0, b: 0.0, c: 0.0, d: -1.0, e: 0.0, f: 595.0, }),
+    // Left column paragraph Line 0 (top-down y = 200 -> Page User Space y = 395)
+    Op_BT,
+    Op_rg(0.58, 0.64, 0.72),
+    Op_Tf(pdf_name("/F1"), 11.0),
+    Op_Tm({ a: 1.0, b: 0.0, c: 0.0, d: -1.0, e: 60.0, f: 200.0, }),
+    Op_Tj(enc_with(f_cjk_enc, "写出命题 ")),
+    Op_rg(0.91, 0.94, 0.97),
+    Op_Tf(pdf_name("/F2"), 8.8),
+    Op_Tj(enc_with(f_mono_enc, "1+1=2")),
+    Op_rg(0.58, 0.64, 0.72),
+    Op_Tf(pdf_name("/F1"), 11.0),
+    Op_Tj(enc_with(f_cjk_enc, "，用 ")),
+    Op_rg(0.91, 0.94, 0.97),
+    Op_Tf(pdf_name("/F2"), 8.8),
+    Op_Tj(enc_with(f_mono_enc, "theorem")),
+    Op_rg(0.58, 0.64, 0.72),
+    Op_Tf(pdf_name("/F1"), 11.0),
+    Op_Tj(enc_with(f_cjk_enc, " 给它命名；内核只检查命")),
+    Op_ET,
+    // Left column paragraph Line 1 (top-down y = 216 -> Page User Space y = 379, leading = 16pt)
+    Op_BT,
+    Op_rg(0.58, 0.64, 0.72),
+    Op_Tf(pdf_name("/F1"), 11.0),
+    Op_Tm({ a: 1.0, b: 0.0, c: 0.0, d: -1.0, e: 60.0, f: 216.0, }),
+    Op_Tj(enc_with(f_cjk_enc, "题本身是否合法。")),
+    Op_ET,
+    // Right column syntax-highlighted monospace code block (must NOT merge lines!)
+    Op_BT,
+    Op_rg(0.97, 0.44, 0.44),
+    Op_Tf(pdf_name("/F2"), 10.0),
+    Op_Tm({ a: 1.0, b: 0.0, c: 0.0, d: -1.0, e: 360.0, f: 200.0, }),
+    Op_Tj(enc_with(f_mono_enc, "theorem ")),
+    Op_rg(0.38, 0.65, 0.98),
+    Op_Tj(enc_with(f_mono_enc, "onePlusOne")),
+    Op_ET,
+    Op_BT,
+    Op_rg(0.91, 0.94, 0.97),
+    Op_Tf(pdf_name("/F2"), 10.0),
+    Op_Tm({ a: 1.0, b: 0.0, c: 0.0, d: -1.0, e: 360.0, f: 215.0, }),
+    Op_Tj(enc_with(f_mono_enc, "    p : ")),
+    Op_rg(0.97, 0.44, 0.44),
+    Op_Tj(enc_with(f_mono_enc, "by")),
+    Op_ET,
+    Op_Q,
+  ]
+  let stream_num = doc.add_object(@pdflite.pdf_content_stream_of_ops(ops))
+  let blank = @page.pdf_page_blank(@geometry.paper_a4)
+  let page = {
+    ..blank,
+    content: [PdfIndirect(stream_num)],
+    resources: PdfDictionary([
+      (
+        pdf_name("/Font"),
+        PdfDictionary([
+          (pdf_name("/F1"), PdfIndirect(f_cjk_num)),
+          (pdf_name("/F2"), PdfIndirect(f_mono_num)),
+        ]),
+      ),
+    ]),
+  }
+  let pt_num = doc.add_pagetree([page])
+  ignore(doc.add_root(pt_num, []))
+  let parsed = @pdflite.pdf_read_document_from_bytes(
+    @pdflite.pdf_write_document(doc),
+  )
+
+  let blocks = @textedit.inspect_page_text_blocks(parsed, 1)
+  // Expect 3 blocks:
+  // - Block 0: 2-line merged prose paragraph with 6 spans (5 on line 0 + 1 on line 1)
+  // - Block 1: single-line code `theorem onePlusOne` (2 color spans)
+  // - Block 2: single-line indented code `    p : by` (trimmed_bbox.min_x > bbox.min_x!)
+  assert_eq(blocks.length(), 3)
+  assert_true(blocks[0].is_multiline_paragraph)
+  assert_eq(blocks[0].line_ids.length(), 2)
+  assert_eq(
+    blocks[0].text,
+    "写出命题 1+1=2，用 theorem 给它命名；内核只检查命题本身是否合法。",
+  )
+  assert_false(blocks[1].is_multiline_paragraph)
+  assert_eq(blocks[1].spans.length(), 2)
+  assert_false(blocks[2].is_multiline_paragraph)
+  assert_true(blocks[2].trimmed_bbox.min_x > blocks[2].bbox.min_x + 15.0)
+
+  // Replace `命` in `命名` with `orem` inside Span 4 of Block 0, AND replace
+  // `onePlusOne` with `twoPlusTwo` inside Span 1 of Block 1!
+  let resolver = @textedit.FontResolver::from_fonts([
+    { basefont_name: "Menlo-Regular", bytes: menlo_ttf, face_index: 0, },
+    { basefont_name: "HelveticaNeue", bytes: helv_neue_ttf, face_index: 0, },
+  ])
+  let b0_segments : Array[@textedit.PdfRichSegment] = [
+    { span_index: Some(0), text: "写出命题 ", },
+    { span_index: Some(1), text: "1+1=2", },
+    { span_index: Some(2), text: "，用 ", },
+    { span_index: Some(3), text: "theorem", },
+    { span_index: Some(4), text: " 给它orem名；内核只检查命", },
+    { span_index: Some(5), text: "题本身是否合法。", },
+  ]
+  let (edited_raw, reports) = @textedit.apply_rich_block_edits(
+    parsed,
+    [
+      {
+        page: 1,
+        line_ids: blocks[0].line_ids,
+        expected_line_texts: [
+          "写出命题 1+1=2，用 theorem 给它命名；内核只检查命", "题本身是否合法。",
+        ],
+        segments: b0_segments,
+        wrap_width_user: Some(blocks[0].wrap_width_user),
+        line_leading_user: Some(blocks[0].line_leading_user),
+      },
+    ],
+    fonts=resolver,
+  )
+  // `orem` inside CJK prose MUST use proportional `HelveticaNeue`, NOT steal
+  // `theorem`'s `FiraCode-Regular` or fallback `Menlo-Regular`!
+  assert_eq(reports[0].embedded_fallback_fonts, ["HelveticaNeue"])
+
+  let reparsed = @pdflite.pdf_read_document_from_bytes(
+    @pdflite.pdf_write_document(edited_raw),
+  )
+  let after_lines = @textedit.inspect_page_text_lines(reparsed, 1)
+  // Verify paragraph wrapped within `wrap_width_user` instead of overflowing right!
+  assert_true(
+    after_lines[0].bbox.max_x - after_lines[0].bbox.min_x <=
+    blocks[0].wrap_width_user * 1.03,
+  )
+  // Verify re-inspecting blocks re-groups the reflowed paragraph cleanly and
+  // keeps `theorem` in `8.8pt` bright-white `FiraCode-Regular`!
+  let after_blocks = @textedit.inspect_page_text_blocks(reparsed, 1)
+  assert_eq(after_blocks.length(), 3)
+  assert_true(after_blocks[0].is_multiline_paragraph)
+  assert_eq(
+    after_blocks[0].text,
+    "写出命题 1+1=2，用 theorem 给它orem名；内核只检查命题本身是否合法。",
+  )
+  let theorem_span = after_blocks[0].spans
+    .iter()
+    .find_first(s => s.text == "theorem")
+    .unwrap()
+  assert_true((theorem_span.font_size_user - 8.8).abs() < 0.01)
+  assert_true(theorem_span.font_profile.is_monospace)
+  assert_eq(theorem_span.fill_colour, Some(PdfContentRGB(0.91, 0.94, 0.97)))
+
+  let orem_span = after_blocks[0].spans
+    .iter()
+    .find_first(s => s.text == "orem")
+    .unwrap()
+  assert_true((orem_span.font_size_user - 11.0).abs() < 0.01)
+  assert_false(orem_span.font_profile.is_monospace)
+  assert_eq(orem_span.fill_colour, Some(PdfContentRGB(0.58, 0.64, 0.72)))
+
+  // Now surgically edit Span 1 (`onePlusOne` -> `twoPlusTwo`) of single-line
+  // syntax-highlighted code Block 1 while keeping Span 0 (`theorem `) red!
+  let (edited_code_raw, code_reports) = @textedit.apply_rich_block_edits(
+    reparsed,
+    [
+      {
+        page: 1,
+        line_ids: after_blocks[1].line_ids,
+        expected_line_texts: ["theorem onePlusOne"],
+        segments: [
+          { span_index: Some(0), text: "theorem ", },
+          { span_index: Some(1), text: "twoPlusTwo", },
+        ],
+        wrap_width_user: None,
+        line_leading_user: None,
+      },
+    ],
+    fonts=resolver,
+  )
+  assert_eq(code_reports[0].embedded_fallback_fonts, ["Menlo-Regular"])
+  let reparsed2 = @pdflite.pdf_read_document_from_bytes(
+    @pdflite.pdf_write_document(edited_code_raw),
+  )
+  let final_blocks = @textedit.inspect_page_text_blocks(reparsed2, 1)
+  assert_eq(final_blocks[1].text, "theorem twoPlusTwo")
+  assert_eq(final_blocks[1].spans.length(), 2)
+  assert_eq(
+    final_blocks[1].spans[0].fill_colour,
+    Some(PdfContentRGB(0.97, 0.44, 0.44)),
+  )
+  assert_eq(
+    final_blocks[1].spans[1].fill_colour,
+    Some(PdfContentRGB(0.38, 0.65, 0.98)),
+  )
+  assert_true(final_blocks[1].spans[1].font_profile.is_monospace)
+}

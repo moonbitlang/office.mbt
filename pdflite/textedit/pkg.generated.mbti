@@ -11,7 +11,13 @@ import {
 }
 
 // Values
+pub fn apply_rich_block_edits(@pdflite.PdfDocument, ArrayView[PdfRichBlockEdit], fonts~ : FontResolver) -> (@pdflite.PdfDocument, Array[AppliedTextEdit]) raise PdfTextEditError
+
 pub fn apply_text_edits(@pdflite.PdfDocument, ArrayView[PdfTextEdit], fonts~ : FontResolver) -> (@pdflite.PdfDocument, Array[AppliedTextEdit]) raise PdfTextEditError
+
+pub fn infer_font_weight_from_name(String, Bool) -> Int32
+
+pub fn inspect_page_text_blocks(@pdflite.PdfDocument, Int32) -> Array[EditableTextBlock] raise PdfTextEditError
 
 pub fn inspect_page_text_lines(@pdflite.PdfDocument, Int32) -> Array[EditableTextLine] raise PdfTextEditError
 
@@ -52,6 +58,25 @@ pub(all) enum EditabilityStatus {
 }
 
 #derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct EditableTextBlock {
+  page : Int32
+  block_id : String
+  line_ids : Array[String]
+  bbox : @geometry.PdfRectangle
+  trimmed_bbox : @geometry.PdfRectangle
+  baseline_origin : @geometry.Point2
+  baseline_angle_rad : Double
+  text : String
+  spans : Array[EditableTextSpan]
+  is_multiline_paragraph : Bool
+  wrap_width_user : Double
+  line_leading_user : Double
+  first_line_indent_user : Double
+  in_form_xobject : Bool
+  status : EditabilityStatus
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct EditableTextLine {
   page : Int32
   line_id : String
@@ -64,6 +89,21 @@ pub(all) struct EditableTextLine {
   fill_colour : @colour.PdfContentColour?
   in_form_xobject : Bool
   status : EditabilityStatus
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct EditableTextSpan {
+  span_index : Int32
+  line_index : Int32
+  utf16_start : Int32
+  utf16_end : Int32
+  text : String
+  bbox : @geometry.PdfRectangle
+  baseline_origin : @geometry.Point2
+  font_size_user : Double
+  font_weight : Int32
+  font_profile : PdfFontStyleProfile
+  fill_colour : @colour.PdfContentColour?
 }
 
 #derive(Eq, @debug.Debug)
@@ -90,6 +130,23 @@ pub(all) struct PdfFontStyleProfile {
   is_italic : Bool
   is_cjk : Bool
   cap_height_ratio : Double?
+}
+pub fn PdfFontStyleProfile::font_weight(Self) -> Int32
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct PdfRichBlockEdit {
+  page : Int32
+  line_ids : Array[String]
+  expected_line_texts : Array[String]
+  segments : Array[PdfRichSegment]
+  wrap_width_user : Double?
+  line_leading_user : Double?
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct PdfRichSegment {
+  span_index : Int32?
+  text : String
 }
 
 #derive(Eq, @debug.Debug, @json.ToJson)
