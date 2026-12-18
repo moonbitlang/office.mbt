@@ -59,6 +59,63 @@ fn pdf_truetype_required_table(
 }
 
 ///|
+fn pdf_truetype_table_required_span(
+  table : @truetype.PdfTrueTypeTableRecord,
+  offset : Int32,
+  width : Int32,
+  label : String,
+) -> Int32 raise @core.PdfError {
+  if offset < 0 ||
+    width < 0 ||
+    offset.to_int64() + width.to_int64() > table.length.to_int64() {
+    raise SoftError("Truncated TrueType " + label)
+  }
+  table.offset + offset
+}
+
+///|
+fn pdf_truetype_table_u16(
+  data : BytesView,
+  table : @truetype.PdfTrueTypeTableRecord,
+  offset : Int32,
+  label : String,
+) -> Int32 raise @core.PdfError {
+  pdf_truetype_required_u16(
+    data,
+    pdf_truetype_table_required_span(table, offset, 2, label),
+    label,
+  )
+}
+
+///|
+fn pdf_truetype_table_i16(
+  data : BytesView,
+  table : @truetype.PdfTrueTypeTableRecord,
+  offset : Int32,
+  label : String,
+) -> Int32 raise @core.PdfError {
+  pdf_truetype_required_i16(
+    data,
+    pdf_truetype_table_required_span(table, offset, 2, label),
+    label,
+  )
+}
+
+///|
+fn pdf_truetype_table_u32_as_int(
+  data : BytesView,
+  table : @truetype.PdfTrueTypeTableRecord,
+  offset : Int32,
+  label : String,
+) -> Int32 raise @core.PdfError {
+  pdf_truetype_required_u32_as_int(
+    data,
+    pdf_truetype_table_required_span(table, offset, 4, label),
+    label,
+  )
+}
+
+///|
 fn pdf_truetype_required_u16(
   data : BytesView,
   offset : Int32,

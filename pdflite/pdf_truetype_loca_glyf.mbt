@@ -9,35 +9,30 @@ pub fn pdf_truetype_loca_offsets(
   let head = pdf_truetype_required_table(data, "head")
   let maxp = pdf_truetype_required_table(data, "maxp")
   let loca = pdf_truetype_required_table(data, "loca")
-  let index_to_loc_format = pdf_truetype_required_i16(
-    data,
-    head.offset + 50,
-    "head table",
-  )
-  let num_glyphs = pdf_truetype_required_u16(
-    data,
-    maxp.offset + 4,
-    "maxp table",
-  )
+  let index_to_loc_format = pdf_truetype_table_i16(data, head, 50, "head table")
+  let num_glyphs = pdf_truetype_table_u16(data, maxp, 4, "maxp table")
   let offsets : Array[Int32] = []
   match index_to_loc_format {
-    0 =>
+    0 => {
+      if (num_glyphs.to_int64() + 1L) * 2L > loca.length.to_int64() {
+        raise SoftError("Truncated TrueType loca table")
+      }
       for index in 0..<(num_glyphs + 1) {
         offsets.push(
-          pdf_truetype_required_u16(data, loca.offset + index * 2, "loca table") *
-          2,
+          pdf_truetype_table_u16(data, loca, index * 2, "loca table") * 2,
         )
       }
-    1 =>
+    }
+    1 => {
+      if (num_glyphs.to_int64() + 1L) * 4L > loca.length.to_int64() {
+        raise SoftError("Truncated TrueType loca table")
+      }
       for index in 0..<(num_glyphs + 1) {
         offsets.push(
-          pdf_truetype_required_u32_as_int(
-            data,
-            loca.offset + index * 4,
-            "loca table",
-          ),
+          pdf_truetype_table_u32_as_int(data, loca, index * 4, "loca table"),
         )
       }
+    }
     _ => raise SoftError("Unknown indexToLocFormat in read_loca_table")
   }
   offsets
@@ -48,7 +43,7 @@ fn pdf_truetype_index_to_loc_format(
   data : BytesView,
 ) -> Int32 raise @core.PdfError {
   let head = pdf_truetype_required_table(data, "head")
-  pdf_truetype_required_i16(data, head.offset + 50, "head table")
+  pdf_truetype_table_i16(data, head, 50, "head table")
 }
 
 ///|
@@ -76,23 +71,30 @@ fn pdf_truetype_validate_loca_range(
 fn pdf_truetype_composite_component_glyphs(
   data : BytesView,
   component_offset : Int32,
+  glyph_end : Int32,
 ) -> Array[Int32] raise @core.PdfError {
   let components : Array[Int32] = []
   let mut offset = component_offset
   let mut more_components = true
   while more_components {
+    if offset < 0 || offset.to_int64() + 4L > glyph_end.to_int64() {
+      raise SoftError("Truncated TrueType glyf table")
+    }
     let flags = pdf_truetype_required_u16(data, offset, "glyf table")
     let glyph_index = pdf_truetype_required_u16(data, offset + 2, "glyf table")
     components.push(glyph_index)
-    offset += 4
-    offset += if (flags & 0x0001) > 0 { 4 } else { 2 }
+    let mut step = 4 + (if (flags & 0x0001) > 0 { 4 } else { 2 })
     if (flags & 0x0008) > 0 {
-      offset += 2
+      step += 2
     } else if (flags & 0x0040) > 0 {
-      offset += 4
+      step += 4
     } else if (flags & 0x0080) > 0 {
-      offset += 8
+      step += 8
     }
+    if offset.to_int64() + step.to_int64() > glyph_end.to_int64() {
+      raise SoftError("Truncated TrueType glyf table")
+    }
+    offset += step
     more_components = (flags & 0x0020) > 0
   }
   components
@@ -107,17 +109,31 @@ fn pdf_truetype_expand_composite_glyphs_one(
 ) -> Array[Int32] raise @core.PdfError {
   let expanded : Array[Int32] = []
   for glyph_index in glyph_indices {
-    pdf_truetype_validate_glyph_index(loca_offsets, glyph_index)
+    pdf_truetype_validate_loca_range(loca_offsets, glyph_index)
+    let start_offset = loca_offsets[glyph_index]
+    let end_offset = loca_offsets[glyph_index + 1]
+    if start_offset < 0 || end_offset.to_int64() > glyf.length.to_int64() {
+      raise SoftError("Truncated TrueType glyf table")
+    }
     expanded.push(glyph_index)
-    let glyph_offset = glyf.offset + loca_offsets[glyph_index]
+    if start_offset == end_offset {
+      continue
+    }
+    let glyph_offset = pdf_truetype_table_required_span(
+      glyf, start_offset, 2, "glyf table",
+    )
     let number_of_contours = pdf_truetype_required_i16(
       data, glyph_offset, "glyf table",
     )
     if number_of_contours < 0 {
+      let header_offset = pdf_truetype_table_required_span(
+        glyf, start_offset, 10, "glyf table",
+      )
       for
         component in pdf_truetype_composite_component_glyphs(
           data,
-          glyph_offset + 10,
+          header_offset + 10,
+          glyf.offset + end_offset,
         ) {
         expanded.push(component)
       }
@@ -244,21 +260,35 @@ pub fn pdf_truetype_subset_loca_table(
   data : BytesView,
   subset_codepoints : ArrayView[Int32],
 ) -> @core.PdfBytes raise @core.PdfError {
+  let glyf = pdf_truetype_required_table(data, "glyf")
   let index_to_loc_format = pdf_truetype_index_to_loc_format(data)
   let loca_offsets = pdf_truetype_loca_offsets(data)
   let glyph_indices = pdf_truetype_subset_glyph_indices(data, subset_codepoints)
   let pairs : Array[(Int32, Int32)] = []
-  let mut position = 0
+  let mut position : Int64 = 0L
   for glyph_index in glyph_indices {
     pdf_truetype_validate_loca_range(loca_offsets, glyph_index)
-    pairs.push((glyph_index, position))
-    position += loca_offsets[glyph_index + 1] - loca_offsets[glyph_index]
+    let start_offset = loca_offsets[glyph_index]
+    let end_offset = loca_offsets[glyph_index + 1]
+    if start_offset < 0 || end_offset.to_int64() > glyf.length.to_int64() {
+      raise SoftError("Truncated TrueType glyf table")
+    }
+    let span = end_offset.to_int64() - start_offset.to_int64()
+    if position + span > glyf.length.to_int64() {
+      raise SoftError("Invalid TrueType loca offsets")
+    }
+    pairs.push((glyph_index, position.to_int()))
+    position += span
   }
-  pairs.push((loca_offsets.length() - 1, position))
-  let unpadded_length = loca_offsets.length() *
-    pdf_truetype_subset_loca_entry_width(index_to_loc_format)
+  pairs.push((loca_offsets.length() - 1, position.to_int()))
+  let unpadded_length_i64 = loca_offsets.length().to_int64() *
+    pdf_truetype_subset_loca_entry_width(index_to_loc_format).to_int64()
+  let padding_i64 = pdf_truetype_table_padding(unpadded_length_i64.to_int()).to_int64()
+  if unpadded_length_i64 + padding_i64 > 2147483647L {
+    raise SoftError("Truncated TrueType loca table")
+  }
   let output = Array::make(
-    unpadded_length + pdf_truetype_table_padding(unpadded_length),
+    (unpadded_length_i64 + padding_i64).to_int(),
     b'\x00',
   )
   let mut output_position = 0
@@ -298,14 +328,27 @@ pub fn pdf_truetype_subset_glyf_table(
     data,
     pdf_truetype_base_subset_glyph_indices(data, subset_codepoints),
   )
-  let mut length = 0
+  let mut total_length : Int64 = 0L
   for range in ranges {
-    if glyf.offset + range.end_offset > data.length() {
+    if range.start_offset < 0 ||
+      range.end_offset < range.start_offset ||
+      range.end_offset.to_int64() > glyf.length.to_int64() ||
+      glyf.offset.to_int64() + range.end_offset.to_int64() >
+      data.length().to_int64() {
       raise SoftError("Truncated TrueType glyf table")
     }
-    length += range.end_offset - range.start_offset
+    total_length += range.end_offset.to_int64() - range.start_offset.to_int64()
+    if total_length > glyf.length.to_int64() {
+      raise SoftError("Invalid TrueType loca offsets")
+    }
   }
-  let output = Array::make(length + pdf_truetype_table_padding(length), b'\x00')
+  let length = total_length.to_int()
+  let padded_length = total_length +
+    pdf_truetype_table_padding(length).to_int64()
+  if padded_length > 2147483647L {
+    raise SoftError("Truncated TrueType glyf table")
+  }
+  let output = Array::make(padded_length.to_int(), b'\x00')
   let mut position = 0
   for range in ranges {
     for offset in range.start_offset..<range.end_offset {

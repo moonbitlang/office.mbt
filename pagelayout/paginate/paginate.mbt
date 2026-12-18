@@ -717,12 +717,17 @@ const MIN_CONTENT_BOX_PT : Double = 36.0
 const MAX_PAGINATED_PAGES : Int32 = 2000
 
 ///|
+const MAX_PAGE_DIM_PT : Double = 1_000_000.0
+
+///|
 fn normalize_section(section : SectionProps) -> SectionProps {
   let defaults = SectionProps::default()
   let page_width_pt = if section.page_width_pt.is_nan() ||
     section.page_width_pt.is_inf() ||
     section.page_width_pt < MIN_CONTENT_BOX_PT {
     defaults.page_width_pt
+  } else if section.page_width_pt > MAX_PAGE_DIM_PT {
+    MAX_PAGE_DIM_PT
   } else {
     section.page_width_pt
   }
@@ -730,6 +735,8 @@ fn normalize_section(section : SectionProps) -> SectionProps {
     section.page_height_pt.is_inf() ||
     section.page_height_pt < MIN_CONTENT_BOX_PT {
     defaults.page_height_pt
+  } else if section.page_height_pt > MAX_PAGE_DIM_PT {
+    MAX_PAGE_DIM_PT
   } else {
     section.page_height_pt
   }
@@ -737,6 +744,8 @@ fn normalize_section(section : SectionProps) -> SectionProps {
     section.margin_left_pt.is_inf() ||
     section.margin_left_pt < 0.0 {
     0.0
+  } else if section.margin_left_pt > page_width_pt {
+    page_width_pt
   } else {
     section.margin_left_pt
   }
@@ -744,6 +753,8 @@ fn normalize_section(section : SectionProps) -> SectionProps {
     section.margin_right_pt.is_inf() ||
     section.margin_right_pt < 0.0 {
     0.0
+  } else if section.margin_right_pt > page_width_pt {
+    page_width_pt
   } else {
     section.margin_right_pt
   }
@@ -758,6 +769,8 @@ fn normalize_section(section : SectionProps) -> SectionProps {
     section.margin_top_pt.is_inf() ||
     section.margin_top_pt < 0.0 {
     0.0
+  } else if section.margin_top_pt > page_height_pt {
+    page_height_pt
   } else {
     section.margin_top_pt
   }
@@ -765,6 +778,8 @@ fn normalize_section(section : SectionProps) -> SectionProps {
     section.margin_bottom_pt.is_inf() ||
     section.margin_bottom_pt < 0.0 {
     0.0
+  } else if section.margin_bottom_pt > page_height_pt {
+    page_height_pt
   } else {
     section.margin_bottom_pt
   }

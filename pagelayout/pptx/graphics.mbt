@@ -325,6 +325,9 @@ fn has_text(body : @slide.TextBody) -> Bool {
 const CIRCLE_BEZIER_K : Double = 0.5522847498307936
 
 ///|
+const MAX_ADJUST_VALUE : Double = 2147483647.0
+
+///|
 fn parse_adjust_value(
   context : SlideContext,
   adjusts : Array[@slide.ShapeAdjustValue],
@@ -363,7 +366,14 @@ fn parse_adjust_value(
       "non-finite geometry adjust value for object \{shape_id}",
     )
   }
-  Some(parsed)
+  let clamped = if parsed < -MAX_ADJUST_VALUE {
+    -MAX_ADJUST_VALUE
+  } else if parsed > MAX_ADJUST_VALUE {
+    MAX_ADJUST_VALUE
+  } else {
+    parsed
+  }
+  Some(clamped)
 }
 
 ///|

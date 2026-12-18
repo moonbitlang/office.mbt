@@ -218,3 +218,36 @@ test "pptx cyclic theme scheme color fails cleanly without stack overflow" {
   }
   assert_true(failed)
 }
+
+///|
+test "pptx connector clamps extreme finite adjust values to keep svg coordinates finite" {
+  let connector = "<p:cxnSp><p:nvCxnSpPr><p:cNvPr id=\"7\" name=\"c\"/><p:cNvCxnSpPr/><p:nvPr/></p:nvCxnSpPr>" +
+    "<p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"1270000\" cy=\"1270000\"/></a:xfrm>" +
+    "<a:prstGeom prst=\"bentConnector3\"><a:avLst><a:gd name=\"adj1\" fmla=\"val 1e308\"/></a:avLst></a:prstGeom>" +
+    "<a:ln w=\"12700\"><a:solidFill><a:srgbClr val=\"000000\"/></a:solidFill></a:ln></p:spPr></p:cxnSp>"
+  let bytes = source_package([source_slide(connector)], [0])
+  let preview = layout_presentation(bytes, fonts=probe_fonts())
+  let svg = @svg.render_page(preview.model, 0)
+  assert_false(svg.contains("Infinity"))
+  assert_false(svg.contains("NaN"))
+}
+
+///|
+test "pptx package rejects deflated zip entry exceeding 64 MiB uncompressed limit" {
+  let archive = @zip.Archive::Archive()
+  archive.insert(
+    "[Content_Types].xml",
+    @utf8.encode(
+      "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"xml\" ContentType=\"application/xml\"/></Types>",
+    ),
+  )
+  archive.insert("ppt/media/bomb.bin", Bytes::make(65 * 1024 * 1024, b'\x00'))
+  let bytes = @zip.write(archive)
+  let rejected = try {
+    let _ = layout_presentation(bytes, fonts=probe_fonts())
+    false
+  } catch {
+    _ => true
+  }
+  assert_true(rejected)
+}

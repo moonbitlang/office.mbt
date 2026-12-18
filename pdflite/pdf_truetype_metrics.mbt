@@ -4,10 +4,12 @@ fn pdf_truetype_hmtx_widths(
   hmtx : @truetype.PdfTrueTypeTableRecord,
   count : Int32,
 ) -> Array[Int32] raise @core.PdfError {
+  if count < 0 || count.to_int64() * 4L > hmtx.length.to_int64() {
+    raise SoftError("Truncated TrueType hmtx table")
+  }
   let widths : Array[Int32] = []
   for index in 0..<count {
-    let offset = hmtx.offset + index * 4
-    widths.push(pdf_truetype_required_u16(data, offset, "hmtx table"))
+    widths.push(pdf_truetype_table_u16(data, hmtx, index * 4, "hmtx table"))
   }
   widths
 }
@@ -45,33 +47,31 @@ pub fn pdf_truetype_descriptor_metrics(
   data : BytesView,
 ) -> @truetype.PdfTrueTypeDescriptorMetrics raise @core.PdfError {
   let head = pdf_truetype_required_table(data, "head")
-  let units_per_em = pdf_truetype_required_u16(
-    data,
-    head.offset + 18,
-    "head table",
-  )
+  let units_per_em = pdf_truetype_table_u16(data, head, 18, "head table")
   let os2 = match pdf_truetype_table(data, "OS/2") {
     Some(record) => record
     None => raise SoftError("No os/2 table found in truetype font")
   }
-  let version = pdf_truetype_required_u16(data, os2.offset, "OS/2 table")
+  let version = pdf_truetype_table_u16(data, os2, 0, "OS/2 table")
   let avgwidth = pdf_truetype_pdf_unit(
     units_per_em,
-    pdf_truetype_required_i16(data, os2.offset + 2, "OS/2 table"),
+    pdf_truetype_table_i16(data, os2, 2, "OS/2 table"),
   )
-  let (ascent, descent) = if os2.length > 68 {
+  let (ascent, descent) = if os2.length >= 72 {
     (
       pdf_truetype_pdf_unit(
         units_per_em,
-        pdf_truetype_required_i16(data, os2.offset + 68, "OS/2 table"),
+        pdf_truetype_table_i16(data, os2, 68, "OS/2 table"),
       ),
       pdf_truetype_pdf_unit(
         units_per_em,
-        pdf_truetype_required_i16(data, os2.offset + 70, "OS/2 table"),
+        pdf_truetype_table_i16(data, os2, 70, "OS/2 table"),
       ),
     )
-  } else {
+  } else if os2.length <= 68 {
     (0, 0)
+  } else {
+    raise SoftError("Truncated TrueType OS/2 table")
   }
   let (xheight, capheight) = if version < 2 {
     (0, 0)
@@ -79,16 +79,16 @@ pub fn pdf_truetype_descriptor_metrics(
     (
       pdf_truetype_pdf_unit(
         units_per_em,
-        pdf_truetype_required_i16(data, os2.offset + 86, "OS/2 table"),
+        pdf_truetype_table_i16(data, os2, 86, "OS/2 table"),
       ),
       pdf_truetype_pdf_unit(
         units_per_em,
-        pdf_truetype_required_i16(data, os2.offset + 88, "OS/2 table"),
+        pdf_truetype_table_i16(data, os2, 88, "OS/2 table"),
       ),
     )
   }
   let italicangle = match pdf_truetype_table(data, "post") {
-    Some(post) => pdf_truetype_required_u16(data, post.offset + 4, "post table")
+    Some(post) => pdf_truetype_table_u16(data, post, 4, "post table")
     None => 0
   }
   {
@@ -116,40 +116,27 @@ pub fn pdf_truetype_metrics(
   let head = pdf_truetype_required_table(data, "head")
   let maxp = pdf_truetype_required_table(data, "maxp")
   let hmtx = pdf_truetype_required_table(data, "hmtx")
-  let units_per_em = pdf_truetype_required_u16(
-    data,
-    head.offset + 18,
-    "head table",
-  )
+  let units_per_em = pdf_truetype_table_u16(data, head, 18, "head table")
   let minx = pdf_truetype_pdf_unit(
     units_per_em,
-    pdf_truetype_required_i16(data, head.offset + 36, "head table"),
+    pdf_truetype_table_i16(data, head, 36, "head table"),
   )
   let miny = pdf_truetype_pdf_unit(
     units_per_em,
-    pdf_truetype_required_i16(data, head.offset + 38, "head table"),
+    pdf_truetype_table_i16(data, head, 38, "head table"),
   )
   let maxx = pdf_truetype_pdf_unit(
     units_per_em,
-    pdf_truetype_required_i16(data, head.offset + 40, "head table"),
+    pdf_truetype_table_i16(data, head, 40, "head table"),
   )
   let maxy = pdf_truetype_pdf_unit(
     units_per_em,
-    pdf_truetype_required_i16(data, head.offset + 42, "head table"),
+    pdf_truetype_table_i16(data, head, 42, "head table"),
   )
-  let index_to_loc_format = pdf_truetype_required_i16(
-    data,
-    head.offset + 50,
-    "head table",
-  )
-  let num_glyphs = pdf_truetype_required_u16(
-    data,
-    maxp.offset + 4,
-    "maxp table",
-  )
+  let index_to_loc_format = pdf_truetype_table_i16(data, head, 50, "head table")
+  let num_glyphs = pdf_truetype_table_u16(data, maxp, 4, "maxp table")
   let num_of_long_hor_metrics = match pdf_truetype_table(data, "hhea") {
-    Some(hhea) =>
-      pdf_truetype_required_u16(data, hhea.offset + 34, "hhea table")
+    Some(hhea) => pdf_truetype_table_u16(data, hhea, 34, "hhea table")
     None => 0
   }
   let advance_widths = pdf_truetype_hmtx_widths(

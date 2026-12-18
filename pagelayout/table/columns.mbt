@@ -5,25 +5,57 @@
 // into one point width per grid column, which the layout pass then treats
 // as fact.
 
+fn is_finite_double(value : Double) -> Bool {
+  !value.is_nan() && !value.is_inf()
+}
+
 ///|
 /// Convert an authored width to points against `available_pt`, or None
 /// when the width does not determine a size on its own (`Auto`).
 fn width_pt(w : Width, available_pt : Double) -> Double? {
+  if !is_finite_double(available_pt) {
+    return None
+  }
   match w {
     Auto => None
     Nil => Some(0.0)
     Twips(t) => Some(t.to_pt())
     // OOXML percent is in fiftieths of a percent: 5000 == 100%
-    Percent(p) => Some(available_pt * p / 5000.0)
+    Percent(p) => {
+      if !is_finite_double(p) {
+        return None
+      }
+      let pt = available_pt * (p / 5000.0)
+      if is_finite_double(pt) {
+        Some(pt)
+      } else {
+        None
+      }
+    }
   }
 }
 
 ///|
 /// The table's own outer width, in points.
 pub fn Table::width_pt(self : Table, available_pt : Double) -> Double {
-  let usable = available_pt - self.indent.to_pt()
-  match width_pt(self.width, available_pt) {
-    Some(w) if w > 0.0 => if w < usable { w } else { usable }
+  let safe_available = if is_finite_double(available_pt) && available_pt > 0.0 {
+    available_pt
+  } else {
+    0.0
+  }
+  let raw_usable = safe_available - self.indent.to_pt()
+  let usable = if is_finite_double(raw_usable) && raw_usable > 0.0 {
+    raw_usable
+  } else {
+    0.0
+  }
+  match width_pt(self.width, safe_available) {
+    Some(w) if is_finite_double(w) && w > 0.0 =>
+      if w < usable {
+        w
+      } else {
+        usable
+      }
     // auto/nil tables take the full measure, as Word does for a table
     // with no explicit width
     _ => usable
@@ -78,7 +110,7 @@ pub fn Table::resolve_columns(
       let span = if raw_span > remaining { remaining } else { raw_span }
       let last = column + span
       match width_pt(cell.width, table_pt) {
-        Some(pt) if pt > 0.0 => {
+        Some(pt) if is_finite_double(pt) && pt > 0.0 => {
           let mut all_unsized = true
           for i in column..<last {
             if widths[i] is Some(_) {
@@ -103,13 +135,14 @@ pub fn Table::resolve_columns(
   let mut unsized = 0
   for w in widths {
     match w {
-      Some(pt) => assigned += pt
+      Some(pt) if is_finite_double(pt) => assigned += pt
+      Some(_) => ()
       None => unsized += 1
     }
   }
   if unsized > 0 {
     let remaining = table_pt - assigned
-    let each = if remaining > 0.0 {
+    let each = if is_finite_double(remaining) && remaining > 0.0 {
       remaining / unsized.to_double()
     } else {
       // nothing left: fall back to an equal share so no column is zero
@@ -128,13 +161,13 @@ pub fn Table::resolve_columns(
   let mut total = 0.0
   for w in widths {
     let pt = match w {
-      Some(v) => if v < 0.0 { 0.0 } else { v }
-      None => 0.0
+      Some(v) if is_finite_double(v) && v > 0.0 => v
+      _ => 0.0
     }
     resolved.push(pt)
     total += pt
   }
-  if total <= 0.0 {
+  if !is_finite_double(total) || total <= 0.0 {
     let each = table_pt / count.to_double()
     for i in 0..<count {
       resolved[i] = each
@@ -147,8 +180,20 @@ pub fn Table::resolve_columns(
   }
   if should_scale {
     let factor = table_pt / total
+    if !is_finite_double(factor) {
+      let each = table_pt / count.to_double()
+      for i in 0..<count {
+        resolved[i] = each
+      }
+      return resolved
+    }
     for i in 0..<count {
-      resolved[i] = resolved[i] * factor
+      let scaled = resolved[i] * factor
+      resolved[i] = if is_finite_double(scaled) && scaled >= 0.0 {
+        scaled
+      } else {
+        0.0
+      }
     }
   }
   resolved

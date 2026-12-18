@@ -93,6 +93,9 @@ fn parse_decimal(s : String) -> Double? {
     return None
   }
   let value = whole + frac
+  if value.is_nan() || value.is_inf() {
+    return None
+  }
   Some(if negative { -value } else { value })
 }
 

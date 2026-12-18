@@ -1146,3 +1146,138 @@ test "pdf_truetype_cmap_glyphs mirrors source table replacement and no-cmap fall
     Some(200),
   )
 }
+
+///|
+test "pdf_truetype subsetters reject int32-wrapping and out-of-bounds loca ranges" {
+  // Craft a long-format loca entry where range.end_offset = 0x7FFFFFFE so
+  // `glyf.offset + range.end_offset` would wrap negative in 32-bit arithmetic.
+  let (glyf, _) = truetype_glyf_table_for_test([
+    truetype_simple_glyph_for_test(),
+    truetype_simple_glyph_for_test(),
+  ])
+  let wrapping_font = truetype_table_font_for_test([
+    ("head", truetype_head_table_for_test(1000, 0, 0, 1000, 1000, 1)),
+    ("maxp", truetype_maxp_table_for_test(2)),
+    (
+      "cmap",
+      truetype_cmap_table_for_test([
+        (3, 1, truetype_format6_subtable_for_test(65, [1])),
+      ]),
+    ),
+    ("loca", truetype_loca_long_table_for_test([0, 10, 0x7FFFFFFE])),
+    ("glyf", glyf),
+  ])
+  let glyf_err : Result[@truetype.PdfTrueTypeSubsetTable, Error] = try
+    @pdflite.pdf_truetype_subset_glyf_table(wrapping_font, [65])
+  catch {
+    err => Err(err)
+  } noraise {
+    value => Ok(value)
+  }
+  guard glyf_err is Err(@core.PdfError::SoftError(_)) else {
+    fail("expected int32-wrapping loca range to fail subset_glyf_table")
+  }
+  let loca_err : Result[@core.PdfBytes, Error] = try
+    @pdflite.pdf_truetype_subset_loca_table(wrapping_font, [65])
+  catch {
+    err => Err(err)
+  } noraise {
+    value => Ok(value)
+  }
+  guard loca_err is Err(@core.PdfError::SoftError(_)) else {
+    fail("expected int32-wrapping loca range to fail subset_loca_table")
+  }
+
+  // Non-monotonic loca ranges that try to amplify output length beyond glyf.length.
+  let amplified_font = truetype_table_font_for_test([
+    ("head", truetype_head_table_for_test(1000, 0, 0, 1000, 1000, 1)),
+    ("maxp", truetype_maxp_table_for_test(3)),
+    (
+      "cmap",
+      truetype_cmap_table_for_test([
+        (3, 1, truetype_format6_subtable_for_test(65, [1, 2])),
+      ]),
+    ),
+    ("loca", truetype_loca_long_table_for_test([0, 20, 0, 20])),
+    ("glyf", glyf),
+  ])
+  let amplified_err : Result[@truetype.PdfTrueTypeSubsetTable, Error] = try
+    @pdflite.pdf_truetype_subset_glyf_table(amplified_font, [65, 66])
+  catch {
+    err => Err(err)
+  } noraise {
+    value => Ok(value)
+  }
+  guard amplified_err is Err(@core.PdfError::SoftError(_)) else {
+    fail("expected amplified non-monotonic loca ranges to fail")
+  }
+}
+
+///|
+test "pdf_truetype metrics enforce declared table lengths against adjacent tables" {
+  // OS/2 declared length 70 (< 72) followed by padding table should fail rather
+  // than reading sTypoDescender from the adjacent table.
+  let short_os2 : Array[Int32] = []
+  truetype_push_u16_for_test(short_os2, 0) // version 0
+  truetype_push_i16_for_test(short_os2, 500) // avgwidth
+  for _ in 0..<66 {
+    short_os2.push(0)
+  }
+  let font_short_os2 = truetype_table_font_for_test([
+    ("head", truetype_head_table_for_test(1000, 0, 0, 1000, 1000, 0)),
+    ("OS/2", short_os2),
+    ("post", truetype_post_table_for_test(0)),
+  ])
+  let os2_err : Result[@truetype.PdfTrueTypeDescriptorMetrics, Error] = try
+    @pdflite.pdf_truetype_descriptor_metrics(font_short_os2)
+  catch {
+    err => Err(err)
+  } noraise {
+    value => Ok(value)
+  }
+  guard os2_err is Err(@core.PdfError::SoftError(_)) else {
+    fail("expected truncated OS/2 table to fail")
+  }
+
+  // OS/2 version 2 with length 72 (< 90) followed by adjacent data must fail.
+  let short_os2_v2 : Array[Int32] = []
+  truetype_push_u16_for_test(short_os2_v2, 2) // version 2
+  truetype_push_i16_for_test(short_os2_v2, 500)
+  for _ in 0..<68 {
+    short_os2_v2.push(0)
+  }
+  let font_short_os2_v2 = truetype_table_font_for_test([
+    ("head", truetype_head_table_for_test(1000, 0, 0, 1000, 1000, 0)),
+    ("OS/2", short_os2_v2),
+    ("pad ", Array::make(32, 0)),
+  ])
+  let os2_v2_err : Result[@truetype.PdfTrueTypeDescriptorMetrics, Error] = try
+    @pdflite.pdf_truetype_descriptor_metrics(font_short_os2_v2)
+  catch {
+    err => Err(err)
+  } noraise {
+    value => Ok(value)
+  }
+  guard os2_v2_err is Err(@core.PdfError::SoftError(_)) else {
+    fail("expected truncated OS/2 v2 table to fail")
+  }
+
+  // hmtx shorter than hhea.numOfLongHorMetrics * 4 followed by adjacent table must fail.
+  let font_short_hmtx = truetype_table_font_for_test([
+    ("head", truetype_head_table_for_test(1000, 0, 0, 1000, 1000, 0)),
+    ("maxp", truetype_maxp_table_for_test(4)),
+    ("hhea", truetype_hhea_table_for_test(4)),
+    ("hmtx", truetype_hmtx_table_for_test([500])),
+    ("pad ", Array::make(32, 0)),
+  ])
+  let hmtx_err : Result[@truetype.PdfTrueTypeMetrics, Error] = try
+    @pdflite.pdf_truetype_metrics(font_short_hmtx)
+  catch {
+    err => Err(err)
+  } noraise {
+    value => Ok(value)
+  }
+  guard hmtx_err is Err(@core.PdfError::SoftError(_)) else {
+    fail("expected truncated hmtx table to fail")
+  }
+}

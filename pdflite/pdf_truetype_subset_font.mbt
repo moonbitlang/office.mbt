@@ -112,7 +112,9 @@ fn pdf_truetype_subset_original_table_span(
       } else {
         data.length() - table.offset
       }
-      if table.offset < 0 || length < 0 || table.offset + length > data.length() {
+      if table.offset < 0 ||
+        length < 0 ||
+        table.offset.to_int64() + length.to_int64() > data.length().to_int64() {
         raise SoftError("Truncated TrueType " + tag + " table")
       }
       break (table.offset, length)
@@ -263,11 +265,14 @@ pub fn pdf_truetype_subset_font(
   let (search_range, entry_selector, range_shift) = pdf_truetype_table_directory_search_fields(
     table_count,
   )
-  let mut output_length = 12 + table_count * 16
+  let mut output_length_i64 : Int64 = 12L + table_count.to_int64() * 16L
   for payload in payloads {
-    output_length += payload.bytes.length()
+    output_length_i64 += payload.bytes.length().to_int64()
   }
-  let output = Array::make(output_length, b'\x00')
+  if output_length_i64 > 2147483647L {
+    raise SoftError("TrueType subset font exceeds maximum size")
+  }
+  let output = Array::make(output_length_i64.to_int(), b'\x00')
   let mut position = pdf_truetype_write_u16_at(output, 0, major)
   position = pdf_truetype_write_u16_at(output, position, minor)
   position = pdf_truetype_write_u16_at(output, position, table_count)
@@ -299,19 +304,23 @@ fn pdf_truetype_checksum(
   offset : Int32,
   length : Int32,
 ) -> UInt32 {
-  let end = offset + length
+  if offset < 0 || length <= 0 {
+    return 0U
+  }
+  let data_len = data.length().to_int64()
+  let start = offset.to_int64()
+  let end = (start + length.to_int64()).min(data_len)
   let mut sum = 0U
-  for word_start = offset; word_start < end; word_start = word_start + 4 {
+  let mut word_start = start
+  while word_start < end {
     let mut word = 0U
-    for index in word_start..<(word_start + 4) {
-      let byte = if index < end && index < data.length() {
-        data[index].to_uint()
-      } else {
-        0U
-      }
+    for index in 0L..<4L {
+      let at = word_start + index
+      let byte = if at < end { data[at.to_int()].to_uint() } else { 0U }
       word = (word << 8) | byte
     }
     sum = sum + word
+    word_start += 4L
   }
   sum
 }
@@ -331,10 +340,14 @@ fn pdf_truetype_glyph_bounds(
   let mut bounds : (Int32, Int32, Int32, Int32)? = None
   for index in 0..<(offsets.length() - 1) {
     let start = offsets[index]
-    if offsets[index + 1] <= start {
+    let end = offsets[index + 1]
+    if end <= start {
       continue
     }
-    let at = glyf.offset + start
+    if start < 0 || end.to_int64() > glyf.length.to_int64() {
+      raise SoftError("Truncated TrueType glyf table")
+    }
+    let at = pdf_truetype_table_required_span(glyf, start, 10, "glyf table")
     let x_min = pdf_truetype_required_i16(data, at + 2, "glyf table")
     let y_min = pdf_truetype_required_i16(data, at + 4, "glyf table")
     let x_max = pdf_truetype_required_i16(data, at + 6, "glyf table")
@@ -359,7 +372,7 @@ fn pdf_truetype_recompute_head(
   font : Bytes,
 ) -> @core.PdfBytes raise @core.PdfError {
   let head = pdf_truetype_required_table(font, "head")
-  if head.length < 54 || head.offset + 54 > font.length() {
+  if head.length < 54 || head.offset.to_int64() + 54L > font.length().to_int64() {
     raise SoftError("Truncated TrueType head table")
   }
   let (x_min, y_min, x_max, y_max) = pdf_truetype_glyph_bounds(font)
