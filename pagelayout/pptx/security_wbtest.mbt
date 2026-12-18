@@ -251,3 +251,41 @@ test "pptx package rejects deflated zip entry exceeding 64 MiB uncompressed limi
   }
   assert_true(rejected)
 }
+
+///|
+test "pptx clamps out-of-range color alpha and guards non-finite spacing" {
+  // Non-finite Strict OOXML percentage in spcBef is rejected at parse time.
+  let non_finite_body = "<p:txBody><a:bodyPr/><a:lstStyle/>" +
+    "<a:p><a:pPr><a:spcBef><a:spcPct val=\"Infinity%\"/></a:spcBef></a:pPr>" +
+    "<a:r><a:rPr sz=\"2000\"/><a:t>Bad</a:t></a:r></a:p></p:txBody>"
+  let bad_bytes = source_package(
+    [source_slide(source_shape(non_finite_body))],
+    [0],
+  )
+  let non_finite_rejected = try {
+    let _ = layout_presentation(bad_bytes, fonts=probe_fonts())
+    false
+  } catch {
+    _ => true
+  }
+  assert_true(non_finite_rejected)
+
+  // Extreme finite spcPct that overflows size * pct / 100.0, plus NaN% / out-of-range
+  // integer alpha values, must stay finite and pass PageModel::validate().
+  let body = "<p:txBody><a:bodyPr/><a:lstStyle/>" +
+    "<a:p><a:pPr><a:spcBef><a:spcPct val=\"1e308%\"/></a:spcBef><a:spcAft><a:spcPct val=\"1e308%\"/></a:spcAft></a:pPr>" +
+    "<a:r><a:rPr sz=\"2000\"><a:solidFill><a:srgbClr val=\"FF0000\"><a:alpha val=\"NaN%\"/></a:srgbClr></a:solidFill><a:latin typeface=\"Probe\"/></a:rPr><a:t>A</a:t></a:r></a:p>" +
+    "<a:p><a:r><a:rPr sz=\"2000\"><a:solidFill><a:srgbClr val=\"00FF00\"><a:alpha val=\"200000\"/></a:srgbClr></a:solidFill><a:latin typeface=\"Probe\"/></a:rPr><a:t>B</a:t></a:r></a:p>" +
+    "<a:p><a:r><a:rPr sz=\"2000\"><a:solidFill><a:srgbClr val=\"0000FF\"><a:alpha val=\"-50000\"/></a:srgbClr></a:solidFill><a:latin typeface=\"Probe\"/></a:rPr><a:t>AB</a:t></a:r></a:p>" +
+    "</p:txBody>"
+  let shape = source_shape(
+    body,
+    fill="<a:solidFill><a:srgbClr val=\"FF0000\"><a:alpha val=\"200000\"/></a:srgbClr></a:solidFill>",
+  )
+  let bytes = source_package([source_slide(shape)], [0])
+  let preview = layout_presentation(bytes, fonts=probe_fonts())
+  assert_eq(preview.model.validate(), [])
+  let svg = @svg.render_page(preview.model, 0)
+  assert_false(svg.contains("NaN"))
+  assert_false(svg.contains("Infinity"))
+}

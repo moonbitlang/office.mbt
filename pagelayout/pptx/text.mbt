@@ -353,8 +353,22 @@ fn spacing_value(
   default : Double,
 ) -> Double {
   match source {
-    Some(Points(value)) => value.value()
-    Some(Percent(value)) => size * value.value() / 100.0
+    Some(Points(value)) => {
+      let pts = value.value()
+      if pts.is_nan() || pts.is_inf() {
+        default
+      } else {
+        pts
+      }
+    }
+    Some(Percent(value)) => {
+      let pts = size * value.value() / 100.0
+      if pts.is_nan() || pts.is_inf() {
+        default
+      } else {
+        pts
+      }
+    }
     None => default
   }
 }

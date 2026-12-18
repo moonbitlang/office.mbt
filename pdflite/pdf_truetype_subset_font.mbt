@@ -74,28 +74,19 @@ fn pdf_truetype_sorted_tables(
 ///|
 fn pdf_truetype_subset_font_kept_tables(
   sorted_tables : ArrayView[@truetype.PdfTrueTypeTableRecord],
-) -> Array[@truetype.PdfTrueTypeTableRecord] {
+) -> Array[@truetype.PdfTrueTypeTableRecord] raise @core.PdfError {
   let kept : Array[@truetype.PdfTrueTypeTableRecord] = []
-  let mut removed_data_before = 0
-  for index in 0..<sorted_tables.length() {
-    let table = sorted_tables[index]
+  let seen : Set[String] = Set([])
+  for table in sorted_tables {
     if pdf_truetype_required_subset_table(table.tag) {
-      kept.push({
-        tag: table.tag,
-        checksum: table.checksum,
-        offset: table.offset - removed_data_before,
-        length: table.length,
-      })
-    } else if index < sorted_tables.length() - 1 {
-      removed_data_before += sorted_tables[index + 1].offset - table.offset
+      if seen.contains(table.tag) {
+        raise SoftError("Duplicate TrueType " + table.tag + " table")
+      }
+      seen.insert(table.tag)
+      kept.push(table)
     }
   }
   kept
-}
-
-///|
-fn pdf_truetype_table_padded_length(length : Int32) -> Int32 {
-  length + pdf_truetype_table_padding(length)
 }
 
 ///|
@@ -146,10 +137,7 @@ fn pdf_truetype_subset_font_table_payload(
   rewrite_cmap : Bool,
 ) -> @truetype.PdfTrueTypeSubsetTable raise @core.PdfError {
   if record.tag == "loca" {
-    {
-      length: record.length,
-      bytes: pdf_truetype_subset_loca_table(data, subset_codepoints),
-    }
+    pdf_truetype_subset_loca_table_with_length(data, subset_codepoints)
   } else if record.tag == "glyf" {
     pdf_truetype_subset_glyf_table(data, subset_codepoints)
   } else if record.tag == "cmap" && rewrite_cmap {
@@ -175,43 +163,28 @@ fn pdf_truetype_subset_font_directory(
   Array[@truetype.PdfTrueTypeSubsetTable],
 ) raise @core.PdfError {
   let kept = pdf_truetype_subset_font_kept_tables(sorted_tables)
-  let header_size_reduction = 16 * (sorted_tables.length() - kept.length())
   let records : Array[@truetype.PdfTrueTypeTableRecord] = []
   let payloads : Array[@truetype.PdfTrueTypeSubsetTable] = []
-  let mut glyf_table_size_reduction = 0
-  let mut cmap_table_size_reduction = 0
+  let mut cursor : Int64 = 12L + kept.length().to_int64() * 16L
   for kept_record in kept {
     let payload = pdf_truetype_subset_font_table_payload(
       data, sorted_tables, kept_record, subset_codepoints, rewrite_cmap,
     )
-    let mut table_length = kept_record.length
-    if kept_record.tag == "glyf" {
-      table_length = payload.length
-      glyf_table_size_reduction = pdf_truetype_table_padded_length(
-          kept_record.length,
-        ) -
-        payload.bytes.length()
-    } else if kept_record.tag == "cmap" && rewrite_cmap {
-      table_length = payload.length
-      cmap_table_size_reduction = pdf_truetype_table_padded_length(
-          kept_record.length,
-        ) -
-        payload.bytes.length()
+    if payload.length < 0 || payload.length > payload.bytes.length() {
+      raise SoftError("Truncated TrueType " + kept_record.tag + " table")
     }
-    let prior_table_reduction = if kept_record.tag == "glyf" {
-      cmap_table_size_reduction
-    } else if kept_record.tag == "cmap" {
-      glyf_table_size_reduction
-    } else {
-      glyf_table_size_reduction + cmap_table_size_reduction
+    let next_cursor = cursor + payload.bytes.length().to_int64()
+    if next_cursor > 2147483647L {
+      raise SoftError("TrueType subset font exceeds maximum size")
     }
     records.push({
       tag: kept_record.tag,
       checksum: kept_record.checksum,
-      offset: kept_record.offset - header_size_reduction - prior_table_reduction,
-      length: table_length,
+      offset: cursor.to_int(),
+      length: payload.length,
     })
     payloads.push(payload)
+    cursor = next_cursor
   }
   (records, payloads)
 }

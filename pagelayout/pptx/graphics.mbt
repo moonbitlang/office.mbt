@@ -74,7 +74,10 @@ fn color(
         b *= factor
       }
       LumMod(percent) => {
-        let hsl = @units.RgbColor::new(r.to_int(), g.to_int(), b.to_int()).to_hsl()
+        let cr = if is_finite(r) { r.to_int().clamp(min=0, max=255) } else { 0 }
+        let cg = if is_finite(g) { g.to_int().clamp(min=0, max=255) } else { 0 }
+        let cb = if is_finite(b) { b.to_int().clamp(min=0, max=255) } else { 0 }
+        let hsl = @units.RgbColor::new(cr, cg, cb).to_hsl()
         let updated = @units.HslColor::new(
           hsl.hue,
           hsl.saturation,
@@ -85,7 +88,10 @@ fn color(
         b = updated.b.to_double()
       }
       SatMod(percent) => {
-        let hsl = @units.RgbColor::new(r.to_int(), g.to_int(), b.to_int()).to_hsl()
+        let cr = if is_finite(r) { r.to_int().clamp(min=0, max=255) } else { 0 }
+        let cg = if is_finite(g) { g.to_int().clamp(min=0, max=255) } else { 0 }
+        let cb = if is_finite(b) { b.to_int().clamp(min=0, max=255) } else { 0 }
+        let hsl = @units.RgbColor::new(cr, cg, cb).to_hsl()
         let updated = @units.HslColor::new(
           hsl.hue,
           hsl.saturation * percent.value() / 100.0,
@@ -97,13 +103,25 @@ fn color(
       }
     }
   }
+  let channel = fn(v : Double) -> Int32 {
+    if !is_finite(v) {
+      0
+    } else {
+      (v + 0.5).to_int().clamp(min=0, max=255)
+    }
+  }
+  let clamped_alpha = if !is_finite(alpha) {
+    1.0
+  } else if alpha < 0.0 {
+    0.0
+  } else if alpha > 1.0 {
+    1.0
+  } else {
+    alpha
+  }
   (
-    @pagelayout.Color::rgb(
-      (r + 0.5).to_int().clamp(min=0, max=255),
-      (g + 0.5).to_int().clamp(min=0, max=255),
-      (b + 0.5).to_int().clamp(min=0, max=255),
-    ),
-    alpha,
+    @pagelayout.Color::rgb(channel(r), channel(g), channel(b)),
+    clamped_alpha,
   )
 }
 

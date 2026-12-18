@@ -1281,3 +1281,122 @@ test "pdf_truetype metrics enforce declared table lengths against adjacent table
     fail("expected truncated hmtx table to fail")
   }
 }
+
+///|
+test "pdf_truetype_subset_font rejects duplicate required table tags" {
+  let (glyf, offsets) = truetype_glyf_table_for_test([
+    truetype_simple_glyph_for_test(),
+    truetype_simple_glyph_for_test(),
+  ])
+  let dup_font = truetype_table_font_for_test([
+    ("head", truetype_head_table_for_test(1000, 0, 0, 1000, 1000, 1)),
+    ("head", truetype_head_table_for_test(1000, 0, 0, 1000, 1000, 1)),
+    ("maxp", truetype_maxp_table_for_test(2)),
+    (
+      "cmap",
+      truetype_cmap_table_for_test([
+        (3, 1, truetype_format6_subtable_for_test(65, [1])),
+      ]),
+    ),
+    ("loca", truetype_loca_long_table_for_test(offsets)),
+    ("glyf", glyf),
+  ])
+  let res : Result[@core.PdfBytes, Error] = try
+    @pdflite.pdf_truetype_subset_font(dup_font, [65])
+  catch {
+    err => Err(err)
+  } noraise {
+    value => Ok(value)
+  }
+  guard res is Err(@core.PdfError::SoftError("Duplicate TrueType head table")) else {
+    fail("expected duplicate head table to be rejected")
+  }
+}
+
+///|
+test "pdf_truetype_expand_composite_glyphs expands deep composite chains linearly" {
+  let chain_len = 1000
+  let glyphs : Array[Array[Int32]] = []
+  for i in 0..<chain_len {
+    // Reference i + 1 twice (MORE_COMPONENTS on first entry) to exercise dedup.
+    glyphs.push(
+      truetype_composite_glyph_for_test([(0x0020, i + 1, 2), (0, i + 1, 2)]),
+    )
+  }
+  glyphs.push(truetype_simple_glyph_for_test())
+  let (glyf, offsets) = truetype_glyf_table_for_test(glyphs)
+  let font = truetype_table_font_for_test([
+    ("head", truetype_head_table_for_test(1000, 0, 0, 1000, 1000, 1)),
+    ("maxp", truetype_maxp_table_for_test(chain_len + 1)),
+    ("loca", truetype_loca_long_table_for_test(offsets)),
+    ("glyf", glyf),
+  ])
+  let expanded = try! @pdflite.pdf_truetype_expand_composite_glyphs(font, [0])
+  @test.assert_eq(expanded, Array::makei(chain_len + 1, i => i))
+}
+
+///|
+test "pdf_truetype_subset_font aligns directory offsets with OOB ignored table and trailing loca bytes" {
+  let (glyf, offsets) = truetype_glyf_table_for_test([
+    truetype_boxed_glyph_for_test((10, 20, 30, 40)),
+    truetype_boxed_glyph_for_test((-5, 0, 50, 60)),
+  ])
+  let loca = truetype_loca_short_table_for_test(offsets)
+  // Append 10 trailing bytes to source loca beyond the 6 bytes needed for 2 glyphs.
+  for _ in 0..<10 {
+    loca.push(0xFF)
+  }
+  let valid_tables : Array[(String, Array[Int32])] = [
+    ("head", truetype_head_table_for_test(1000, 0, 0, 1000, 1000, 0)),
+    ("maxp", truetype_maxp_table_for_test(2)),
+    (
+      "cmap",
+      truetype_cmap_table_for_test([
+        (3, 1, truetype_format6_subtable_for_test(65, [1])),
+      ]),
+    ),
+    ("loca", loca),
+    ("glyf", glyf),
+  ]
+  // Build raw SFNT with an extra OOB non-required "ZZZZ" record at index 0.
+  let total_records = valid_tables.length() + 1
+  let output : Array[Int32] = []
+  truetype_push_u32_for_test(output, 0x00010000)
+  truetype_push_u16_for_test(output, total_records)
+  truetype_push_u16_for_test(output, 0)
+  truetype_push_u16_for_test(output, 0)
+  truetype_push_u16_for_test(output, 0)
+  // OOB non-required table record
+  truetype_push_tag_for_test(output, "ZZZZ")
+  truetype_push_u32_for_test(output, 0)
+  truetype_push_u32_for_test(output, 99999)
+  truetype_push_u32_for_test(output, 100)
+  let mut table_offset = 12 + total_records * 16
+  for record in valid_tables {
+    let (tag, data) = record
+    truetype_push_tag_for_test(output, tag)
+    truetype_push_u32_for_test(output, 0)
+    truetype_push_u32_for_test(output, table_offset)
+    truetype_push_u32_for_test(output, data.length())
+    table_offset += data.length()
+  }
+  for record in valid_tables {
+    let (_, data) = record
+    truetype_append_for_test(output, data)
+  }
+  let font = truetype_bytes_for_test(output)
+  let subset = try! @pdflite.pdf_truetype_subset_font(
+    font,
+    [65],
+    recompute_head=true,
+  )
+  let tables = @pdflite.pdf_truetype_tables(subset)
+  @test.assert_eq(tables.length(), 5)
+  @test.assert_eq(tables[0].offset, 12 + 5 * 16)
+  @test.assert_eq(tables[3].tag, "loca")
+  @test.assert_eq(tables[3].length, 6)
+  @test.assert_eq(tables[4].tag, "glyf")
+  @test.assert_eq(tables[4].offset, tables[3].offset + 8)
+  assert_true(truetype_checksums_valid_for_test(subset))
+  @test.assert_eq(truetype_head_bbox_for_test(subset), (-5, 0, 50, 60))
+}

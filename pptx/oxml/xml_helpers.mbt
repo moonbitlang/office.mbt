@@ -201,7 +201,12 @@ pub fn pct_attr_opt(
     return try @string.parse_double(number) catch {
       _ => None
     } noraise {
-      value => Some(Percentage(value))
+      value =>
+        if value.is_nan() || value.is_inf() {
+          None
+        } else {
+          Some(Percentage(value))
+        }
     }
   }
   match parse_signed_int(raw) {

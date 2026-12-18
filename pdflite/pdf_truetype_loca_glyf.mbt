@@ -101,14 +101,30 @@ fn pdf_truetype_composite_component_glyphs(
 }
 
 ///|
-fn pdf_truetype_expand_composite_glyphs_one(
+/// Expand glyph indices to include nested TrueType composite glyph components.
+///
+/// This ports the `expand_composites` helper used by `Cpdftruetype` before
+/// writing subset `loca` and `glyf` tables. Returned indices are sorted and
+/// deduplicated, matching the source `setify`/`sort` behavior.
+pub fn pdf_truetype_expand_composite_glyphs(
   data : BytesView,
-  glyf : @truetype.PdfTrueTypeTableRecord,
-  loca_offsets : ArrayView[Int32],
   glyph_indices : ArrayView[Int32],
 ) -> Array[Int32] raise @core.PdfError {
+  let glyf = pdf_truetype_required_table(data, "glyf")
+  let loca_offsets = pdf_truetype_loca_offsets(data)
+  let pending : Array[Int32] = []
+  let visited : Set[Int32] = Set([])
   let expanded : Array[Int32] = []
   for glyph_index in glyph_indices {
+    if !visited.contains(glyph_index) {
+      visited.insert(glyph_index)
+      pending.push(glyph_index)
+    }
+  }
+  let mut head = 0
+  while head < pending.length() {
+    let glyph_index = pending[head]
+    head += 1
     pdf_truetype_validate_loca_range(loca_offsets, glyph_index)
     let start_offset = loca_offsets[glyph_index]
     let end_offset = loca_offsets[glyph_index + 1]
@@ -135,38 +151,15 @@ fn pdf_truetype_expand_composite_glyphs_one(
           header_offset + 10,
           glyf.offset + end_offset,
         ) {
-        expanded.push(component)
+        if !visited.contains(component) {
+          visited.insert(component)
+          pending.push(component)
+        }
       }
     }
   }
-  pdf_truetype_sorted_unique(expanded)
-}
-
-///|
-/// Expand glyph indices to include nested TrueType composite glyph components.
-///
-/// This ports the `expand_composites` helper used by `Cpdftruetype` before
-/// writing subset `loca` and `glyf` tables. Returned indices are sorted and
-/// deduplicated, matching the source `setify`/`sort` behavior.
-pub fn pdf_truetype_expand_composite_glyphs(
-  data : BytesView,
-  glyph_indices : ArrayView[Int32],
-) -> Array[Int32] raise @core.PdfError {
-  let glyf = pdf_truetype_required_table(data, "glyf")
-  let loca_offsets = pdf_truetype_loca_offsets(data)
-  let mut current = pdf_truetype_sorted_unique(glyph_indices)
-  let mut done = false
-  while !done {
-    let expanded = pdf_truetype_expand_composite_glyphs_one(
-      data, glyf, loca_offsets, current,
-    )
-    if expanded == current {
-      done = true
-    } else {
-      current = expanded
-    }
-  }
-  current
+  expanded.sort()
+  expanded
 }
 
 ///|
@@ -251,15 +244,10 @@ fn pdf_truetype_subset_loca_entry_width(
 }
 
 ///|
-/// Write a padded subset `loca` table for the given Unicode subset.
-///
-/// The original glyph indices are preserved: entries for skipped glyph IDs are
-/// written as zero-length ranges pointing at the next selected glyph offset,
-/// matching `Cpdftruetype.write_loca_table`.
-pub fn pdf_truetype_subset_loca_table(
+fn pdf_truetype_subset_loca_table_with_length(
   data : BytesView,
   subset_codepoints : ArrayView[Int32],
-) -> @core.PdfBytes raise @core.PdfError {
+) -> @truetype.PdfTrueTypeSubsetTable raise @core.PdfError {
   let glyf = pdf_truetype_required_table(data, "glyf")
   let index_to_loc_format = pdf_truetype_index_to_loc_format(data)
   let loca_offsets = pdf_truetype_loca_offsets(data)
@@ -310,7 +298,20 @@ pub fn pdf_truetype_subset_loca_table(
       )
     }
   }
-  Bytes::from_array(output)
+  { length: unpadded_length_i64.to_int(), bytes: Bytes::from_array(output), }
+}
+
+///|
+/// Write a padded subset `loca` table for the given Unicode subset.
+///
+/// The original glyph indices are preserved: entries for skipped glyph IDs are
+/// written as zero-length ranges pointing at the next selected glyph offset,
+/// matching `Cpdftruetype.write_loca_table`.
+pub fn pdf_truetype_subset_loca_table(
+  data : BytesView,
+  subset_codepoints : ArrayView[Int32],
+) -> @core.PdfBytes raise @core.PdfError {
+  pdf_truetype_subset_loca_table_with_length(data, subset_codepoints).bytes
 }
 
 ///|
