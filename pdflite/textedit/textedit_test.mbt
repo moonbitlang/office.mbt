@@ -1454,4 +1454,44 @@ test "inspect_page_text_blocks and apply_rich_block_edits preserve inline 0.8em 
     Some(PdfContentRGB(0.38, 0.65, 0.98)),
   )
   assert_true(final_blocks[1].spans[1].font_profile.is_monospace)
+
+  // Standalone display lines (`20pt` with `36pt` = `1.80x` inter-block spacing
+  // and `< 13em` width) must stay separate single-line blocks, not merge.
+  let disp_doc = @pdflite.pdf_document_empty()
+  let helv = @pdflite.PdfFont::PdfFontStandard({
+    font: PdfHelvetica,
+    encoding: PdfWinAnsiEncoding,
+  })
+  let helv_num = disp_doc.write_font(helv)
+  let disp_ops : Array[@content.PdfContentOp] = [
+    Op_BT,
+    Op_Tf(pdf_name("/F1"), 20.0),
+    Op_Td(72.0, 710.0),
+    Op_Tj(b"OpenSeek PDF preview"),
+    Op_Td(0.0, -36.0),
+    Op_Tj(b"Selectable first page text"),
+    Op_ET,
+  ]
+  let disp_stream = disp_doc.add_object(
+    @pdflite.pdf_content_stream_of_ops(disp_ops),
+  )
+  let disp_page = {
+    ..blank,
+    content: [PdfIndirect(disp_stream)],
+    resources: PdfDictionary([
+      (
+        pdf_name("/Font"),
+        PdfDictionary([(pdf_name("/F1"), PdfIndirect(helv_num))]),
+      ),
+    ]),
+  }
+  let disp_pt = disp_doc.add_pagetree([disp_page])
+  ignore(disp_doc.add_root(disp_pt, []))
+  let disp_parsed = @pdflite.pdf_read_document_from_bytes(
+    @pdflite.pdf_write_document(disp_doc),
+  )
+  let disp_blocks = @textedit.inspect_page_text_blocks(disp_parsed, 1)
+  assert_eq(disp_blocks.length(), 2)
+  assert_false(disp_blocks[0].is_multiline_paragraph)
+  assert_false(disp_blocks[1].is_multiline_paragraph)
 }
