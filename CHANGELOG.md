@@ -13,6 +13,18 @@ covers changes that have landed on `main` but are not yet published.
   `Archive::copy` in place of the old `read`, `add` and `clone`. Packages that
   import core ZIP directly must opt in to that experimental package in `moon.pkg`.
 
+### moonbitlang/office [0.3.10]
+
+A patch release: updates `moonbitlang/pdflite` to 0.4.10 so standalone display
+lines with inter-block spacing remain separate editable lines rather than
+merging into multi-line prose paragraphs.
+
+### moonbitlang/pdflite [0.4.10]
+
+A patch release: refines `inspect_page_text_blocks` prose paragraph grouping
+thresholds (`dy <= 1.72 * font_size_user` and `prev_w >= 13.0 * font_size_user`)
+so standalone display lines stay independent blocks.
+
 ### moonbitlang/office [0.3.9]
 
 A patch release: updates `moonbitlang/pdflite` to 0.4.9 with rich per-run text
