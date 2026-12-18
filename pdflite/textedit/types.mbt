@@ -14,6 +14,116 @@ pub(all) struct PdfFontStyleProfile {
 }
 
 ///|
+/// Infer CSS-compatible numeric font weight (`200..800`) from a normalized
+/// font name and `is_bold` flag.
+pub fn infer_font_weight_from_name(name : String, is_bold : Bool) -> Int32 {
+  let lower = name.to_lower()
+  if lower.contains("thin") ||
+    lower.contains("hairline") ||
+    lower.contains("ultralight") ||
+    lower.contains("extralight") ||
+    lower.contains("-w0") ||
+    lower.contains("-w1") {
+    200
+  } else if lower.contains("light") || lower.contains("-w2") {
+    300
+  } else if lower.contains("heavy") ||
+    lower.contains("black") ||
+    lower.contains("extrabold") ||
+    lower.contains("ultrabold") ||
+    lower.contains("-w8") ||
+    lower.contains("-w9") {
+    800
+  } else if lower.contains("semibold") ||
+    lower.contains("demibold") ||
+    lower.contains("demi") ||
+    lower.contains("-w6") {
+    600
+  } else if lower.contains("bold") ||
+    lower.contains("-w7") ||
+    lower.has_prefix("cmbx") {
+    700
+  } else if lower.contains("medium") || lower.contains("-w5") {
+    500
+  } else if is_bold {
+    700
+  } else {
+    400
+  }
+}
+
+///|
+/// Return the CSS-compatible numeric font weight (`200..800`) of `self`.
+pub fn PdfFontStyleProfile::font_weight(self : PdfFontStyleProfile) -> Int32 {
+  infer_font_weight_from_name(self.basefont, self.is_bold)
+}
+
+///|
+/// One styled run span within an `EditableTextBlock`, preserving exact per-run
+/// font size, font family/weight, fill colour, and bounding box for rich
+/// multi-style in-place editing (e.g. inline `0.8em` code spans or syntax-
+/// highlighted code tokens).
+#derive(Debug, Eq, ToJson)
+pub(all) struct EditableTextSpan {
+  span_index : Int32
+  line_index : Int32
+  utf16_start : Int32
+  utf16_end : Int32
+  text : String
+  bbox : @geometry.PdfRectangle
+  baseline_origin : @geometry.Point2
+  font_size_user : Double
+  font_weight : Int32
+  font_profile : PdfFontStyleProfile
+  fill_colour : @colour.PdfContentColour?
+}
+
+///|
+/// Editable visual text block in Page User Space: either a single visual line
+/// (headings, standalone labels, code lines) or a multi-line wrapped prose
+/// paragraph supporting automatic word-wrap reflow within `wrap_width_user`.
+#derive(Debug, Eq, ToJson)
+pub(all) struct EditableTextBlock {
+  page : Int32
+  block_id : String
+  line_ids : Array[String]
+  bbox : @geometry.PdfRectangle
+  trimmed_bbox : @geometry.PdfRectangle
+  baseline_origin : @geometry.Point2
+  baseline_angle_rad : Double
+  text : String
+  spans : Array[EditableTextSpan]
+  is_multiline_paragraph : Bool
+  wrap_width_user : Double
+  line_leading_user : Double
+  first_line_indent_user : Double
+  in_form_xobject : Bool
+  status : EditabilityStatus
+}
+
+///|
+/// Replacement text segment tied to an optional `span_index` from the inspected
+/// `EditableTextBlock.spans` array so per-span font, size, weight, and colour
+/// are preserved across edits.
+#derive(Debug, Eq, ToJson)
+pub(all) struct PdfRichSegment {
+  span_index : Int32?
+  text : String
+}
+
+///|
+/// Rich multi-span / multi-line paragraph block edit operation.
+#derive(Debug, Eq, ToJson)
+pub(all) struct PdfRichBlockEdit {
+  page : Int32
+  line_ids : Array[String]
+  expected_line_texts : Array[String]
+  segments : Array[PdfRichSegment]
+  wrap_width_user : Double?
+  line_leading_user : Double?
+}
+
+///|
 /// Whether an extracted text line can be rewritten in place.
 #derive(Debug, Eq, ToJson)
 pub(all) enum EditabilityStatus {
@@ -241,6 +351,21 @@ fn fallback_style_score(
   }
   if profile.is_serif == cand_serif {
     score += 8
+  }
+  let orig_weight = profile.font_weight()
+  let cand_weight = infer_font_weight_from_name(
+    candidate.basefont_name,
+    cand_bold,
+  )
+  let weight_diff = (orig_weight - cand_weight).abs()
+  if weight_diff == 0 {
+    score += 12
+  } else if weight_diff <= 100 {
+    score += 7
+  } else if weight_diff <= 150 {
+    score += 2
+  } else {
+    score -= 6
   }
   if profile.is_bold == cand_bold {
     score += 4

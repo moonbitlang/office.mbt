@@ -67,6 +67,10 @@ priv struct IndexedRun {
   character_spacing : Double
   word_spacing : Double
   fill_colour : @colour.PdfContentColour?
+  fill_cs_op : (@core.PdfName, Array[Double])?
+  ctm : @geometry.TransformMatrix
+  start_tm : @geometry.TransformMatrix
+  start_tlm : @geometry.TransformMatrix
   bbox : @geometry.PdfRectangle
   baseline_origin : @geometry.Point2
   baseline_angle_rad : Double
@@ -99,6 +103,8 @@ priv struct GraphicsFrame {
   ctm : @geometry.TransformMatrix
   fill_cs : @pdflite.PdfColourSpace
   fill_colour : @colour.PdfContentColour?
+  fill_cs_name : @core.PdfName?
+  fill_cs_comps : Array[Double]
 }
 
 ///|
@@ -433,8 +439,10 @@ fn flush_pending_run(
   character_spacing : Double,
   word_spacing : Double,
   fill_colour : @colour.PdfContentColour?,
+  fill_cs_op : (@core.PdfName, Array[Double])?,
   ctm : @geometry.TransformMatrix,
   line_start_tm : @geometry.TransformMatrix,
+  line_start_tlm : @geometry.TransformMatrix,
   unmapped_seen : Bool,
   pending : Array[PendingAtom],
 ) -> Unit {
@@ -505,6 +513,10 @@ fn flush_pending_run(
     character_spacing,
     word_spacing,
     fill_colour,
+    fill_cs_op,
+    ctm,
+    start_tm: line_start_tm,
+    start_tlm: line_start_tlm,
     bbox,
     baseline_origin: pending[0].baseline_pt,
     baseline_angle_rad,
@@ -528,6 +540,8 @@ fn index_stream_recursive(
   initial_ctm : @geometry.TransformMatrix,
   initial_cs : @pdflite.PdfColourSpace,
   initial_fill : @colour.PdfContentColour?,
+  initial_cs_name : @core.PdfName?,
+  initial_cs_comps : Array[Double],
   depth : Int32,
   flow_counter : Ref[Int32],
 ) -> Unit raise @core.PdfError {
@@ -539,6 +553,8 @@ fn index_stream_recursive(
   let mut ctm = initial_ctm
   let mut fill_cs = initial_cs
   let mut fill_colour = initial_fill
+  let mut fill_cs_name = initial_cs_name
+  let mut fill_cs_comps = initial_cs_comps
   let mut text_state = @pdflite.pdf_content_initial_operator_state(
       0.0, 0.0, 1000.0, 1000.0,
     ).text_state
@@ -548,9 +564,14 @@ fn index_stream_recursive(
   let font_cache : Map[String, (@syntax.PdfObject, @pdflite.PdfFont)] = Map([])
   let pending : Array[PendingAtom] = []
   let mut line_start_tm = @geometry.transform_identity_matrix
+  let mut line_start_tlm = @geometry.transform_identity_matrix
   let mut line_unmapped = false
   let mut current_flow_id = flow_counter.val
   let flush = () => {
+    let cs_op = match fill_cs_name {
+      Some(n) if !fill_cs_comps.is_empty() => Some((n, fill_cs_comps.copy()))
+      _ => None
+    }
     flush_pending_run(
       runs,
       stream_idx,
@@ -564,8 +585,10 @@ fn index_stream_recursive(
       text_state.character_spacing,
       text_state.word_spacing,
       fill_colour,
+      cs_op,
       ctm,
       line_start_tm,
+      line_start_tlm,
       line_unmapped,
       pending,
     )
@@ -586,6 +609,7 @@ fn index_stream_recursive(
       _ => {
         if pending.is_empty() {
           line_start_tm = text_state.text_matrix
+          line_start_tlm = text_state.line_matrix
         }
         line_unmapped = true
         return
@@ -595,6 +619,7 @@ fn index_stream_recursive(
     for span in spans {
       if pending.is_empty() {
         line_start_tm = text_state.text_matrix
+        line_start_tlm = text_state.line_matrix
       }
       let slice = bytes[span.start_byte:span.end_byte].to_owned()
       let (decoded, ok) = try extractor.codepoints_of_text(slice) catch {
@@ -738,7 +763,13 @@ fn index_stream_recursive(
     match op {
       Op_q => {
         flush()
-        gstack.push({ ctm, fill_cs, fill_colour, })
+        gstack.push({
+          ctm,
+          fill_cs,
+          fill_colour,
+          fill_cs_name,
+          fill_cs_comps: fill_cs_comps.copy(),
+        })
       }
       Op_Q => {
         flush()
@@ -746,6 +777,8 @@ fn index_stream_recursive(
           ctm = saved.ctm
           fill_cs = saved.fill_cs
           fill_colour = saved.fill_colour
+          fill_cs_name = saved.fill_cs_name
+          fill_cs_comps = saved.fill_cs_comps
         }
       }
       Op_cm(m) => {
@@ -761,6 +794,8 @@ fn index_stream_recursive(
           PdfDeviceGray,
         )
         fill_colour = eval_colour_in_space(doc, fill_cs, [grey], 0)
+        fill_cs_name = None
+        fill_cs_comps = []
       }
       Op_rg(r, g, b) => {
         flush()
@@ -771,6 +806,8 @@ fn index_stream_recursive(
           PdfDeviceRGB,
         )
         fill_colour = eval_colour_in_space(doc, fill_cs, [r, g, b], 0)
+        fill_cs_name = None
+        fill_cs_comps = []
       }
       Op_k(c, m, y, k) => {
         flush()
@@ -781,19 +818,25 @@ fn index_stream_recursive(
           PdfDeviceCMYK,
         )
         fill_colour = eval_colour_in_space(doc, fill_cs, [c, m, y, k], 0)
+        fill_cs_name = None
+        fill_cs_comps = []
       }
       Op_cs(cs_name) => {
         flush()
         fill_cs = resolve_named_colourspace(doc, resources, cs_name)
         fill_colour = initial_colour_of_space(doc, fill_cs)
+        fill_cs_name = Some(cs_name)
+        fill_cs_comps = []
       }
       Op_sc(comps) | Op_scn(comps) => {
         flush()
         fill_colour = eval_colour_in_space(doc, fill_cs, comps, 0)
+        fill_cs_comps = comps.copy()
       }
       Op_scnName(_, comps) => {
         flush()
         fill_colour = eval_pattern_colour_in_space(doc, fill_cs, comps)
+        fill_cs_comps = []
       }
       Op_BT | Op_ET | Op_Tm(_) | Op_Td(_, _) | Op_TD(_, _) | Op_Tstar => {
         break_flow()
@@ -901,6 +944,8 @@ fn index_stream_recursive(
               form_ctm,
               fill_cs,
               fill_colour,
+              fill_cs_name,
+              fill_cs_comps.copy(),
               depth + 1,
               flow_counter,
             )
@@ -967,9 +1012,15 @@ fn materialize_visual_line_group(
             max_y: prev.bbox.max_y.max(run.bbox.max_y),
           }
           bbox = rect_union(bbox, sp_box)
+          let sp_run_idx = if prev.font_profile.is_monospace &&
+            !run.font_profile.is_monospace {
+            r_idx
+          } else {
+            r_idx - 1
+          }
           atoms.push({
             source: MergeSpace,
-            run_idx: r_idx - 1,
+            run_idx: sp_run_idx,
             utf16_start: sp_start,
             utf16_end: sp_end,
             bbox: sp_box,
@@ -1182,6 +1233,8 @@ fn build_page_index(
     @geometry.transform_identity_matrix,
     root_cs,
     root_fill,
+    None,
+    [],
     0,
     flow_counter,
   ) catch {

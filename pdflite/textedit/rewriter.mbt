@@ -64,6 +64,15 @@ priv struct EncodedReplacementRun {
 }
 
 ///|
+priv enum RichBlockOp {
+  BlockSetTm(@geometry.TransformMatrix)
+  BlockSetFont(ReplacementFontTarget, Double)
+  BlockSetColour(@colour.PdfContentColour)
+  BlockRestoreColourSpace(@core.PdfName, Array[Double])
+  BlockShowBytes(Bytes)
+}
+
+///|
 priv struct PreparedEdit {
   anchor_pos : AtomPos
   insert_after : Bool
@@ -74,12 +83,69 @@ priv struct PreparedEdit {
   override_fill_colour : @colour.PdfContentColour?
   runs : Array[EncodedReplacementRun]
   immediate_compensate_tj : Double
+  custom_ops : Array[RichBlockOp]?
 }
 
 ///|
 priv enum ReplacementToken {
   WordToken(Array[Int32])
   SingleToken(Int32)
+}
+
+///|
+fn is_compatible_companion_run(anchor : IndexedRun, other : IndexedRun) -> Bool {
+  if name_of_pdf_name(anchor.font_res_name) ==
+    name_of_pdf_name(other.font_res_name) {
+    return true
+  }
+  let ap = anchor.font_profile
+  let op = other.font_profile
+  if ap.is_monospace != op.is_monospace ||
+    ap.is_serif != op.is_serif ||
+    ap.is_italic != op.is_italic {
+    return false
+  }
+  if (ap.font_weight() - op.font_weight()).abs() > 150 {
+    return false
+  }
+  let max_fs = anchor.font_size_user.max(other.font_size_user)
+  if max_fs > 0.0 &&
+    (anchor.font_size_user - other.font_size_user).abs() > max_fs * 0.08 {
+    return false
+  }
+  true
+}
+
+///|
+fn latin_companion_profile_for_cjk(
+  profile : PdfFontStyleProfile,
+) -> PdfFontStyleProfile {
+  if !profile.is_cjk {
+    return profile
+  }
+  let w = profile.font_weight()
+  let basefont = if profile.is_monospace {
+    if w >= 600 {
+      "Menlo-Bold"
+    } else {
+      "Menlo-Regular"
+    }
+  } else if profile.is_serif {
+    if w >= 600 {
+      "TimesNewRomanPS-BoldMT"
+    } else {
+      "TimesNewRomanPSMT"
+    }
+  } else if w >= 600 {
+    "HelveticaNeue-Bold"
+  } else if w >= 500 {
+    "HelveticaNeue-Medium"
+  } else if w <= 300 {
+    "HelveticaNeue-Light"
+  } else {
+    "HelveticaNeue"
+  }
+  { ..profile, basefont, is_cjk: false, }
 }
 
 ///|
@@ -389,14 +455,37 @@ fn narrow_edit_slice(
       }
     }
   }
+  // If narrowed slice consists exclusively of synthetic MergeSpace atoms (e.g.
+  // deleting the gap space between two separate Tm runs), absorb 1 adjacent
+  // real stream atom so stream rewriting always has a physical anchor position.
+  if a_lo < a_hi {
+    let mut has_real_pos = false
+    for i in a_lo..<a_hi {
+      if !(line.atoms[i].source is MergeSpace) {
+        has_real_pos = true
+        break
+      }
+    }
+    if !has_real_pos {
+      if a_lo > 0 {
+        a_lo -= 1
+        let prev = line.atoms[a_lo]
+        rep_lo -= prev.utf16_end - prev.utf16_start
+      } else if a_hi < line.atoms.length() {
+        let next = line.atoms[a_hi]
+        rep_hi += next.utf16_end - next.utf16_start
+        a_hi += 1
+      }
+    }
+  }
   let mut untouched_reused = 0
   for i in atom_start..<a_lo {
-    if line.atoms[i].source is RealChar(..) {
+    if i >= 0 && line.atoms[i].source is RealChar(..) {
       untouched_reused += 1
     }
   }
   for i in a_hi..<atom_end {
-    if line.atoms[i].source is RealChar(..) {
+    if i < line.atoms.length() && line.atoms[i].source is RealChar(..) {
       untouched_reused += 1
     }
   }
@@ -409,6 +498,31 @@ fn emit_prepared_edit_ops(
   edit : PreparedEdit,
   stream_fb_names : Map[String, @core.PdfName],
 ) -> Unit {
+  if edit.custom_ops is Some(ops) {
+    for cop in ops {
+      match cop {
+        BlockSetTm(m) => out.push(Op_Tm(m))
+        BlockSetFont(target, size) => {
+          let f_name = match target {
+            OrigFont(n) => n
+            FallbackFont(fb_key) =>
+              stream_fb_names.get(fb_key).unwrap_or(edit.orig_font_name)
+          }
+          out.push(Op_Tf(f_name, size))
+        }
+        BlockSetColour(col) => out.push(colour_to_content_op(col))
+        BlockRestoreColourSpace(cs_name, comps) => {
+          out.push(Op_cs(cs_name))
+          out.push(Op_scn(comps))
+        }
+        BlockShowBytes(bytes) =>
+          if bytes.length() > 0 {
+            out.push(Op_Tj(bytes))
+          }
+      }
+    }
+    return
+  }
   let colour_changed = match edit.override_fill_colour {
     Some(new_col) => edit.orig_fill_colour != Some(new_col)
     None => false
@@ -552,19 +666,30 @@ fn rewrite_single_stream(
 ) -> Unit raise @core.PdfError {
   // 1. Register any fallback fonts used by edits in this stream's /Resources
   let stream_fb_names : Map[String, @core.PdfName] = Map([])
+  let ensure_stream_fb = (fb_key : String) => {
+    if !stream_fb_names.contains(fb_key) {
+      if embedded_fallbacks.get(fb_key) is Some((font_obj_num, _, _)) {
+        let (res_name, next_res) = add_font_to_resources_dict(
+          doc,
+          stream.resources,
+          "FEdit",
+          font_obj_num,
+        )
+        stream.resources = next_res
+        stream_fb_names[fb_key] = res_name
+      }
+    }
+  }
   for edit in stream_edits {
     for run in edit.runs {
-      if run.font_target is FallbackFont(fb_key) &&
-        !stream_fb_names.contains(fb_key) {
-        if embedded_fallbacks.get(fb_key) is Some((font_obj_num, _, _)) {
-          let (res_name, next_res) = add_font_to_resources_dict(
-            doc,
-            stream.resources,
-            "FEdit",
-            font_obj_num,
-          )
-          stream.resources = next_res
-          stream_fb_names[fb_key] = res_name
+      if run.font_target is FallbackFont(fb_key) {
+        ensure_stream_fb(fb_key)
+      }
+    }
+    if edit.custom_ops is Some(ops) {
+      for cop in ops {
+        if cop is BlockSetFont(FallbackFont(fb_key), _) {
+          ensure_stream_fb(fb_key)
         }
       }
     }
@@ -864,13 +989,18 @@ pub fn apply_text_edits(
       line.atoms[line.atoms.length() - 1].run_idx
     }
     let anchor_run = line.runs[anchor_run_idx]
-    // Collect distinct original font resources available on this visual line,
-    // starting with the anchor run's font resource.
+    // Collect typographically compatible original font resources available on
+    // this visual line, starting with the anchor run's own font resource.
+    // Incompatible runs (e.g. a smaller 0.8em inline monospace code run inside
+    // an 11pt proportional prose line) are never borrowed across styles/sizes.
     let line_fonts : Array[
       (@core.PdfName, PdfFontStyleProfile, @pdflite.PdfVerifiedFontEncoder),
     ] = []
     let seen_res : Map[String, Bool] = Map([])
     let push_line_font = (r : IndexedRun) => {
+      if !is_compatible_companion_run(anchor_run, r) {
+        return
+      }
       let rkey = name_of_pdf_name(r.font_res_name)
       if !seen_res.contains(rkey) {
         seen_res[rkey] = true
@@ -893,6 +1023,10 @@ pub fn apply_text_edits(
         non_cjk_line_profile = Some(entry.1)
         break
       }
+    }
+    let word_fallback_profile = match non_cjk_line_profile {
+      Some(p) => p
+      None => latin_companion_profile_for_cjk(anchor_run.font_profile)
     }
     let planned : Array[PlannedChar] = []
     let mut reused_count = 0
@@ -934,9 +1068,7 @@ pub fn apply_text_edits(
                 reused_count += 1
               }
             None => {
-              let word_profile = non_cjk_line_profile.unwrap_or(
-                anchor_run.font_profile,
-              )
+              let word_profile = word_fallback_profile
               let primary_fb = fonts.resolve(word_profile, cps[0])
               match primary_fb {
                 Some(fb_data) if cps
@@ -1390,6 +1522,7 @@ pub fn apply_text_edits(
       override_fill_colour,
       runs,
       immediate_compensate_tj,
+      custom_ops: None,
     })
   }
   // 5. Rewrite touched streams and commit pages
