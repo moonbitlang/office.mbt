@@ -119,10 +119,7 @@ fn color(
   } else {
     alpha
   }
-  (
-    @pagelayout.Color::rgb(channel(r), channel(g), channel(b)),
-    clamped_alpha,
-  )
+  (@pagelayout.Color::rgb(channel(r), channel(g), channel(b)), clamped_alpha)
 }
 
 ///|
