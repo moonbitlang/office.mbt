@@ -136,11 +136,25 @@ fn font_family_bucket(norm : String) -> Int32 {
     2
   } else if norm.contains("times") ||
     norm.contains("liberationserif") ||
-    norm.contains("tinos") {
+    norm.contains("tinos") ||
+    norm.contains("libertinus") ||
+    norm.contains("newcm") ||
+    norm.contains("lmroman") ||
+    norm.contains("georgia") ||
+    norm.contains("cambria") ||
+    norm.contains("garamond") ||
+    norm.contains("palatino") {
     3
   } else if norm.contains("courier") ||
     norm.contains("liberationmono") ||
-    norm.contains("cousine") {
+    norm.contains("cousine") ||
+    norm.contains("menlo") ||
+    norm.contains("monaco") ||
+    norm.contains("consolas") ||
+    norm.contains("dejavusansmono") ||
+    norm.contains("firamono") ||
+    norm.contains("firacode") ||
+    norm.contains("jetbrainsmono") {
     4
   } else if norm.contains("simsun") ||
     norm.contains("fangsong") ||
@@ -197,19 +211,30 @@ fn fallback_style_score(
   let cand_mono = lower.contains("mono") ||
     lower.contains("courier") ||
     lower.contains("code") ||
-    lower.contains("consolas")
+    lower.contains("consolas") ||
+    lower.contains("menlo") ||
+    lower.contains("monaco")
   let cand_serif = !cand_mono &&
     (
       lower.contains("serif") ||
       lower.contains("times") ||
       lower.contains("song") ||
       lower.contains("mincho") ||
-      lower.contains("ming")
+      lower.contains("ming") ||
+      lower.contains("georgia") ||
+      lower.contains("cambria") ||
+      lower.contains("garamond") ||
+      lower.contains("palatino") ||
+      lower.contains("libertinus")
     )
   let cand_bold = lower.contains("bold") ||
     lower.contains("semibold") ||
+    lower.contains("demi") ||
     lower.contains("heavy") ||
-    lower.contains("black")
+    lower.contains("black") ||
+    lower.contains("-w6") ||
+    lower.contains("-w7") ||
+    lower.contains("-w8")
   let cand_italic = lower.contains("italic") || lower.contains("oblique")
   if profile.is_monospace == cand_mono {
     score += 16

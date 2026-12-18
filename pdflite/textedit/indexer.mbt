@@ -97,6 +97,7 @@ priv struct PageIndex {
 ///|
 priv struct GraphicsFrame {
   ctm : @geometry.TransformMatrix
+  fill_cs : @pdflite.PdfColourSpace
   fill_colour : @colour.PdfContentColour?
 }
 
@@ -525,6 +526,7 @@ fn index_stream_recursive(
   resources : @syntax.PdfObject,
   raw_stream_objs : ArrayView[@syntax.PdfObject],
   initial_ctm : @geometry.TransformMatrix,
+  initial_cs : @pdflite.PdfColourSpace,
   initial_fill : @colour.PdfContentColour?,
   depth : Int32,
   flow_counter : Ref[Int32],
@@ -535,6 +537,7 @@ fn index_stream_recursive(
   streams.push({ owner, resources, ops, })
   let gstack : Array[GraphicsFrame] = []
   let mut ctm = initial_ctm
+  let mut fill_cs = initial_cs
   let mut fill_colour = initial_fill
   let mut text_state = @pdflite.pdf_content_initial_operator_state(
       0.0, 0.0, 1000.0, 1000.0,
@@ -735,12 +738,13 @@ fn index_stream_recursive(
     match op {
       Op_q => {
         flush()
-        gstack.push({ ctm, fill_colour, })
+        gstack.push({ ctm, fill_cs, fill_colour, })
       }
       Op_Q => {
         flush()
         if gstack.pop() is Some(saved) {
           ctm = saved.ctm
+          fill_cs = saved.fill_cs
           fill_colour = saved.fill_colour
         }
       }
@@ -750,15 +754,46 @@ fn index_stream_recursive(
       }
       Op_g(grey) => {
         flush()
-        fill_colour = Some(PdfContentGrey(grey))
+        fill_cs = lookup_default_device_cs(
+          doc,
+          resources,
+          "/DefaultGray",
+          PdfDeviceGray,
+        )
+        fill_colour = eval_colour_in_space(doc, fill_cs, [grey], 0)
       }
       Op_rg(r, g, b) => {
         flush()
-        fill_colour = Some(PdfContentRGB(r, g, b))
+        fill_cs = lookup_default_device_cs(
+          doc,
+          resources,
+          "/DefaultRGB",
+          PdfDeviceRGB,
+        )
+        fill_colour = eval_colour_in_space(doc, fill_cs, [r, g, b], 0)
       }
       Op_k(c, m, y, k) => {
         flush()
-        fill_colour = Some(PdfContentCMYK(c, m, y, k))
+        fill_cs = lookup_default_device_cs(
+          doc,
+          resources,
+          "/DefaultCMYK",
+          PdfDeviceCMYK,
+        )
+        fill_colour = eval_colour_in_space(doc, fill_cs, [c, m, y, k], 0)
+      }
+      Op_cs(cs_name) => {
+        flush()
+        fill_cs = resolve_named_colourspace(doc, resources, cs_name)
+        fill_colour = initial_colour_of_space(doc, fill_cs)
+      }
+      Op_sc(comps) | Op_scn(comps) => {
+        flush()
+        fill_colour = eval_colour_in_space(doc, fill_cs, comps, 0)
+      }
+      Op_scnName(_, comps) => {
+        flush()
+        fill_colour = eval_pattern_colour_in_space(doc, fill_cs, comps)
       }
       Op_BT | Op_ET | Op_Tm(_) | Op_Td(_, _) | Op_TD(_, _) | Op_Tstar => {
         break_flow()
@@ -864,6 +899,7 @@ fn index_stream_recursive(
               form_resources,
               [PdfIndirect(obj_num)],
               form_ctm,
+              fill_cs,
               fill_colour,
               depth + 1,
               flow_counter,
@@ -1129,6 +1165,13 @@ fn build_page_index(
   let streams : Array[IndexedStream] = []
   let all_runs : Array[IndexedRun] = []
   let flow_counter = Ref::{ val: 1, }
+  let root_cs = lookup_default_device_cs(
+    doc,
+    page.resources,
+    "/DefaultGray",
+    PdfDeviceGray,
+  )
+  let root_fill = initial_colour_of_space(doc, root_cs)
   index_stream_recursive(
     doc,
     streams,
@@ -1137,7 +1180,8 @@ fn build_page_index(
     page.resources,
     page.content,
     @geometry.transform_identity_matrix,
-    None,
+    root_cs,
+    root_fill,
     0,
     flow_counter,
   ) catch {

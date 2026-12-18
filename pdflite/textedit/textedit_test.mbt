@@ -961,4 +961,251 @@ test "FontResolver::from_fonts prioritizes exact family, metric aliases, and reg
     resolver.resolve(calibri_profile, 'A'.to_int()).map(f => f.basefont_name),
     Some("Carlito-Regular"),
   )
+  let menlo_reg = make_synthetic_ttf("Menlo-Regular", glyphs)
+  let times_reg = make_synthetic_ttf("Times-Roman", glyphs)
+  let mono_serif_resolver = @textedit.FontResolver::from_fonts([
+    { basefont_name: "Carlito-Regular", bytes: carlito_reg, face_index: 0, },
+    { basefont_name: "Menlo-Regular", bytes: menlo_reg, face_index: 0, },
+    { basefont_name: "Times-Roman", bytes: times_reg, face_index: 0, },
+  ])
+  let mono_profile = @textedit.PdfFontStyleProfile::{
+    basefont: "DejaVuSansMono",
+    is_serif: false,
+    is_monospace: true,
+    is_bold: false,
+    is_italic: false,
+    is_cjk: false,
+    cap_height_ratio: None,
+  }
+  assert_eq(
+    mono_serif_resolver
+    .resolve(mono_profile, 'A'.to_int())
+    .map(f => f.basefont_name),
+    Some("Menlo-Regular"),
+  )
+  let libertinus_profile = @textedit.PdfFontStyleProfile::{
+    basefont: "LibertinusSerif-Regular",
+    is_serif: true,
+    is_monospace: false,
+    is_bold: false,
+    is_italic: false,
+    is_cjk: false,
+    cap_height_ratio: None,
+  }
+  assert_eq(
+    mono_serif_resolver
+    .resolve(libertinus_profile, 'A'.to_int())
+    .map(f => f.basefont_name),
+    Some("Times-Roman"),
+  )
+}
+
+///|
+test "inspect_page_text_lines resolves ICCBased, Indexed, Separation Type2/Type4, Pattern, and q/Q graphics state fill colours" {
+  let doc = @pdflite.pdf_document_empty()
+  let helv = @pdflite.PdfFont::PdfFontStandard({
+    font: PdfHelvetica,
+    encoding: PdfWinAnsiEncoding,
+  })
+  let font_num = doc.write_font(helv)
+
+  // 1. ICCBased /N 3 (sRGB, as emitted by Typst / Cairo / Quartz)
+  let icc_stream_num = doc.add_object(
+    @syntax.pdf_stream(
+      PdfDictionary([
+        (pdf_name("/N"), PdfInteger(3)),
+        (pdf_name("/Alternate"), PdfNameObject(pdf_name("/DeviceRGB"))),
+        (pdf_name("/Length"), PdfInteger(0)),
+      ]),
+      StreamGot(b""),
+    ),
+  )
+  // 2. Indexed palette over DeviceRGB: index 0 = white, index 1 = #1d4ed8 (29, 78, 216)
+  let palette_bytes = Bytes::from_array([
+    b'\xFF', b'\xFF', b'\xFF', b'\x1D', b'\x4E', b'\xD8',
+  ])
+  let indexed_cs : @syntax.PdfObject = PdfArray([
+    PdfNameObject(pdf_name("/Indexed")),
+    PdfNameObject(pdf_name("/DeviceRGB")),
+    PdfInteger(1),
+    PdfString(palette_bytes),
+  ])
+  // 3. Separation spot color with Type 2 exponential tint transform -> DeviceRGB
+  let type2_fn_num = doc.add_object(
+    PdfDictionary([
+      (pdf_name("/FunctionType"), PdfInteger(2)),
+      (pdf_name("/Domain"), PdfArray([PdfReal(0.0), PdfReal(1.0)])),
+      (pdf_name("/C0"), PdfArray([PdfReal(1.0), PdfReal(1.0), PdfReal(1.0)])),
+      (pdf_name("/C1"), PdfArray([PdfReal(0.8), PdfReal(0.2), PdfReal(0.0)])),
+      (pdf_name("/N"), PdfReal(1.0)),
+    ]),
+  )
+  let sep_type2_cs : @syntax.PdfObject = PdfArray([
+    PdfNameObject(pdf_name("/Separation")),
+    PdfNameObject(pdf_name("/BrandOrange")),
+    PdfNameObject(pdf_name("/DeviceRGB")),
+    PdfIndirect(type2_fn_num),
+  ])
+  // 4. Separation spot color with Type 4 PostScript calculator tint transform -> DeviceCMYK
+  let ps_code = b"{ dup 0.5 mul exch 0.25 mul 0.0 0.0 }"
+  let type4_fn_num = doc.add_object(
+    @syntax.pdf_stream(
+      PdfDictionary([
+        (pdf_name("/FunctionType"), PdfInteger(4)),
+        (pdf_name("/Domain"), PdfArray([PdfReal(0.0), PdfReal(1.0)])),
+        (
+          pdf_name("/Range"),
+          PdfArray([
+            PdfReal(0.0),
+            PdfReal(1.0),
+            PdfReal(0.0),
+            PdfReal(1.0),
+            PdfReal(0.0),
+            PdfReal(1.0),
+            PdfReal(0.0),
+            PdfReal(1.0),
+          ]),
+        ),
+        (pdf_name("/Length"), PdfInteger(ps_code.length())),
+      ]),
+      StreamGot(ps_code),
+    ),
+  )
+  let sep_type4_cs : @syntax.PdfObject = PdfArray([
+    PdfNameObject(pdf_name("/Separation")),
+    PdfNameObject(pdf_name("/SpotTeal")),
+    PdfNameObject(pdf_name("/DeviceCMYK")),
+    PdfIndirect(type4_fn_num),
+  ])
+  // 5. Uncoloured Pattern over DeviceRGB
+  let uncol_pat_cs : @syntax.PdfObject = PdfArray([
+    PdfNameObject(pdf_name("/Pattern")),
+    PdfNameObject(pdf_name("/DeviceRGB")),
+  ])
+
+  let ops : Array[@content.PdfContentOp] = [
+    // Line 0: Default PDF graphics state (implicit DeviceGray 0.0 black)
+    Op_BT,
+    Op_Tf(pdf_name("/F1"), 12.0),
+    Op_Tm({ a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: 72.0, f: 760.0, }),
+    Op_Tj(b"Default Black"),
+    Op_ET,
+    // Line 1: ICCBased sRGB via cs + scn inside q..Q
+    Op_q,
+    Op_cs(pdf_name("/CsSrgb")),
+    Op_scn([0.11, 0.31, 0.85]),
+    Op_BT,
+    Op_Tf(pdf_name("/F1"), 12.0),
+    Op_Tm({ a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: 72.0, f: 736.0, }),
+    Op_Tj(b"Typst ICC Blue"),
+    Op_ET,
+    Op_Q,
+    // Line 2: After Q, graphics state must restore back to default black!
+    Op_BT,
+    Op_Tf(pdf_name("/F1"), 12.0),
+    Op_Tm({ a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: 72.0, f: 712.0, }),
+    Op_Tj(b"Restored Black"),
+    Op_ET,
+    // Line 3: Indexed palette entry 1
+    Op_cs(pdf_name("/CsIdx")),
+    Op_sc([1.0]),
+    Op_BT,
+    Op_Tf(pdf_name("/F1"), 12.0),
+    Op_Tm({ a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: 72.0, f: 688.0, }),
+    Op_Tj(b"Indexed Blue"),
+    Op_ET,
+    // Line 4: Separation Type 2 at tint 0.5 -> [0.9, 0.6, 0.5]
+    Op_cs(pdf_name("/CsSep2")),
+    Op_scn([0.5]),
+    Op_BT,
+    Op_Tf(pdf_name("/F1"), 12.0),
+    Op_Tm({ a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: 72.0, f: 664.0, }),
+    Op_Tj(b"Spot Orange"),
+    Op_ET,
+    // Line 5: Separation Type 4 at tint 0.8 -> CMYK [0.4, 0.2, 0.0, 0.0]
+    Op_cs(pdf_name("/CsSep4")),
+    Op_scn([0.8]),
+    Op_BT,
+    Op_Tf(pdf_name("/F1"), 12.0),
+    Op_Tm({ a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: 72.0, f: 640.0, }),
+    Op_Tj(b"Spot Teal"),
+    Op_ET,
+    // Line 6: Uncoloured Pattern with RGB tint + Coloured Pattern (None)
+    Op_cs(pdf_name("/CsPatUncol")),
+    Op_scnName(pdf_name("/P1"), [0.2, 0.7, 0.3]),
+    Op_BT,
+    Op_Tf(pdf_name("/F1"), 12.0),
+    Op_Tm({ a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: 72.0, f: 616.0, }),
+    Op_Tj(b"Uncoloured Pattern Green"),
+    Op_ET,
+    Op_cs(pdf_name("/Pattern")),
+    Op_scnName(pdf_name("/P2"), []),
+    Op_BT,
+    Op_Tf(pdf_name("/F1"), 12.0),
+    Op_Tm({ a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: 72.0, f: 592.0, }),
+    Op_Tj(b"Coloured Pattern Fill"),
+    Op_ET,
+  ]
+  let stream_num = doc.add_object(@pdflite.pdf_content_stream_of_ops(ops))
+  let blank = @page.pdf_page_blank(@geometry.paper_a4)
+  let resources = @syntax.PdfObject::PdfDictionary([
+    (
+      pdf_name("/Font"),
+      PdfDictionary([(pdf_name("/F1"), PdfIndirect(font_num))]),
+    ),
+    (
+      pdf_name("/ColorSpace"),
+      PdfDictionary([
+        (
+          pdf_name("/CsSrgb"),
+          PdfArray([
+            PdfNameObject(pdf_name("/ICCBased")),
+            PdfIndirect(icc_stream_num),
+          ]),
+        ),
+        (pdf_name("/CsIdx"), indexed_cs),
+        (pdf_name("/CsSep2"), sep_type2_cs),
+        (pdf_name("/CsSep4"), sep_type4_cs),
+        (pdf_name("/CsPatUncol"), uncol_pat_cs),
+      ]),
+    ),
+  ])
+  let page = { ..blank, content: [PdfIndirect(stream_num)], resources, }
+  let pt_num = doc.add_pagetree([page])
+  ignore(doc.add_root(pt_num, []))
+  let parsed = @pdflite.pdf_read_document_from_bytes(
+    @pdflite.pdf_write_document(doc),
+  )
+  let lines = @textedit.inspect_page_text_lines(parsed, 1)
+  assert_eq(lines.length(), 8)
+  assert_eq(lines[0].fill_colour, Some(PdfContentGrey(0.0)))
+  assert_eq(lines[1].fill_colour, Some(PdfContentRGB(0.11, 0.31, 0.85)))
+  assert_eq(lines[2].fill_colour, Some(PdfContentGrey(0.0)))
+  match lines[3].fill_colour {
+    Some(PdfContentRGB(r, g, b)) => {
+      assert_true((r - 29.0 / 255.0).abs() < 0.001)
+      assert_true((g - 78.0 / 255.0).abs() < 0.001)
+      assert_true((b - 216.0 / 255.0).abs() < 0.001)
+    }
+    other => fail("expected Indexed RGB, got \{Repr(other)}")
+  }
+  match lines[4].fill_colour {
+    Some(PdfContentRGB(r, g, b)) => {
+      assert_true((r - 0.9).abs() < 0.001)
+      assert_true((g - 0.6).abs() < 0.001)
+      assert_true((b - 0.5).abs() < 0.001)
+    }
+    other => fail("expected Separation Type 2 RGB, got \{Repr(other)}")
+  }
+  match lines[5].fill_colour {
+    Some(PdfContentCMYK(c, m, y, k)) => {
+      assert_true((c - 0.4).abs() < 0.001)
+      assert_true((m - 0.2).abs() < 0.001)
+      assert_true(y.abs() < 0.001)
+      assert_true(k.abs() < 0.001)
+    }
+    other => fail("expected Separation Type 4 CMYK, got \{Repr(other)}")
+  }
+  assert_eq(lines[6].fill_colour, Some(PdfContentRGB(0.2, 0.7, 0.3)))
+  assert_eq(lines[7].fill_colour, None)
 }
