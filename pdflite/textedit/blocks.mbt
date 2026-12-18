@@ -243,7 +243,7 @@ fn can_merge_into_paragraph_block(
   }
   let dy = prev.public_line.baseline_origin.y -
     next_line.public_line.baseline_origin.y
-  if dy < fs * 1.05 || dy > fs * 1.95 {
+  if dy < fs * 1.05 || dy > fs * 1.72 {
     return false
   }
   if block_line_indices.length() >= 2 {
@@ -271,7 +271,7 @@ fn can_merge_into_paragraph_block(
   if tb_next.min_x >= tb_prev.max_x - fs * 1.5 {
     return false
   }
-  if prev_w < fs * 8.0 || prev_w < next_w * 0.72 {
+  if prev_w < fs * 13.0 || prev_w < next_w * 0.68 {
     return false
   }
   // Ensure no other line sits vertically between `prev` and `next_line` inside
