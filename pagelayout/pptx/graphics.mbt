@@ -707,6 +707,57 @@ fn connector_subpaths(
         ),
       ]
     }
+    Some(Preset(BentConnector4, adjusts)) => {
+      let adj1 = adjust_fraction_unclamped(
+        context, adjusts, "adj1", 0.5, connector_id,
+      )
+      let adj2 = adjust_fraction_unclamped(
+        context, adjusts, "adj2", 0.5, connector_id,
+      )
+      let x1 = width * adj1
+      let y2 = height * adj2
+      [
+        (
+          [
+            MoveTo(0.0, 0.0),
+            LineTo(x1, 0.0),
+            LineTo(x1, y2),
+            LineTo(width, y2),
+            LineTo(width, height),
+          ],
+          PathFillNone,
+          true,
+        ),
+      ]
+    }
+    Some(Preset(BentConnector5, adjusts)) => {
+      let adj1 = adjust_fraction_unclamped(
+        context, adjusts, "adj1", 0.5, connector_id,
+      )
+      let adj2 = adjust_fraction_unclamped(
+        context, adjusts, "adj2", 0.5, connector_id,
+      )
+      let adj3 = adjust_fraction_unclamped(
+        context, adjusts, "adj3", 0.5, connector_id,
+      )
+      let x1 = width * adj1
+      let y2 = height * adj2
+      let x3 = width * adj3
+      [
+        (
+          [
+            MoveTo(0.0, 0.0),
+            LineTo(x1, 0.0),
+            LineTo(x1, y2),
+            LineTo(x3, y2),
+            LineTo(x3, height),
+            LineTo(width, height),
+          ],
+          PathFillNone,
+          true,
+        ),
+      ]
+    }
     Some(Preset(CurvedConnector2, _)) =>
       [
         (
@@ -751,6 +802,76 @@ fn connector_subpaths(
               width,
               height,
             ),
+          ],
+          PathFillNone,
+          true,
+        ),
+      ]
+    }
+    Some(Preset(CurvedConnector4, adjusts)) => {
+      // Exact ECMA-376 presetShapeDefinitions.xml guides for curvedConnector4.
+      let adj1 = adjust_fraction_unclamped(
+        context, adjusts, "adj1", 0.5, connector_id,
+      )
+      let adj2 = adjust_fraction_unclamped(
+        context, adjusts, "adj2", 0.5, connector_id,
+      )
+      let x2 = width * adj1
+      let x1 = x2 * 0.5
+      let x3 = (width + x2) * 0.5
+      let x4 = (x2 + x3) * 0.5
+      let x5 = (x3 + width) * 0.5
+      let y4 = height * adj2
+      let y1 = y4 * 0.5
+      let y2 = y1 * 0.5
+      let y3 = (y1 + y4) * 0.5
+      let y5 = (height + y4) * 0.5
+      [
+        (
+          [
+            MoveTo(0.0, 0.0),
+            CurveTo(x1, 0.0, x2, y2, x2, y1),
+            CurveTo(x2, y3, x4, y4, x3, y4),
+            CurveTo(x5, y4, width, y5, width, height),
+          ],
+          PathFillNone,
+          true,
+        ),
+      ]
+    }
+    Some(Preset(CurvedConnector5, adjusts)) => {
+      // Exact ECMA-376 presetShapeDefinitions.xml guides for curvedConnector5.
+      let adj1 = adjust_fraction_unclamped(
+        context, adjusts, "adj1", 0.5, connector_id,
+      )
+      let adj2 = adjust_fraction_unclamped(
+        context, adjusts, "adj2", 0.5, connector_id,
+      )
+      let adj3 = adjust_fraction_unclamped(
+        context, adjusts, "adj3", 0.5, connector_id,
+      )
+      let x3 = width * adj1
+      let x6 = width * adj3
+      let x1 = (x3 + x6) * 0.5
+      let x2 = x3 * 0.5
+      let x4 = (x3 + x1) * 0.5
+      let x5 = (x6 + x1) * 0.5
+      let x7 = (x6 + width) * 0.5
+      let y4 = height * adj2
+      let y1 = y4 * 0.5
+      let y2 = y1 * 0.5
+      let y3 = (y1 + y4) * 0.5
+      let y5 = (height + y4) * 0.5
+      let y6 = (y5 + y4) * 0.5
+      let y7 = (y5 + height) * 0.5
+      [
+        (
+          [
+            MoveTo(0.0, 0.0),
+            CurveTo(x2, 0.0, x3, y2, x3, y1),
+            CurveTo(x3, y3, x4, y4, x1, y4),
+            CurveTo(x5, y4, x6, y6, x6, y5),
+            CurveTo(x6, y7, x7, height, width, height),
           ],
           PathFillNone,
           true,
@@ -891,6 +1012,20 @@ fn draw_shape_content(
           [([MoveTo(0.0, 0.0), LineTo(width, height)], PathFillNone, true)]
         Some(Preset(LineInv, _)) =>
           [([MoveTo(0.0, height), LineTo(width, 0.0)], PathFillNone, true)]
+        Some(
+          Preset(
+            BentConnector2
+            | BentConnector3
+            | BentConnector4
+            | BentConnector5
+            | CurvedConnector2
+            | CurvedConnector3
+            | CurvedConnector4
+            | CurvedConnector5,
+            _,
+          ),
+        ) =>
+          connector_subpaths(context, shape.geometry, width, height, shape.id)
         Some(Preset(RoundRect, adjusts)) =>
           [
             (
