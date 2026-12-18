@@ -20,6 +20,5 @@ deliberately target-parameterized so the same assertions exercise the native
 and Wasm filesystem paths.
 
 CI runs these scenarios on native and Wasm alongside the workspace tests,
-OpenXML SDK validators, and resource-boundary tests. The macOS transaction job
-also runs both acceptance targets. No Codex installation or agent permission
-probe is required to validate the Office CLI.
+OpenXML SDK validators, and resource-boundary tests. No Codex installation or
+agent permission probe is required to validate the Office CLI.
