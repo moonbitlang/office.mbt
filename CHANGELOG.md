@@ -13,6 +13,20 @@ covers changes that have landed on `main` but are not yet published.
   `Archive::copy` in place of the old `read`, `add` and `clone`. Packages that
   import core ZIP directly must opt in to that experimental package in `moon.pkg`.
 
+### moonbitlang/pagelayout [0.9.2], ooxml [0.1.7], docx2html [0.8.2], pdflite [0.4.11], pptx [0.4.2], office-lib [0.8.3], office [0.3.11]
+
+Patch releases delivering PowerPoint connector geometry and security/DoS hardening:
+
+- `pagelayout`: support `bentConnector4/5` and `curvedConnector4/5` presets and
+  `AutoShape` connector rendering; enforce ZIP read limits, SVG MIME allowlist
+  and CSS `@font-face` escaping, finite/clamped PPTX color alpha and spacing,
+  and bounded table/pagination/hairline loops.
+- `ooxml` / `docx2html` / `pptx`: enforce ZIP decompression limits, XML and
+  shape nesting depth limits, and reject non-finite percentage strings.
+- `pdflite`: enforce `Int64` SFNT table/cmap/loca/glyf bounds, reject duplicate
+  SFNT subset table tags, linearize composite glyph expansion, and align subset
+  directory offsets.
+
 ### moonbitlang/office [0.3.10]
 
 A patch release: updates `moonbitlang/pdflite` to 0.4.10 so standalone display

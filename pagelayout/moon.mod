@@ -1,6 +1,6 @@
 name = "moonbitlang/pagelayout"
 
-version = "0.9.1"
+version = "0.9.2"
 
 readme = "README.mbt.md"
 
@@ -13,11 +13,11 @@ keywords = [ "layout", "pagination", "docx", "svg", "pdf", "typesetting" ]
 description = "Paginated document layout engine: format-neutral page-model IR with SVG/PDF backends."
 
 import {
-  "moonbitlang/pptx@0.4.0",
-  "moonbitlang/ooxml@0.1.5",
+  "moonbitlang/pptx@0.4.2",
+  "moonbitlang/ooxml@0.1.7",
   "moonbitlang/x@0.5.10",
-  "moonbitlang/docx2html@0.8.1",
-  "moonbitlang/pdflite@0.4.5",
+  "moonbitlang/docx2html@0.8.2",
+  "moonbitlang/pdflite@0.4.11",
 }
 
 warnings = "+a-unused_optional_argument-unused_default_value-missing_invariant-missing_reasoning"
