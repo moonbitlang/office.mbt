@@ -1494,4 +1494,65 @@ test "inspect_page_text_blocks and apply_rich_block_edits preserve inline 0.8em 
   assert_eq(disp_blocks.length(), 2)
   assert_false(disp_blocks[0].is_multiline_paragraph)
   assert_false(disp_blocks[1].is_multiline_paragraph)
+
+  // Typst `0.68em` (`7.82pt` inside `11.5pt`) inline `raw` code spans on the
+  // same baseline must merge into ONE visual line (without skipping across
+  // intervening giant/out-of-band runs).
+  let sub_doc = @pdflite.pdf_document_empty()
+  let helv_sub = sub_doc.write_font(helv)
+  let cour_sub = sub_doc.write_font(
+    PdfFontStandard({ font: PdfCourier, encoding: PdfWinAnsiEncoding, }),
+  )
+  let sub_ops : Array[@content.PdfContentOp] = [
+    Op_BT,
+    Op_Tf(pdf_name("/F1"), 11.5),
+    Op_Tm({ a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: 58.0, f: 305.0, }),
+    Op_Tj(b"Read "),
+    Op_ET,
+    Op_BT,
+    Op_Tf(pdf_name("/F2"), 7.82),
+    Op_Tm({ a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: 88.0, f: 305.0, }),
+    Op_Tj(b"Prop"),
+    Op_ET,
+    Op_BT,
+    Op_Tf(pdf_name("/F1"), 11.5),
+    Op_Tm({ a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: 110.0, f: 305.0, }),
+    Op_Tj(b" as a type: "),
+    Op_ET,
+    Op_BT,
+    Op_Tf(pdf_name("/F2"), 7.82),
+    Op_Tm({ a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: 170.0, f: 305.0, }),
+    Op_Tj(b"theorem"),
+    Op_ET,
+    Op_BT,
+    Op_Tf(pdf_name("/F1"), 11.5),
+    Op_Tm({ a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: 206.0, f: 305.0, }),
+    Op_Tj(b" names it."),
+    Op_ET,
+  ]
+  let sub_stream = sub_doc.add_object(
+    @pdflite.pdf_content_stream_of_ops(sub_ops),
+  )
+  let sub_page = {
+    ..blank,
+    content: [PdfIndirect(sub_stream)],
+    resources: PdfDictionary([
+      (
+        pdf_name("/Font"),
+        PdfDictionary([
+          (pdf_name("/F1"), PdfIndirect(helv_sub)),
+          (pdf_name("/F2"), PdfIndirect(cour_sub)),
+        ]),
+      ),
+    ]),
+  }
+  let sub_pt = sub_doc.add_pagetree([sub_page])
+  ignore(sub_doc.add_root(sub_pt, []))
+  let sub_parsed = @pdflite.pdf_read_document_from_bytes(
+    @pdflite.pdf_write_document(sub_doc),
+  )
+  let sub_blocks = @textedit.inspect_page_text_blocks(sub_parsed, 1)
+  assert_eq(sub_blocks.length(), 1)
+  assert_eq(sub_blocks[0].spans.length(), 5)
+  assert_eq(sub_blocks[0].text, "Read Prop as a type: theorem names it.")
 }
