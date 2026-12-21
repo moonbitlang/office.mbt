@@ -1494,4 +1494,158 @@ test "inspect_page_text_blocks and apply_rich_block_edits preserve inline 0.8em 
   assert_eq(disp_blocks.length(), 2)
   assert_false(disp_blocks[0].is_multiline_paragraph)
   assert_false(disp_blocks[1].is_multiline_paragraph)
+
+  // Typst `0.68em` (`7.82pt` inside `11.5pt`) inline `raw` code spans on the
+  // same baseline must merge into ONE visual line (without skipping across
+  // intervening giant/out-of-band runs).
+  let sub_doc = @pdflite.pdf_document_empty()
+  let helv_sub = sub_doc.write_font(helv)
+  let cour_sub = sub_doc.write_font(
+    PdfFontStandard({ font: PdfCourier, encoding: PdfWinAnsiEncoding, }),
+  )
+  let sub_ops : Array[@content.PdfContentOp] = [
+    Op_BT,
+    Op_Tf(pdf_name("/F1"), 11.5),
+    Op_Tm({ a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: 58.0, f: 305.0, }),
+    Op_Tj(b"Read "),
+    Op_ET,
+    Op_BT,
+    Op_Tf(pdf_name("/F2"), 7.82),
+    Op_Tm({ a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: 88.0, f: 305.0, }),
+    Op_Tj(b"Prop"),
+    Op_ET,
+    Op_BT,
+    Op_Tf(pdf_name("/F1"), 11.5),
+    Op_Tm({ a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: 110.0, f: 305.0, }),
+    Op_Tj(b" as a type: "),
+    Op_ET,
+    Op_BT,
+    Op_Tf(pdf_name("/F2"), 7.82),
+    Op_Tm({ a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: 170.0, f: 305.0, }),
+    Op_Tj(b"theorem"),
+    Op_ET,
+    Op_BT,
+    Op_Tf(pdf_name("/F1"), 11.5),
+    Op_Tm({ a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: 206.0, f: 305.0, }),
+    Op_Tj(b" names it."),
+    Op_ET,
+  ]
+  let sub_stream = sub_doc.add_object(
+    @pdflite.pdf_content_stream_of_ops(sub_ops),
+  )
+  let sub_page = {
+    ..blank,
+    content: [PdfIndirect(sub_stream)],
+    resources: PdfDictionary([
+      (
+        pdf_name("/Font"),
+        PdfDictionary([
+          (pdf_name("/F1"), PdfIndirect(helv_sub)),
+          (pdf_name("/F2"), PdfIndirect(cour_sub)),
+        ]),
+      ),
+    ]),
+  }
+  let sub_pt = sub_doc.add_pagetree([sub_page])
+  ignore(sub_doc.add_root(sub_pt, []))
+  let sub_parsed = @pdflite.pdf_read_document_from_bytes(
+    @pdflite.pdf_write_document(sub_doc),
+  )
+  let sub_blocks = @textedit.inspect_page_text_blocks(sub_parsed, 1)
+  assert_eq(sub_blocks.length(), 1)
+  assert_eq(sub_blocks[0].spans.length(), 5)
+  assert_eq(sub_blocks[0].text, "Read Prop as a type: theorem names it.")
+}
+
+///|
+fn line_grouping_fixture(
+  ops : Array[@content.PdfContentOp],
+) -> @pdflite.PdfDocument raise {
+  let doc = @pdflite.pdf_document_empty()
+  let helv = doc.write_font(
+    PdfFontStandard({ font: PdfHelvetica, encoding: PdfWinAnsiEncoding, }),
+  )
+  let cour = doc.write_font(
+    PdfFontStandard({ font: PdfCourier, encoding: PdfWinAnsiEncoding, }),
+  )
+  let stream = doc.add_object(@pdflite.pdf_content_stream_of_ops(ops))
+  let blank = @page.pdf_page_blank(@geometry.paper_a4)
+  let page = {
+    ..blank,
+    content: [PdfIndirect(stream)],
+    resources: PdfDictionary([
+      (
+        pdf_name("/Font"),
+        PdfDictionary([
+          (pdf_name("/F1"), PdfIndirect(helv)),
+          (pdf_name("/F2"), PdfIndirect(cour)),
+        ]),
+      ),
+    ]),
+  }
+  let pt = doc.add_pagetree([page])
+  ignore(doc.add_root(pt, []))
+  @pdflite.pdf_read_document_from_bytes(@pdflite.pdf_write_document(doc))
+}
+
+///|
+fn show_at(
+  font : String,
+  size : Double,
+  x : Double,
+  y : Double,
+  text : Bytes,
+) -> Array[@content.PdfContentOp] {
+  [
+    Op_BT,
+    Op_Tf(pdf_name(font), size),
+    Op_Tm({ a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: x, f: y, }),
+    Op_Tj(text),
+    Op_ET,
+  ]
+}
+
+///|
+test "visual lines group by shared baseline regardless of font size, and keep shifted scripts and distant labels separate" {
+  // 1. A 5pt monospace span (0.43x of 11.5pt prose) on the same baseline joins
+  //    the prose line as its own styled span.
+  let tiny_code = line_grouping_fixture(
+    [
+      ..show_at("/F1", 11.5, 72.0, 700.0, b"Call "),
+      ..show_at("/F2", 5.0, 100.0, 700.0, b"f(x)"),
+      ..show_at("/F1", 11.5, 113.0, 700.0, b" now."),
+    ],
+  )
+  let tiny_lines = @textedit.inspect_page_text_lines(tiny_code, 1)
+  assert_eq(tiny_lines.length(), 1)
+  assert_eq(tiny_lines[0].text, "Call f(x) now.")
+  let tiny_blocks = @textedit.inspect_page_text_blocks(tiny_code, 1)
+  assert_eq(tiny_blocks[0].spans.length(), 3)
+  assert_eq(tiny_blocks[0].spans[0].font_size_user, 11.5)
+
+  // 2. A superscript raised off the prose baseline stays a separate line, so
+  //    rewriting the prose line never flattens it onto the baseline.
+  let superscript = line_grouping_fixture(
+    [
+      ..show_at("/F1", 11.0, 72.0, 650.0, b"E = mc"),
+      ..show_at("/F1", 7.0, 108.0, 654.5, b"2"),
+    ],
+  )
+  let sup_lines = @textedit.inspect_page_text_lines(superscript, 1)
+  assert_eq(sup_lines.length(), 2)
+  assert_eq(sup_lines[0].text, "E = mc")
+  assert_eq(sup_lines[1].text, "2")
+
+  // 3. A small label sharing the baseline of a large heading but separated by
+  //    more than 1.4x of the label's own size stays a separate line.
+  let heading_label = line_grouping_fixture(
+    [
+      ..show_at("/F1", 24.0, 72.0, 600.0, b"Title"),
+      ..show_at("/F1", 9.0, 160.0, 600.0, b"p. 3"),
+    ],
+  )
+  let hl_lines = @textedit.inspect_page_text_lines(heading_label, 1)
+  assert_eq(hl_lines.length(), 2)
+  assert_eq(hl_lines[0].text, "Title")
+  assert_eq(hl_lines[1].text, "p. 3")
 }

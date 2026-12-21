@@ -980,8 +980,16 @@ fn materialize_visual_line_group(
   let mut bbox = first_run.bbox
   let mut first_op = first_run.first_op
   let mut last_op = first_run.last_op
+  let score_dom = (r : IndexedRun) => {
+    let c = non_space_char_count(r.text)
+    if c > 0 && !r.font_profile.is_monospace {
+      c + 1000
+    } else {
+      c
+    }
+  }
   let mut dominant_idx = 0
-  let mut dominant_chars = non_space_char_count(first_run.text)
+  let mut dominant_score = score_dom(first_run)
   for r_idx, run in group {
     if r_idx > 0 {
       let prev = group[r_idx - 1]
@@ -1028,9 +1036,9 @@ fn materialize_visual_line_group(
           })
         }
       }
-      let cnt = non_space_char_count(run.text)
-      if cnt > dominant_chars {
-        dominant_chars = cnt
+      let sc = score_dom(run)
+      if sc > dominant_score {
+        dominant_score = sc
         dominant_idx = r_idx
       }
     }
@@ -1114,9 +1122,13 @@ fn merge_runs_into_visual_lines(
         0.035 {
         continue
       }
-      let max_fs = anchor.font_size_user.max(run.font_size_user)
+      // Group runs by shared baseline only (as pdfminer and MuPDF do): a font
+      // size, family, or colour change starts a new styled span, never a new
+      // line. The tolerance scales with the SMALLER run so baseline-shifted
+      // superscripts and subscripts stay out of the line instead of being
+      // flattened onto the prose baseline when the line is rewritten.
       let min_fs = anchor.font_size_user.min(run.font_size_user)
-      if max_fs <= 0.0 || min_fs < max_fs * 0.72 {
+      if min_fs <= 0.0 {
         continue
       }
       let cos_a = @math.cos(anchor.baseline_angle_rad)
@@ -1124,7 +1136,7 @@ fn merge_runs_into_visual_lines(
       let dx = run.baseline_origin.x - anchor.baseline_origin.x
       let dy = run.baseline_origin.y - anchor.baseline_origin.y
       let perp = (-dx * sin_a + dy * cos_a).abs()
-      if perp <= max_fs * 0.22 {
+      if perp <= min_fs * 0.25 {
         matched_band = Some(b_idx)
         break
       }
@@ -1137,6 +1149,10 @@ fn merge_runs_into_visual_lines(
   for band in bands {
     let cos_a = @math.cos(band.anchor.baseline_angle_rad)
     let sin_a = @math.sin(band.anchor.baseline_angle_rad)
+    let band_orders : Map[Int32, Bool] = Map([])
+    for r in band.runs {
+      band_orders[r.run_order] = true
+    }
     let sorted = band.runs.copy()
     sorted.sort_by((a, b) => {
       let (a_lo, _) = rect_proj_range(a.bbox, cos_a, sin_a)
@@ -1160,11 +1176,30 @@ fn merge_runs_into_visual_lines(
       let prev = cur_group[cur_group.length() - 1]
       let (cand_min_u, cand_max_u) = rect_proj_range(cand.bbox, cos_a, sin_a)
       let max_fs = prev.font_size_user.max(cand.font_size_user)
+      let min_fs = prev.font_size_user.min(cand.font_size_user)
       let prev_span = (prev_max_u - prev_min_u).max(0.0)
       let not_overstrike = prev_span <= 0.01 ||
         cand_min_u >= prev_min_u + prev_span * 0.45
       let gap = cand_min_u - group_max_u
-      if not_overstrike && gap >= -max_fs * 0.30 && gap <= max_fs * 1.40 {
+      let y_lo = prev.bbox.min_y.min(cand.bbox.min_y)
+      let y_hi = prev.bbox.max_y.max(cand.bbox.max_y)
+      let has_intervening = raw_runs
+        .iter()
+        .any(other => {
+          !band_orders.contains(other.run_order) &&
+          other.stream_idx == prev.stream_idx &&
+          other.in_form == prev.in_form &&
+          other.bbox.max_y > y_lo + 0.5 &&
+          other.bbox.min_y < y_hi - 0.5 &&
+          ({
+            let (o_lo, o_hi) = rect_proj_range(other.bbox, cos_a, sin_a)
+            o_hi > group_max_u - 0.5 && o_lo < cand_min_u + 0.5
+          })
+        })
+      if not_overstrike &&
+        !has_intervening &&
+        gap >= -max_fs * 0.30 &&
+        gap <= min_fs * 1.40 {
         cur_group.push(cand)
         prev_min_u = cand_min_u
         prev_max_u = cand_max_u
