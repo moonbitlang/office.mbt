@@ -13,6 +13,22 @@ covers changes that have landed on `main` but are not yet published.
   `Archive::copy` in place of the old `read`, `add` and `clone`. Packages that
   import core ZIP directly must opt in to that experimental package in `moon.pkg`.
 
+### moonbitlang/office [0.3.12]
+
+A patch release: updates `moonbitlang/pdflite` to 0.4.12 so `office pdf text
+inspect` keeps mixed prose and inline-code fragments on one visual line.
+
+### moonbitlang/pdflite [0.4.12]
+
+A patch release: no API changes.
+
+- `inspect_page_text_lines` and `inspect_page_text_blocks` group text runs into
+  visual lines by shared baseline only. A font size, family, or colour change
+  now starts a new styled span instead of a new line, so inline code at about
+  `0.68x` of the prose size (as emitted by Typst) stays on its prose line.
+- Baseline-shifted superscripts and subscripts, and small labels far from a
+  large heading on the same baseline, remain separate lines.
+
 ### moonbitlang/pagelayout [0.9.2], ooxml [0.1.7], docx2html [0.8.2], pdflite [0.4.11], pptx [0.4.2], office-lib [0.8.3], office [0.3.11]
 
 Patch releases delivering PowerPoint connector geometry and security/DoS hardening:
