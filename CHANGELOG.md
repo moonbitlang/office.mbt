@@ -13,6 +13,15 @@ covers changes that have landed on `main` but are not yet published.
   `Archive::copy` in place of the old `read`, `add` and `clone`. Packages that
   import core ZIP directly must opt in to that experimental package in `moon.pkg`.
 
+### moonbitlang/pdflite [0.4.13]
+
+- `textedit.inspect_page_text_layout` returns editable blocks, physical line
+  text and per-span UTF-16 caret positions in one pass.
+- `textedit.prepare_rich_block` and `PreparedRichBlock::preview` reuse the
+  original page index across drafts. Each preview returns a renderable page
+  and layout for the edited text. Shared text positioning and Form XObjects
+  can require full-page inspection.
+
 ### moonbitlang/office [0.3.12]
 
 A patch release: updates `moonbitlang/pdflite` to 0.4.12 so `office pdf text
