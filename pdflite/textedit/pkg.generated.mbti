@@ -19,7 +19,11 @@ pub fn infer_font_weight_from_name(String, Bool) -> Int32
 
 pub fn inspect_page_text_blocks(@pdflite.PdfDocument, Int32) -> Array[EditableTextBlock] raise PdfTextEditError
 
+pub fn inspect_page_text_layout(@pdflite.PdfDocument, Int32) -> Array[TextBlockLayout] raise PdfTextEditError
+
 pub fn inspect_page_text_lines(@pdflite.PdfDocument, Int32) -> Array[EditableTextLine] raise PdfTextEditError
+
+pub fn prepare_rich_block(@pdflite.PdfDocument, EditableTextBlock) -> PreparedRichBlock raise PdfTextEditError
 
 pub fn resolve_text_edit_target(@pdflite.PdfDocument, Int32, TextEditTarget, expected_text~ : String) -> EditableTextLine raise PdfTextEditError
 
@@ -157,6 +161,18 @@ pub(all) struct PdfTextEdit {
   replacement_text : String
   style_override : TextStyleOverride?
   shift_trailing_in_line : Bool
+}
+
+pub struct PreparedRichBlock {
+  // private fields
+}
+pub fn PreparedRichBlock::preview(Self, ArrayView[PdfRichSegment], fonts~ : FontResolver) -> (@pdflite.PdfDocument, Array[TextBlockLayout]) raise PdfTextEditError
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TextBlockLayout {
+  block : EditableTextBlock
+  line_texts : Array[String]
+  carets : Array[Array[(Int32, Double)]]
 }
 
 #derive(Eq, @debug.Debug, @json.ToJson)

@@ -819,9 +819,9 @@ fn commit_dirty_page_streams(
   while idx >= 0 {
     if dirty_streams.contains(idx) {
       let stream = page_index.streams[idx]
-      let serialized = @pdflite.pdf_content_stream_of_ops(stream.ops)
       match stream.owner {
         FormInvocation(parent_stream_idx~, do_op_index~, form_stream~) => {
+          let serialized = @pdflite.pdf_content_stream_of_ops(stream.ops)
           let new_bytes = serialized.stream_bytes()
           let mut dict = form_stream.dictionary.deep_copy()
           dict = dict.remove_dict_entry(pdf_key("/Filter"))
@@ -894,6 +894,17 @@ pub fn apply_text_edits(
       page_indices[edit.page] = build_page_index(doc, pages, edit.page)
     }
   }
+  apply_indexed_text_edits(doc, pages, page_indices, edits, fonts)
+}
+
+///|
+fn apply_indexed_text_edits(
+  doc : @pdflite.PdfDocument,
+  pages : Array[@page.PdfPage],
+  page_indices : Map[Int32, PageIndex],
+  edits : ArrayView[PdfTextEdit],
+  fonts : FontResolver,
+) -> (@pdflite.PdfDocument, Array[AppliedTextEdit]) raise PdfTextEditError {
   // 1. Resolve all targets and reject overlapping edits on the same visual line
   let resolved_edits : Array[(Int32, PdfTextEdit, ResolvedLineSlice)] = Array(
     capacity=edits.length(),

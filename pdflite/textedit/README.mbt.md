@@ -53,6 +53,16 @@ test "inspect and edit a text span in place" {
   let lines = @textedit.inspect_page_text_lines(parsed, 1)
   assert_eq(lines.length(), 1)
   assert_eq(lines[0].text, "Version 2025")
+  let layout = @textedit.inspect_page_text_layout(parsed, 1)[0]
+  let session = @textedit.prepare_rich_block(parsed, layout.block)
+  for text in ["Version 2", "Version 2026"] {
+    let (_, draft) = session.preview(
+      [{ span_index: Some(0), text, }],
+      fonts=@textedit.FontResolver::none(),
+    )
+    assert_eq(draft[0].block.text, text)
+    assert_eq(draft[0].carets[0].last().unwrap().0, text.length())
+  }
   let (updated, _) = @textedit.apply_text_edits(
     parsed,
     [
@@ -77,6 +87,14 @@ test "inspect and edit a text span in place" {
 
 ## Package Notes
 
+- For interactive editing, call `prepare_rich_block` once when focusing a
+  block. Pass the full set of replacement segments to each `preview` call.
+  Render page 1 of the returned document. Layout candidates cover just the
+  affected text when possible, and may be empty after deletion. Shared text
+  positioning and Form XObjects can require full-page inspection.
+- Save against the original document with `apply_rich_block_edits`, using
+  the original block's `line_ids` and the layout's `line_texts`. Discard the
+  session after saving. Preview IDs belong to the temporary layout only.
 - `inspect_page_text_lines` extracts single-line logical text spans in Page User
   Space without merging across wide horizontal column gaps (`> 1.5em`).
 - `resolve_text_edit_target` validates a line or sub-span selector against

@@ -698,22 +698,13 @@ pub fn apply_rich_block_edits(
   }
   let pages = doc.pages_of_pagetree() catch { err => raise Pdf(err) }
   let page_indices : Map[Int32, PageIndex] = Map([])
-  let page_blocks_map : Map[Int32, Array[IndexedBlock]] = Map([])
   for edit in edits {
     if !page_indices.contains(edit.page) {
-      let idx = build_page_index(doc, pages, edit.page)
-      page_indices[edit.page] = idx
-      page_blocks_map[edit.page] = build_page_blocks(idx)
+      page_indices[edit.page] = build_page_index(doc, pages, edit.page)
     }
   }
-  // Fast path check: if EVERY edit is a single-line block without wrapping and
-  // maps 1:1 to the block's inspected `spans`, delegate only the changed span
-  // slices directly to `apply_text_edits` so untouched spans stay byte-for-byte
-  // untouched in the PDF content stream.
-  let mut all_surgical_single_line = true
-  let surgical_edits : Array[PdfTextEdit] = []
-  let noop_reports : Array[(Int32, AppliedTextEdit)] = []
-  for order, edit in edits {
+  let resolved : Array[(PdfRichBlockEdit, IndexedBlock)] = []
+  for edit in edits {
     if edit.line_ids.is_empty() {
       raise TargetNotFound(page=edit.page, expected="")
     }
@@ -745,13 +736,33 @@ pub fn apply_rich_block_edits(
       }
       resolved_line_indices.push(l_idx)
     }
-    if resolved_line_indices.length() == 1 && edit.wrap_width_user is None {
-      let temp_block = materialize_indexed_block(
-        edit.page,
-        p_index.lines,
-        resolved_line_indices,
-      )
-      let orig_spans = temp_block.public_block.spans
+    let block = materialize_indexed_block(
+      edit.page,
+      p_index.lines,
+      resolved_line_indices,
+    )
+    resolved.push((edit, block))
+  }
+  apply_indexed_rich_edits(doc, pages, page_indices, resolved, fonts)
+}
+
+///|
+fn apply_indexed_rich_edits(
+  doc : @pdflite.PdfDocument,
+  pages : Array[@page.PdfPage],
+  page_indices : Map[Int32, PageIndex],
+  resolved : ArrayView[(PdfRichBlockEdit, IndexedBlock)],
+  fonts : FontResolver,
+) -> (@pdflite.PdfDocument, Array[AppliedTextEdit]) raise PdfTextEditError {
+  // In a batch of unwrapped single lines with matching spans, rewrite only
+  // the changed slices and leave other spans byte-for-byte intact.
+  let mut all_surgical_single_line = true
+  let surgical_edits : Array[PdfTextEdit] = []
+  let noop_reports : Array[(Int32, AppliedTextEdit)] = []
+  for order, pair in resolved {
+    let (edit, block) = pair
+    if block.line_indices.length() == 1 && edit.wrap_width_user is None {
+      let orig_spans = block.public_block.spans
       if edit.segments.length() == orig_spans.length() {
         let mut exact_mapping = true
         for k, seg in edit.segments {
@@ -786,8 +797,8 @@ pub fn apply_rich_block_edits(
                 {
                   page: edit.page,
                   line_id: edit.line_ids[0],
-                  old_bbox: temp_block.public_block.bbox,
-                  new_bbox: temp_block.public_block.bbox,
+                  old_bbox: block.public_block.bbox,
+                  new_bbox: block.public_block.bbox,
                   reused_original_glyphs: orig_spans.fold(init=0, (acc, s) => {
                     acc + s.text.length()
                   }),
@@ -807,7 +818,9 @@ pub fn apply_rich_block_edits(
     if surgical_edits.is_empty() {
       return (doc, [ for p in noop_reports => p.1 ])
     }
-    return apply_text_edits(doc, surgical_edits, fonts~)
+    return apply_indexed_text_edits(
+      doc, pages, page_indices, surgical_edits, fonts,
+    )
   }
 
   // General multi-span / multi-line reflow rewrite engine
@@ -865,37 +878,19 @@ pub fn apply_rich_block_edits(
       Array[String], // used_fb_names
     ),
   ] = []
-  for order, edit in edits {
+  for order, pair in resolved {
+    let (edit, iblock) = pair
     let p_index = page_indices[edit.page]
-    let resolved_line_indices : Array[Int32] = []
-    for lid in edit.line_ids {
+    for i, lid in edit.line_ids {
       let lkey = "\{edit.page}:\{lid}"
       if claimed_lines.contains(lkey) {
         raise OverlappingEditsOnLine(page=edit.page, line_id=lid)
       }
       claimed_lines[lkey] = true
-      let mut found : Int32? = None
-      for i, l in p_index.lines {
-        if l.public_line.line_id == lid {
-          found = Some(i)
-          break
-        }
-      }
-      guard found is Some(l_idx) else {
-        raise TargetNotFound(page=edit.page, expected=lid)
-      }
-      let line = p_index.lines[l_idx]
-      if line.stream_idx !=
-        p_index.lines[resolved_line_indices.get(0).unwrap_or(l_idx)].stream_idx {
+      if p_index.lines[iblock.line_indices[i]].stream_idx != iblock.stream_idx {
         raise NotEditable(ReadOnlyVerticalOrDegenerateMatrix)
       }
-      resolved_line_indices.push(l_idx)
     }
-    let iblock = materialize_indexed_block(
-      edit.page,
-      p_index.lines,
-      resolved_line_indices,
-    )
     let first_line = p_index.lines[iblock.line_indices[0]]
     let default_run = dominant_prose_run(first_line)
     let all_block_runs : Array[IndexedRun] = []
