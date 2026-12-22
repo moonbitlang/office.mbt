@@ -500,14 +500,36 @@ test "shared Form XObject uses Copy-on-Write so editing page 1 leaves page 2 unt
   let form_num = doc.add_object(
     @syntax.pdf_stream(form_dict, StreamGot(raw_form_bytes)),
   )
+  // The page and the Form each define /F1. Only the page's font maps the
+  // two CID strings to CJK characters, so the TJ gap must not add a space.
+  let (page_font, enc) = doc.embed_cid_font_subset(
+    make_synthetic_ttf("TestSongtiSC-Regular", [('甲', 1000), ('乙', 1000)]),
+    basefont_name="TestSongtiSC-Regular",
+    ['甲'.to_int(), '乙'.to_int()],
+  )
   let page_res = @syntax.PdfObject::PdfDictionary([
+    (
+      pdf_name("/Font"),
+      PdfDictionary([(pdf_name("/F1"), PdfIndirect(page_font))]),
+    ),
     (
       pdf_name("/XObject"),
       PdfDictionary([(pdf_name("/Fm1"), PdfIndirect(form_num))]),
     ),
   ])
   let invoke_stream_1 = doc.add_object(
-    @pdflite.pdf_content_stream_of_ops([Op_Do(pdf_name("/Fm1"))]),
+    @pdflite.pdf_content_stream_of_ops([
+      Op_BT,
+      Op_Tf(pdf_name("/F1"), 14.0),
+      Op_Td(50.0, 700.0),
+      Op_TJ(PdfArray([
+        PdfString(enc.encode_bytes('甲'.to_int()).unwrap().0),
+        PdfReal(-250.0),
+        PdfString(enc.encode_bytes('乙'.to_int()).unwrap().0),
+      ])),
+      Op_ET,
+      Op_Do(pdf_name("/Fm1")),
+    ]),
   )
   let invoke_stream_2 = doc.add_object(
     @pdflite.pdf_content_stream_of_ops([Op_Do(pdf_name("/Fm1"))]),
@@ -529,9 +551,10 @@ test "shared Form XObject uses Copy-on-Write so editing page 1 leaves page 2 unt
     @pdflite.pdf_write_document(doc),
   )
   let p1_lines = @textedit.inspect_page_text_lines(base_doc, 1)
-  assert_eq(p1_lines.length(), 1)
-  assert_true(p1_lines[0].in_form_xobject)
-  assert_eq(p1_lines[0].text, "Shared Header v1")
+  assert_eq(p1_lines.length(), 2)
+  let header = p1_lines.iter().find_first(l => l.in_form_xobject).unwrap()
+  assert_eq(header.text, "Shared Header v1")
+  assert_true(p1_lines.any(l => !l.in_form_xobject && l.text == "甲乙"))
   let second = @textedit.inspect_page_text_blocks(base_doc, 2)[0]
   let session = @textedit.prepare_rich_block(base_doc, second)
   for text in ["First draft", "Second draft"] {
@@ -549,7 +572,7 @@ test "shared Form XObject uses Copy-on-Write so editing page 1 leaves page 2 unt
     [
       {
         page: 1,
-        target: ByLineId(line_id=p1_lines[0].line_id, char_range=None),
+        target: ByLineId(line_id=header.line_id, char_range=None),
         expected_text: "Shared Header v1",
         replacement_text: "Page 1 Custom Header v2",
         style_override: None,
@@ -563,7 +586,8 @@ test "shared Form XObject uses Copy-on-Write so editing page 1 leaves page 2 unt
   )
   let after_p1 = @textedit.inspect_page_text_lines(reparsed, 1)
   let after_p2 = @textedit.inspect_page_text_lines(reparsed, 2)
-  assert_eq(after_p1[0].text, "Page 1 Custom Header v2")
+  assert_true(after_p1.any(l => l.text == "Page 1 Custom Header v2"))
+  assert_true(after_p1.any(l => l.text == "甲乙"))
   assert_eq(after_p2[0].text, "Shared Header v1")
 }
 

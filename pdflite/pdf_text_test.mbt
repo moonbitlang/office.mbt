@@ -115,6 +115,7 @@ test "PdfTextExtractor codepoints_of_text keeps ToUnicode first match and fallba
           (65, text_core_bytes_for_test([0x00, 0x41])),
           (65, text_core_bytes_for_test([0x00, 0x42])),
           (66, text_core_bytes_for_test([0xD8, 0x00])),
+          (68, text_core_bytes_for_test([0x00, 0x66, 0x00, 0x69])),
         ]),
       }),
       fontmetrics: None,
@@ -127,6 +128,9 @@ test "PdfTextExtractor codepoints_of_text keeps ToUnicode first match and fallba
   )
   @test.assert_eq(extractor.charcode_of_codepoint(0x41), Some(65))
   @test.assert_eq(extractor.charcode_of_codepoint(0x42), Some(65))
+  let decode = extractor.codepoint_decoder()
+  @test.assert_eq(try! decode(b"ABCD"), [0x41, 66, 67, 0x66, 0x69])
+  @test.assert_eq(try! decode(b"DA"), [0x66, 0x69, 0x41])
 }
 
 ///|

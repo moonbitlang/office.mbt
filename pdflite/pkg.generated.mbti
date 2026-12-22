@@ -3970,6 +3970,7 @@ pub(all) struct PdfTextExtractor {
   font : PdfFont
 }
 pub fn PdfTextExtractor::charcode_of_codepoint(Self, Int32) -> Int32?
+pub fn PdfTextExtractor::codepoint_decoder(Self) -> (BytesView) -> Array[Int32] raise @core.PdfError
 pub fn PdfTextExtractor::codepoints_of_text(Self, BytesView) -> Array[Int32] raise @core.PdfError
 #deprecated
 pub fn PdfTextExtractor::equal(Self, Self) -> Bool
