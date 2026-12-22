@@ -315,6 +315,16 @@ test "multi-column TJ and relative Td lines preserve T_lm left margin and table 
   assert_eq(before[2].text, "Next row margin")
   let orig_col2_x = before[1].bbox.min_x
   let orig_row2_x = before[2].bbox.min_x
+  let layout = @textedit.inspect_page_text_layout(doc, 1)
+  assert_eq(layout[0].carets[0].map(p => p.0), [0, 1, 2, 3, 4, 5, 6])
+  let prepared = @textedit.prepare_rich_block(doc, layout[0].block)
+  let (preview, candidates) = prepared.preview(
+    [{ span_index: Some(0), text: "Part A", }],
+    fonts=@textedit.FontResolver::none(),
+  )
+  // Both columns share a TJ array. The neighboring column needs inspection.
+  assert_eq(candidates, @textedit.inspect_page_text_layout(preview, 1))
+  assert_eq(candidates[1].block.text, "100.00")
   let (edited_doc, _) = @textedit.apply_text_edits(
     doc,
     [
@@ -522,6 +532,18 @@ test "shared Form XObject uses Copy-on-Write so editing page 1 leaves page 2 unt
   assert_eq(p1_lines.length(), 1)
   assert_true(p1_lines[0].in_form_xobject)
   assert_eq(p1_lines[0].text, "Shared Header v1")
+  let second = @textedit.inspect_page_text_blocks(base_doc, 2)[0]
+  let session = @textedit.prepare_rich_block(base_doc, second)
+  for text in ["First draft", "Second draft"] {
+    let (preview, layouts) = session.preview(
+      [{ span_index: Some(0), text, }],
+      fonts=@textedit.FontResolver::none(),
+    )
+    assert_eq(preview.pages_of_pagetree().length(), 1)
+    assert_eq(layouts[0].block.text, text)
+    assert_eq(layouts, @textedit.inspect_page_text_layout(preview, 1))
+  }
+  assert_eq(@textedit.inspect_page_text_blocks(base_doc, 2)[0], second)
   let (edited_doc, _) = @textedit.apply_text_edits(
     base_doc,
     [
@@ -543,6 +565,58 @@ test "shared Form XObject uses Copy-on-Write so editing page 1 leaves page 2 unt
   let after_p2 = @textedit.inspect_page_text_lines(reparsed, 2)
   assert_eq(after_p1[0].text, "Page 1 Custom Header v2")
   assert_eq(after_p2[0].text, "Shared Header v1")
+}
+
+///|
+test "prepared drafts start from the same page after errors and preserve soft wrap carets" {
+  let ops : Array[@content.PdfContentOp] = [
+    Op_BT,
+    Op_Tf(pdf_name("/F1"), 12.0),
+    Op_Td(72.0, 745.0),
+    Op_Tj(b"Header"),
+    Op_Td(0.0, -45.0),
+    Op_Tj(b"A long first line that wraps before"),
+    Op_Td(0.0, -16.0),
+    Op_Tj(b"the last few words."),
+    Op_Td(0.0, -84.0),
+    Op_Tj(b"Footer"),
+    Op_ET,
+  ]
+  let doc = build_single_page_pdf_with_helvetica(ops)
+  let original = @textedit.inspect_page_text_layout(doc, 1)
+  let target = original[1]
+  assert_eq(target.line_texts, [
+    "A long first line that wraps before", "the last few words.",
+  ])
+  assert_eq(target.block.spans[0].text, target.line_texts[0] + " ")
+  assert_eq(target.carets[0].last().unwrap().0, target.line_texts[0].length())
+  let fonts = @textedit.FontResolver::none()
+  let prepared = @textedit.prepare_rich_block(doc, target.block)
+  let draft = (text : String) => {
+    prepared.preview([{ span_index: Some(0), text, }], fonts~)
+  }
+  let (first, _) = draft("Shorter")
+  try draft("中文") catch {
+    FallbackGlyphMissing(..) => ()
+    other => fail("unexpected error: \{Repr(other)}")
+  } noraise {
+    _ => fail("expected missing font")
+  }
+  let (_, empty) = draft("")
+  assert_true(empty.is_empty())
+  let (last, candidates) = draft("Shorter")
+  let page = @textedit.inspect_page_text_layout(last, 1)
+  assert_eq(page.map(b => b.block.text), ["Header", "Shorter", "Footer"])
+  assert_eq(candidates.length(), 1)
+  assert_eq(candidates[0].carets, page[1].carets)
+  assert_eq(@textedit.inspect_page_text_layout(first, 1), page)
+  assert_eq(@textedit.inspect_page_text_layout(doc, 1), original)
+  try @textedit.prepare_rich_block(last, target.block) catch {
+    TextMismatch(..) | TargetNotFound(..) => ()
+    other => fail("unexpected error: \{Repr(other)}")
+  } noraise {
+    _ => fail("expected stale block rejection")
+  }
 }
 
 ///|
@@ -1398,6 +1472,26 @@ test "inspect_page_text_blocks and apply_rich_block_edits preserve inline 0.8em 
   // keeps `theorem` in `8.8pt` bright-white `FiraCode-Regular`!
   let after_blocks = @textedit.inspect_page_text_blocks(reparsed, 1)
   assert_eq(after_blocks.length(), 3)
+  let prepared = @textedit.prepare_rich_block(parsed, blocks[0])
+  // The stop before 只 is one narrow space and seven full-width glyphs
+  // from the start of the final CJK span on the first line.
+  let layout = @textedit.inspect_page_text_layout(parsed, 1)[0]
+  let (offset, x) = layout.carets[4][8]
+  assert_eq(offset, " 给它命名；内核".length())
+  assert_true((x - blocks[0].spans[4].bbox.min_x - 7.3 * 11.0).abs() < 0.001)
+  let (preview, candidates) = prepared.preview(b0_segments, fonts=resolver)
+  let saved = @textedit.inspect_page_text_layout(reparsed, 1)
+  assert_eq(candidates.length(), 1)
+  assert_eq(candidates[0], saved[0])
+  assert_eq(@textedit.inspect_page_text_blocks(preview, 1), after_blocks)
+  let appended = b0_segments.copy()
+  appended[5] = { ..appended[5], text: appended[5].text + "1", }
+  let (next, changed) = prepared.preview(appended, fonts=resolver)
+  let reopened = @pdflite.pdf_read_document_from_bytes(
+    @pdflite.pdf_write_document(next),
+  )
+  assert_eq(changed[0], @textedit.inspect_page_text_layout(reopened, 1)[0])
+  assert_eq(changed[0].block.text, candidates[0].block.text + "1")
   assert_true(after_blocks[0].is_multiline_paragraph)
   assert_eq(
     after_blocks[0].text,

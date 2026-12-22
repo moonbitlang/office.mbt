@@ -544,8 +544,15 @@ fn index_stream_recursive(
   initial_cs_comps : Array[Double],
   depth : Int32,
   flow_counter : Ref[Int32],
+  window? : (Int32, Int32, Int32),
 ) -> Unit raise @core.PdfError {
   let ops = doc.parse_content_ops_with_resources(resources, raw_stream_objs)
+  // Keep the serialized precision used by renderers. If serialization changed
+  // operator boundaries, index the whole page instead.
+  let (first, stop) = match window {
+    Some((start, tail, count)) if ops.length() == count => (start, count - tail)
+    _ => (0, ops.length())
+  }
   let stream_idx = streams.length()
   let in_form = !(owner is PageRoot)
   streams.push({ owner, resources, ops, })
@@ -760,6 +767,13 @@ fn index_stream_recursive(
     }
   }
   for op_index, op in ops {
+    if op_index >= stop {
+      break
+    }
+    // Replay state changes before the block, without decoding unrelated glyphs.
+    if op_index < first && op is (Op_Tj(_) | Op_TJ(_)) {
+      continue
+    }
     match op {
       Op_q => {
         flush()
@@ -1247,7 +1261,16 @@ fn build_page_index(
   if page_number < 1 || page_number > pages.length() {
     raise PageOutOfRange(page_number)
   }
-  let page = pages[page_number - 1]
+  index_page(doc, pages[page_number - 1], page_number)
+}
+
+///|
+fn index_page(
+  doc : @pdflite.PdfDocument,
+  page : @page.PdfPage,
+  page_number : Int32,
+  window? : (Int32, Int32, Int32),
+) -> PageIndex raise PdfTextEditError {
   let streams : Array[IndexedStream] = []
   let all_runs : Array[IndexedRun] = []
   let flow_counter = Ref::{ val: 1, }
@@ -1272,6 +1295,7 @@ fn build_page_index(
     [],
     0,
     flow_counter,
+    window?,
   ) catch {
     err => raise Pdf(err)
   }
