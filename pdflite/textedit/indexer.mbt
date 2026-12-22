@@ -455,7 +455,7 @@ fn flush_pending_run(
   if pending.is_empty() {
     return
   }
-  guard active_font is Some({name: f_name, obj: f_obj, parsed: font, ..}) else {
+  guard active_font is Some({ name: f_name, obj: f_obj, parsed: font, .. }) else {
     pending.clear()
     return
   }
@@ -611,7 +611,7 @@ fn index_stream_recursive(
     tj_elem_index : Int32,
     bytes : Bytes,
   ) => {
-    guard active_font is Some({parsed: font, decode, ..}) else { return }
+    guard active_font is Some({ parsed: font, decode, .. }) else { return }
     let spans = font.text_charcode_spans(bytes) catch {
       _ => {
         if pending.is_empty() {

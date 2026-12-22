@@ -522,11 +522,13 @@ test "shared Form XObject uses Copy-on-Write so editing page 1 leaves page 2 unt
       Op_BT,
       Op_Tf(pdf_name("/F1"), 14.0),
       Op_Td(50.0, 700.0),
-      Op_TJ(PdfArray([
-        PdfString(enc.encode_bytes('甲'.to_int()).unwrap().0),
-        PdfReal(-250.0),
-        PdfString(enc.encode_bytes('乙'.to_int()).unwrap().0),
-      ])),
+      Op_TJ(
+        PdfArray([
+          PdfString(enc.encode_bytes('甲'.to_int()).unwrap().0),
+          PdfReal(-250.0),
+          PdfString(enc.encode_bytes('乙'.to_int()).unwrap().0),
+        ]),
+      ),
       Op_ET,
       Op_Do(pdf_name("/Fm1")),
     ]),
