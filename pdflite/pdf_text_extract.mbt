@@ -40,10 +40,9 @@ fn PdfTextExtractor::pdf_text_external_cmap_codepoints_of_text(
 ///|
 fn PdfTextExtractor::pdf_text_tounicode_codepoints_of_text(
   self : PdfTextExtractor,
-  tounicode : ArrayView[(Int32, @core.PdfBytes)],
+  lookup : @hashmap.HashMap[Int32, Array[Int32]],
   text : BytesView,
 ) -> Array[Int32] raise @core.PdfError {
-  let lookup = pdf_text_tounicode_codepoints_lookup_map(tounicode)
   let output : Array[Int32] = Array(capacity=text.length())
   for code in self.font.pdf_text_charcodes_of_text(text) {
     match lookup.get(code) {
@@ -84,7 +83,10 @@ pub fn PdfTextExtractor::codepoints_of_text(
 ) -> Array[Int32] raise @core.PdfError {
   match self.font.pdf_text_tounicode() {
     Some(tounicode) =>
-      self.pdf_text_tounicode_codepoints_of_text(tounicode, text)
+      self.pdf_text_tounicode_codepoints_of_text(
+        pdf_text_tounicode_codepoints_lookup_map(tounicode),
+        text,
+      )
     None =>
       match self.font {
         PdfFontCIDKeyed(font) =>
@@ -96,6 +98,22 @@ pub fn PdfTextExtractor::codepoints_of_text(
         _ => self.pdf_text_regular_codepoints_of_text(text)
       }
   }
+}
+
+///|
+/// Decode multiple text strings using the same font. The returned function
+/// builds the ToUnicode lookup on first use and reuses it for subsequent calls.
+/// Create a new decoder if the font's mapping changes.
+pub fn PdfTextExtractor::codepoint_decoder(
+  self : PdfTextExtractor,
+) -> (BytesView) -> Array[Int32] raise @core.PdfError {
+  guard self.font.pdf_text_tounicode() is Some(entries) else {
+    return text => self.codepoints_of_text(text)
+  }
+  let lookup = @lazy.Lazy(() => {
+    pdf_text_tounicode_codepoints_lookup_map(entries)
+  })
+  text => self.pdf_text_tounicode_codepoints_of_text(lookup.force(), text)
 }
 
 ///|

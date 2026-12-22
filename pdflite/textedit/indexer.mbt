@@ -25,6 +25,14 @@ priv struct IndexedStream {
 }
 
 ///|
+priv struct StreamFont {
+  name : @core.PdfName
+  obj : @syntax.PdfObject
+  parsed : @pdflite.PdfFont
+  decode : (BytesView) -> Array[Int32] raise @core.PdfError
+}
+
+///|
 priv enum AtomSource {
   RealChar(op_index~ : Int32, tj_elem_index~ : Int32, start_byte~ : Int32)
   VirtualSpace(op_index~ : Int32, tj_elem_index~ : Int32)
@@ -431,9 +439,7 @@ fn flush_pending_run(
   stream_idx : Int32,
   in_form : Bool,
   flow_chain_id : Int32,
-  font_res_name : @core.PdfName?,
-  font_obj : @syntax.PdfObject?,
-  parsed_font : @pdflite.PdfFont?,
+  active_font : StreamFont?,
   font_size_local : Double,
   horizontal_scaling : Double,
   character_spacing : Double,
@@ -449,9 +455,7 @@ fn flush_pending_run(
   if pending.is_empty() {
     return
   }
-  guard font_res_name is Some(f_name) &&
-    font_obj is Some(f_obj) &&
-    parsed_font is Some(font) else {
+  guard active_font is Some({name: f_name, obj: f_obj, parsed: font, ..}) else {
     pending.clear()
     return
   }
@@ -565,10 +569,8 @@ fn index_stream_recursive(
   let mut text_state = @pdflite.pdf_content_initial_operator_state(
       0.0, 0.0, 1000.0, 1000.0,
     ).text_state
-  let mut active_font_name : @core.PdfName? = None
-  let mut active_font_obj : @syntax.PdfObject? = None
-  let mut active_font : @pdflite.PdfFont? = None
-  let font_cache : Map[String, (@syntax.PdfObject, @pdflite.PdfFont)] = Map([])
+  let mut active_font : StreamFont? = None
+  let font_cache : Map[Bytes, StreamFont?] = Map([])
   let pending : Array[PendingAtom] = []
   let mut line_start_tm = @geometry.transform_identity_matrix
   let mut line_start_tlm = @geometry.transform_identity_matrix
@@ -584,8 +586,6 @@ fn index_stream_recursive(
       stream_idx,
       in_form,
       current_flow_id,
-      active_font_name,
-      active_font_obj,
       active_font,
       text_state.font_size,
       text_state.horizontal_scaling,
@@ -611,7 +611,7 @@ fn index_stream_recursive(
     tj_elem_index : Int32,
     bytes : Bytes,
   ) => {
-    guard active_font is Some(font) else { return }
+    guard active_font is Some({parsed: font, decode, ..}) else { return }
     let spans = font.text_charcode_spans(bytes) catch {
       _ => {
         if pending.is_empty() {
@@ -622,14 +622,13 @@ fn index_stream_recursive(
         return
       }
     }
-    let extractor = font.text_extractor()
     for span in spans {
       if pending.is_empty() {
         line_start_tm = text_state.text_matrix
         line_start_tlm = text_state.line_matrix
       }
-      let slice = bytes[span.start_byte:span.end_byte].to_owned()
-      let (decoded, ok) = try extractor.codepoints_of_text(slice) catch {
+      let slice = bytes[span.start_byte:span.end_byte]
+      let (decoded, ok) = try decode(slice) catch {
         _ => ("", false)
       } noraise {
         cps =>
@@ -665,7 +664,7 @@ fn index_stream_recursive(
     }
   }
   let apply_tj_adjustment = (
-    font : @pdflite.PdfFont,
+    font : StreamFont,
     vertical : Bool,
     op_index : Int32,
     elem_idx : Int32,
@@ -719,7 +718,7 @@ fn index_stream_recursive(
         let prev_text = pending[pending.length() - 1].text
         let next_cjk = match next_str {
           Some(nb) =>
-            try font.text_extractor().codepoints_of_text(nb) catch {
+            try (font.decode)(nb) catch {
               _ => false
             } noraise {
               cps => is_cjk_joinable_str(codepoints_to_string(cps).0)
@@ -863,42 +862,18 @@ fn index_stream_recursive(
       Op_Tf(font_name, _) => {
         flush()
         text_state = text_state.content_apply_text_state_op(op)
-        let key = name_of_pdf_name(font_name)
-        match font_cache.get(key) {
-          Some((f_obj, parsed)) => {
-            active_font_name = Some(font_name)
-            active_font_obj = Some(f_obj)
-            active_font = Some(parsed)
+        active_font = font_cache.get_or_init(font_name.bytes(), () => {
+          guard lookup_font_in_resources(doc, resources, font_name) is Some(obj) else {
+            return None
           }
-          None =>
-            match lookup_font_in_resources(doc, resources, font_name) {
-              Some(f_obj) => {
-                let parsed_opt = try doc.read_font(f_obj) catch {
-                  _ => None
-                } noraise {
-                  f => Some(f)
-                }
-                match parsed_opt {
-                  Some(parsed) => {
-                    font_cache[key] = (f_obj, parsed)
-                    active_font_name = Some(font_name)
-                    active_font_obj = Some(f_obj)
-                    active_font = Some(parsed)
-                  }
-                  None => {
-                    active_font_name = None
-                    active_font_obj = None
-                    active_font = None
-                  }
-                }
-              }
-              None => {
-                active_font_name = None
-                active_font_obj = None
-                active_font = None
-              }
-            }
-        }
+          let parsed = doc.read_font(obj) catch { _ => return None }
+          Some({
+            name: font_name,
+            obj,
+            parsed,
+            decode: parsed.text_extractor().codepoint_decoder(),
+          })
+        })
       }
       Op_Tj(bytes) => push_string_bytes(op_index, -1, bytes)
       Op_quote(bytes) => {
@@ -916,7 +891,7 @@ fn index_stream_recursive(
       }
       Op_TJ(PdfArray(elements)) => {
         guard active_font is Some(font) else { continue }
-        let vertical = font.content_is_vertical()
+        let vertical = font.parsed.content_is_vertical()
         for elem_idx, elem in elements {
           match elem {
             PdfString(bytes) => push_string_bytes(op_index, elem_idx, bytes)
