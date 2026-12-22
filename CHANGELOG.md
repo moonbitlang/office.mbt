@@ -13,6 +13,13 @@ covers changes that have landed on `main` but are not yet published.
   `Archive::copy` in place of the old `read`, `add` and `clone`. Packages that
   import core ZIP directly must opt in to that experimental package in `moon.pkg`.
 
+### moonbitlang/pdflite [0.4.14]
+
+- Text indexing reuses each font's ToUnicode lookup within a content stream.
+  This speeds up inspection, editing and saving on text-heavy pages.
+- `PdfTextExtractor::codepoint_decoder()` returns a reusable decoder for
+  callers that extract many text strings from the same font.
+
 ### moonbitlang/pdflite [0.4.13]
 
 - `textedit.inspect_page_text_layout` returns editable blocks, physical line

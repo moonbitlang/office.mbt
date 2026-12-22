@@ -1,6 +1,6 @@
 name = "moonbitlang/pdflite"
 
-version = "0.4.13"
+version = "0.4.14"
 
 import {
   "moonbitlang/x@0.5.10",
