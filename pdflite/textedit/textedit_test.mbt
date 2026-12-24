@@ -1769,3 +1769,31 @@ test "visual lines group by shared baseline regardless of font size, and keep sh
   assert_eq(hl_lines[0].text, "Title")
   assert_eq(hl_lines[1].text, "p. 3")
 }
+
+///|
+test "an adjacent row's font bounds do not split a mixed-font line" {
+  let doc = line_grouping_fixture(
+    [
+      ..show_at("/F1", 20.0, 72.0, 710.0, b"H"),
+      ..show_at("/F2", 20.0, 86.44, 710.0, b"i"),
+      ..show_at("/F1", 20.0, 72.0, 730.0, b"Prior row"),
+    ],
+  )
+  let lines = @textedit.inspect_page_text_lines(doc, 1)
+  assert_eq(lines.length(), 2)
+  assert_eq(lines[0].text, "Hi")
+  assert_eq(lines[1].text, "Prior row")
+}
+
+///|
+test "a raised exponent between two runs still interrupts the baseline" {
+  let doc = line_grouping_fixture(
+    [
+      ..show_at("/F1", 20.0, 72.0, 710.0, b"x"),
+      ..show_at("/F1", 12.0, 82.0, 718.0, b"2"),
+      ..show_at("/F1", 20.0, 89.0, 710.0, b"+y"),
+    ],
+  )
+  let lines = @textedit.inspect_page_text_lines(doc, 1)
+  assert_eq(lines.map(line => line.text), ["x", "2", "+y"])
+}
