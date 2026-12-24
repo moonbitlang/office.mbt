@@ -13,6 +13,12 @@ covers changes that have landed on `main` but are not yet published.
   `Archive::copy` in place of the old `read`, `add` and `clone`. Packages that
   import core ZIP directly must opt in to that experimental package in `moon.pkg`.
 
+### moonbitlang/pdflite [0.4.15]
+
+- Text inspection keeps mixed-font runs on one editable line when font bounds
+  overlap an adjacent row. This also fixes lines splitting after an edit adds
+  a new font subset.
+
 ### moonbitlang/pdflite [0.4.14]
 
 - Text indexing reuses each font's ToUnicode lookup within a content stream.
