@@ -1096,6 +1096,7 @@ fn merge_runs_into_visual_lines(
   }
   let ordered_groups : Array[(Int32, IndexedLine)] = []
   let bands : Array[BaselineBand] = []
+  let angle_tolerance = 0.035
   for run in raw_runs {
     if !(run.status is Editable) {
       ordered_groups.push(materialize_visual_line_group(page_number, [run]))
@@ -1108,7 +1109,7 @@ fn merge_runs_into_visual_lines(
         continue
       }
       if angle_abs_diff(anchor.baseline_angle_rad, run.baseline_angle_rad) >
-        0.035 {
+        angle_tolerance {
         continue
       }
       // Group runs by shared baseline only (as pdfminer and MuPDF do): a font
@@ -1136,8 +1137,9 @@ fn merge_runs_into_visual_lines(
     }
   }
   for band in bands {
-    let cos_a = @math.cos(band.anchor.baseline_angle_rad)
-    let sin_a = @math.sin(band.anchor.baseline_angle_rad)
+    let angle = band.anchor.baseline_angle_rad
+    let cos_a = @math.cos(angle)
+    let sin_a = @math.sin(angle)
     let band_orders : Map[Int32, Bool] = Map([])
     for r in band.runs {
       band_orders[r.run_order] = true
@@ -1182,7 +1184,17 @@ fn merge_runs_into_visual_lines(
           other.bbox.min_y < y_hi - 0.5 &&
           ({
             let (o_lo, o_hi) = rect_proj_range(other.bbox, cos_a, sin_a)
-            o_hi > group_max_u - 0.5 && o_lo < cand_min_u + 0.5
+            // Font bounds can overlap across rows. Ignore parallel text a
+            // full em away, but keep shifted scripts and crossing text.
+            let dx = other.baseline_origin.x - prev.baseline_origin.x
+            let dy = other.baseline_origin.y - prev.baseline_origin.y
+            let distance = (dy * cos_a - dx * sin_a).abs()
+            o_hi > group_max_u - 0.5 &&
+            o_lo < cand_min_u + 0.5 &&
+            (
+              distance < max_fs.max(other.font_size_user) ||
+              angle_abs_diff(angle, other.baseline_angle_rad) > angle_tolerance
+            )
           })
         })
       if not_overstrike &&
