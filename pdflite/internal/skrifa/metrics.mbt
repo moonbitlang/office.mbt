@@ -3,13 +3,13 @@
 
 ///|
 /// Glyph specific metrics at a location in variation space (unscaled).
-pub struct GlyphMetrics {
-  priv glyph_count : Int32
-  priv hmtx : @read_fonts.Hmtx?
-  priv hvar : @read_fonts.Hvar?
-  priv gvar : @read_fonts.Gvar?
-  priv loca_glyf : (@read_fonts.Loca, @read_fonts.Glyf)?
-  priv coords : Array[F2Dot14]
+struct GlyphMetrics {
+  glyph_count : Int32
+  hmtx : @read_fonts.Hmtx?
+  hvar : @read_fonts.Hvar?
+  gvar : @read_fonts.Gvar?
+  loca_glyf : (@read_fonts.Loca, @read_fonts.Glyf)?
+  coords : Array[F2Dot14]
 }
 
 ///|

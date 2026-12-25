@@ -55,7 +55,7 @@ test "truncated widths declare what Prawn measures" {
   for c in 'A'.to_int()..<='Z'.to_int() {
     let w = face.advance_pt(c, 1000.0)
     if w.round() != w.floor() {
-      letter = c.unsafe_to_char()
+      letter = c.to_char().unwrap()
       break
     }
   }

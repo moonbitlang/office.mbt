@@ -17,7 +17,7 @@ fn pdf_secure_random_bytes_with_provider(
   if fill(output, length) != 1 {
     raise RandomBytesUnavailable
   }
-  output.unsafe_reinterpret_as_bytes()
+  Bytes::from_array(output)
 }
 
 ///|

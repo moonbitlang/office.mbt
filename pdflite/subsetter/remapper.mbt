@@ -99,8 +99,8 @@ fn Remapper::sorted_iter(self : Remapper) -> Array[Int32] {
 /// This is necessary because a font needs to have a contiguous sequence of
 /// glyph IDs that start from 0, so we cannot just reuse the old ones, but we
 /// need to define a mapping.
-pub struct GlyphRemapper {
-  priv inner : Remapper
+struct GlyphRemapper {
+  inner : Remapper
 }
 
 ///|

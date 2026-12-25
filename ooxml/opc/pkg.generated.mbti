@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "moonbitlang/ooxml/opc"
 
 import {
@@ -90,9 +90,7 @@ pub impl Show for OpcError
 
 // Types and methods
 #derive(Eq, @debug.Debug)
-pub struct ContentTypes {
-  // private fields
-}
+type ContentTypes
 pub fn ContentTypes::clone(Self) -> Self
 pub fn ContentTypes::defaults(Self) -> Array[(String, String)]
 pub fn ContentTypes::equal(Self, Self) -> Bool
@@ -107,9 +105,7 @@ pub fn ContentTypes::with_default(Self, String, String) -> Self
 pub fn ContentTypes::with_override(Self, String, String) -> Self
 pub fn ContentTypes::without_override(Self, String) -> Self
 
-pub struct Package {
-  // private fields
-}
+type Package
 pub fn Package::add_part(Self, Part) -> Unit raise OpcError
 pub fn Package::clone(Self) -> Self
 pub fn Package::content_types(Self) -> ContentTypes

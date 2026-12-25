@@ -33,9 +33,9 @@ pub let content_types_part_name : String = "/[Content_Types].xml"
 /// - `overrides` — `(part_name, content_type)` pairs. Part names are
 ///   case-sensitive.
 #derive(Eq, Debug)
-pub struct ContentTypes {
-  priv defaults : Array[(String, String)]
-  priv overrides : Array[(String, String)]
+struct ContentTypes {
+  defaults : Array[(String, String)]
+  overrides : Array[(String, String)]
 }
 
 ///|

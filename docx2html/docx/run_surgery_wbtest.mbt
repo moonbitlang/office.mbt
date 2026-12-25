@@ -452,7 +452,7 @@ test "whole-run replacement does not duplicate xml:space" {
   let mut declarations = 0
   let mut at = 0
   while at + 9 <= spliced.length() {
-    if spliced.unsafe_view(start=at, end=at + 9).to_owned() == "xml:space" {
+    if spliced[at:at + 9].to_owned() == "xml:space" {
       declarations = declarations + 1
     }
     at = at + 1

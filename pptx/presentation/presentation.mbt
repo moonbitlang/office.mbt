@@ -23,9 +23,9 @@
 ///
 /// Use `opc_package()` for low-level OPC edits. Package mutations remain behind
 /// the OPC API; the slide-order cache is private to this presentation.
-pub struct Presentation {
-  priv pkg : @opc.Package
-  priv mut slide_order : (@opc.Part, @opc.Part, Array[String])?
+struct Presentation {
+  pkg : @opc.Package
+  mut slide_order : (@opc.Part, @opc.Part, Array[String])?
 }
 
 ///|

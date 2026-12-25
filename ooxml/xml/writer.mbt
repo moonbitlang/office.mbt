@@ -1,12 +1,12 @@
 ///|
 /// QName adapter for Milky2018/xml's checked writer. A pending start tag
 /// collects incremental attributes until content or an end tag is written.
-pub struct XmlWriter {
-  priv writer : @parser.Writer
-  priv prefix_for_uri : Map[String, String]
-  priv stack : Array[String]
-  priv attributes : Array[(String, String)]
-  priv mut pending : Bool
+struct XmlWriter {
+  writer : @parser.Writer
+  prefix_for_uri : Map[String, String]
+  stack : Array[String]
+  attributes : Array[(String, String)]
+  mut pending : Bool
 }
 
 ///|

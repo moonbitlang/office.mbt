@@ -69,8 +69,7 @@ fn pdf_pagespec_digit_dup_prefix(text : String) -> (Int32, String)? {
     bytes[index + 2].to_int() == 80 {
     let count_text = @ascii.decode_lossy(bytes[0:index])
     match pdf_pagespec_parse_nonnegative_int(count_text) {
-      Some(count) =>
-        Some((count, text.unsafe_substring(start=index + 3, end=text.length())))
+      Some(count) => Some((count, text[index + 3:].to_owned()))
       None => None
     }
   } else {
@@ -105,7 +104,7 @@ fn PdfPageSpecContext::parse_resolved_text(
   if text.has_prefix("NOT") {
     return pdf_pagespec_invert_range(
       self.end_page,
-      self.parse_inner(text.unsafe_substring(start=3, end=text.length())),
+      self.parse_inner(text[3:].to_owned()),
     )
   }
   if text == "odd" {
@@ -125,23 +124,23 @@ fn PdfPageSpecContext::parse_resolved_text(
   }
   if text.has_suffix("odd") {
     return pdf_pagespec_filter_odd(
-      self.parse_inner(text.unsafe_substring(start=0, end=text.length() - 3)),
+      self.parse_inner(text[:text.length() - 3].to_owned()),
     )
   }
   if text.has_suffix("even") {
     return pdf_pagespec_filter_even(
-      self.parse_inner(text.unsafe_substring(start=0, end=text.length() - 4)),
+      self.parse_inner(text[:text.length() - 4].to_owned()),
     )
   }
   if text.has_suffix("portrait") {
     return self.select_dimensions(
-      self.parse_inner(text.unsafe_substring(start=0, end=text.length() - 8)),
+      self.parse_inner(text[:text.length() - 8].to_owned()),
       true,
     )
   }
   if text.has_suffix("landscape") {
     return self.select_dimensions(
-      self.parse_inner(text.unsafe_substring(start=0, end=text.length() - 9)),
+      self.parse_inner(text[:text.length() - 9].to_owned()),
       false,
     )
   }

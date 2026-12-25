@@ -18,7 +18,7 @@ fn Content::new() -> Content {
 fn Content::raw(self : Content, s : String) -> Unit {
   // (By code unit, which for ASCII is by character.)
   for i in 0..<s.length() {
-    self.buf.write_byte(s.unsafe_get(i).to_int().to_byte())
+    self.buf.write_byte(s[i].to_int().to_byte())
   }
 }
 

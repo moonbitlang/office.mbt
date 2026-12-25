@@ -104,7 +104,7 @@ fn format_real(v : Double) -> String {
   write_real(buf, v)
   let sb = StringBuilder()
   for b in buf.contents() {
-    sb.write_char(b.to_int().unsafe_to_char())
+    sb.write_char(b.to_char())
   }
   sb.to_string()
 }
@@ -246,13 +246,13 @@ fn integral_string(v : Double) -> String {
   let s = v.to_string()
   guard s.find("e+") is Some(e) else { return s }
   let mut exp = 0
-  for c in s.unsafe_substring(start=e + 2, end=s.length()) {
+  for c in s[e + 2:] {
     exp = exp * 10 + (c.to_int() - '0'.to_int())
   }
   let sb = StringBuilder()
   let mut frac_digits = 0
   let mut after_point = false
-  for c in s.unsafe_substring(start=0, end=e) {
+  for c in s[:e] {
     if c == '.' {
       after_point = true
     } else {
@@ -291,7 +291,7 @@ const REGULAR_NAME_BYTES_LOW : UInt64 = 0xAFFF7CD600000000UL
 const REGULAR_NAME_BYTES_HIGH : UInt64 = 0x57FFFFFFD7FFFFFFUL
 
 ///|
-let hex_digits : String = "0123456789ABCDEF"
+let hex_digits : Bytes = b"0123456789ABCDEF"
 
 ///|
 fn write_hex_byte(buf : @buffer.Buffer, b : Int32) -> Unit {
@@ -315,7 +315,7 @@ fn hex_digit(n : Int32) -> Byte {
 fn write_ascii(buf : @buffer.Buffer, s : String) -> Unit {
   // (By code unit, which for ASCII is by character.)
   for i in 0..<s.length() {
-    buf.write_byte(s.unsafe_get(i).to_int().to_byte())
+    buf.write_byte(s[i].to_int().to_byte())
   }
 }
 
@@ -384,7 +384,7 @@ fn text_string_bytes(s : String) -> Bytes {
     buf.write_byte(b'\xFE')
     buf.write_byte(b'\xFF')
     for i in 0..<s.length() {
-      let u = s.unsafe_get(i).to_int()
+      let u = s[i].to_int()
       buf.write_byte((u >> 8).to_byte())
       buf.write_byte((u & 0xFF).to_byte())
     }
@@ -467,7 +467,7 @@ fn write_name(buf : @buffer.Buffer, name : String) -> Unit {
   let len = name.length()
   let mut start = 0
   while start < len {
-    let unit = name.unsafe_get(start).to_int()
+    let unit = name[start].to_int()
     if !is_regular_name_byte(unit) {
       break
     }
@@ -479,7 +479,7 @@ fn write_name(buf : @buffer.Buffer, name : String) -> Unit {
   }
   // (`start` is not inside a surrogate pair: no surrogate is a regular
   // byte.)
-  for c in name.unsafe_substring(start~, end=len) {
+  for c in name[start:len] {
     let cp = c.to_int()
     if cp < 0x80 {
       write_name_byte(buf, cp)

@@ -52,7 +52,7 @@ fn cid_pdf_text(font : @pdflite.PdfFont) -> String raise @core.PdfError {
   let bytes = @pdflite.pdf_write_document(document)
   let sb = StringBuilder()
   for i in 0..<bytes.length() {
-    sb.write_char(bytes[i].to_int().unsafe_to_char())
+    sb.write_char(bytes[i].to_char())
   }
   sb.to_string()
 }

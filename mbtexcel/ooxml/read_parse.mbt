@@ -1037,10 +1037,10 @@ pub fn parse_external_relationship_targets(
 
 ///|
 /// Parsed, reusable OPC content-type manifest index.
-pub struct PackageContentTypes {
-  priv overrides : Map[String, String]
-  priv override_part_names : Map[String, String]
-  priv defaults : Map[String, String]
+struct PackageContentTypes {
+  overrides : Map[String, String]
+  override_part_names : Map[String, String]
+  defaults : Map[String, String]
 }
 
 ///|

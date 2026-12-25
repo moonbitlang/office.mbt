@@ -79,13 +79,12 @@ pub fn browser_sfnt(
   let loca = codepoints.map(points => {
     @pdflite.pdf_truetype_subset_loca_table(program, points)
   })
-  let count = program.unsafe_read_uint16_be(4).to_int()
+  guard! program is [u32be(_), u16be(count), ..]
   let tables : Array[BrowserTable] = []
-  for i in 0..<count {
+  for i in 0..<count.reinterpret_as_int() {
     let at = 12 + i * 16
-    let tag = program.unsafe_read_uint32_be(at)
-    let offset = program.unsafe_read_uint32_be(at + 8).reinterpret_as_int()
-    let size = program.unsafe_read_uint32_be(at + 12).reinterpret_as_int()
+    guard! program[at:]
+      is [u32be(tag), u32be(_), i32be(offset), i32be(size), ..]
     if tag == 0x6e616d65U {
       return Some(program)
     }

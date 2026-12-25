@@ -246,7 +246,7 @@ fn format_surgery_element_prefix(
       let builder = StringBuilder()
       for index in name_start..<at {
         if source[index] < b'\x80' {
-          builder.write_char(source[index].to_int().unsafe_to_char())
+          builder.write_char(source[index].to_char())
         }
       }
       return builder.to_string()
@@ -321,7 +321,7 @@ fn format_surgery_open_tag_has_identity_attribute(
     let builder = StringBuilder()
     for index in name_start..<at {
       if source[index] < b'\x80' {
-        builder.write_char(source[index].to_int().unsafe_to_char())
+        builder.write_char(source[index].to_char())
       }
     }
     let (_, attribute_local) = split_qname(builder.to_string())

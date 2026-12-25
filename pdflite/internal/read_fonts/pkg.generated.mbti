@@ -443,9 +443,7 @@ pub(all) struct TableRecord {
   length : UInt32
 }
 
-pub struct TupleVariation {
-  // private fields
-}
+type TupleVariation
 pub fn TupleVariation::accumulate_dense_deltas(Self, FixedArray[Int32], FixedArray[Int32], Int32, @font_types.Fixed) -> Unit raise ReadError
 pub fn TupleVariation::accumulate_sparse_deltas(Self, FixedArray[Int32], FixedArray[Int32], FixedArray[Int32], Int32, @font_types.Fixed) -> Unit raise ReadError
 pub fn TupleVariation::deltas(Self) -> Array[GlyphDelta]

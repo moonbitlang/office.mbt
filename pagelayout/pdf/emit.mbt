@@ -247,7 +247,7 @@ fn subset_tag(index : Int32) -> String {
   let sb = StringBuilder()
   let mut remaining = index
   for _ in 0..<6 {
-    sb.write_char(('A'.to_int() + remaining % 26).unsafe_to_char())
+    sb.write_char(('A'.to_int() + remaining % 26).to_char().unwrap())
     remaining = remaining / 26
   }
   sb.to_string()
@@ -772,15 +772,14 @@ fn postscript_name(program : Bytes) -> String? {
     if offset < 0 || length < 0 || offset + length > program.length() {
       continue
     }
-    let sb = StringBuilder()
     if platform == 3 && windows is None {
-      for j = 0; j + 1 < length; j = j + 2 {
-        sb.write_char(u16(offset + j).unsafe_to_char())
-      }
-      windows = Some(sb.to_string())
+      windows = Some(
+        @utf16.decode_lossy(program[offset:offset + length], endianness=Big),
+      )
     } else if platform == 1 && mac is None {
+      let sb = StringBuilder()
       for j in 0..<length {
-        sb.write_char(program[offset + j].to_int().unsafe_to_char())
+        sb.write_char(program[offset + j].to_char())
       }
       mac = Some(sb.to_string())
     }

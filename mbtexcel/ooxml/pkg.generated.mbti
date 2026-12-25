@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "moonbitlang/mbtexcel/ooxml"
 
 import {
@@ -73,16 +73,12 @@ pub(all) enum OpcPartNameConflict {
   Derivable(String)
 }
 
-pub struct OpcPartNameRegistry {
-  // private fields
-}
+type OpcPartNameRegistry
 pub fn OpcPartNameRegistry::new(maximum_identity_nodes? : Int32) -> Self
 pub fn OpcPartNameRegistry::register(Self, StringView, String) -> OpcPartNameConflict? raise ParseXmlError
 pub fn OpcPartNameRegistry::register_cancellable(Self, StringView, String, cancelled? : () -> Bool) -> OpcPartNameConflict? raise ParseXmlError
 
-pub struct PackageContentTypes {
-  // private fields
-}
+type PackageContentTypes
 pub fn PackageContentTypes::content_type_for(Self, StringView, cancelled? : () -> Bool) -> String? raise ParseXmlError
 
 pub struct PackageRelationship {
@@ -107,9 +103,7 @@ pub fn WorkbookManifest::set_workbook_content_type(Self, String) -> Unit
 pub fn WorkbookManifest::workbook_rels_xml(Self) -> String
 pub fn WorkbookManifest::workbook_rels_xml_limited(Self, Int32) -> String?
 
-pub struct XmlStartTagScanner {
-  // private fields
-}
+type XmlStartTagScanner
 pub fn XmlStartTagScanner::attribute(Self, StringView, StringView) -> String? raise ParseXmlError
 pub fn XmlStartTagScanner::attribute_values_in_namespace(Self, StringView) -> Array[String] raise ParseXmlError
 pub fn XmlStartTagScanner::attribute_view(Self, StringView, StringView) -> StringView? raise ParseXmlError

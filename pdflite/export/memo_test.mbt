@@ -10,7 +10,13 @@ fn data_summary(data : Bytes) -> String {
   let n = if data.length() < 12 { data.length() } else { 12 }
   for i in 0..<n {
     let b = data[i].to_int()
-    sb.write_char(if b >= 0x20 && b < 0x7f { b.unsafe_to_char() } else { '.' })
+    sb.write_char(
+      if b >= 0x20 && b < 0x7f {
+        b.to_char().unwrap()
+      } else {
+        '.'
+      },
+    )
   }
   "\{data.length()} \{sb.to_string()}"
 }
@@ -298,7 +304,7 @@ fn glyph_page(
         @export.Point::from_xy(10.0, 50.0),
         ids.mapi((i, id) => glyph(id, i, i + 1)),
         font,
-        "ABCDE".unsafe_substring(start=0, end=ids.length()),
+        "ABCDE"[:ids.length()].to_owned(),
         10.0,
       )
     },

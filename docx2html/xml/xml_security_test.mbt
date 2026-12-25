@@ -397,7 +397,7 @@ test "strict XML rejects malformed entities and illegal characters" {
     ] {
     ignore(strict_xml_error(source))
   }
-  let illegal = "<a>" + Int32::unsafe_to_char(1).to_string() + "</a>"
+  let illegal = "<a>\u{1}</a>"
   inspect(strict_xml_error(illegal), content="illegal XML character")
   inspect(@xml.read_xml_string("<a>&unknown;</a>").text(), content="&unknown;")
 }
@@ -924,6 +924,7 @@ test "strict XML depth limit fails closed on native and Wasm" {
 
 ///|
 test "xml parser raises on malformed UTF-16 text instead of panicking" {
+  #trust_unsafe
   let source = "<a>" + Int32::unsafe_to_char(0xD800).to_string() + "</a>"
   try @xml.read_xml_string(source) catch {
     InvalidXml(message~) =>
@@ -936,6 +937,7 @@ test "xml parser raises on malformed UTF-16 text instead of panicking" {
 
 ///|
 test "xml parser raises on malformed UTF-16 attribute instead of panicking" {
+  #trust_unsafe
   let source = "<a b=\"" + Int32::unsafe_to_char(0xDC00).to_string() + "\"/>"
   try @xml.read_xml_string(source) catch {
     InvalidXml(message~) =>

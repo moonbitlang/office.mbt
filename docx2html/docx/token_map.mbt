@@ -232,7 +232,7 @@ fn bytes_start_with(part : BytesView, at : Int32, literal : String) -> Bool {
     return false
   }
   for offset in 0..<length {
-    if part[at + offset].to_int() != literal.unsafe_get(offset).to_int() {
+    if part[at + offset].to_int() != literal[offset].to_int() {
       return false
     }
   }

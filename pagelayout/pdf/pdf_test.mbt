@@ -4,7 +4,7 @@
 fn as_text(bytes : Bytes) -> String {
   let sb = StringBuilder()
   for i in 0..<bytes.length() {
-    sb.write_char(bytes[i].to_int().unsafe_to_char())
+    sb.write_char(bytes[i].to_char())
   }
   sb.to_string()
 }

@@ -25,22 +25,22 @@
 ///|
 /// Stage 1 — a freshly-created picture with no crop applied yet.
 /// Offers `with_crop`, `with_effects` (skipping the crop), and `build`.
-pub struct PictureUncropped {
-  priv pic : Picture
+struct PictureUncropped {
+  pic : Picture
 }
 
 ///|
 /// Stage 2 — the crop has been chosen. `with_crop` is no longer
 /// available (cropping twice is a compile error); offers `with_effects`
 /// and `build`.
-pub struct PictureCropped {
-  priv pic : Picture
+struct PictureCropped {
+  pic : Picture
 }
 
 ///|
 /// Stage 3 — effects have been applied. Only `build` remains.
-pub struct PictureFinal {
-  priv pic : Picture
+struct PictureFinal {
+  pic : Picture
 }
 
 ///|

@@ -1,9 +1,11 @@
 ///|
 fn pdf_truetype_read_u16(data : BytesView, offset : Int32) -> Int32? {
-  if offset < 0 || offset > data.length() - 2 {
-    None
+  if offset >= 0 &&
+    offset <= data.length() &&
+    data[offset:] is [u16be(value), ..] {
+    Some(value.reinterpret_as_int())
   } else {
-    Some(data.unsafe_read_uint16_be(offset).to_int())
+    None
   }
 }
 
@@ -26,24 +28,20 @@ fn pdf_truetype_read_tag(data : BytesView, offset : Int32) -> String? {
 
 ///|
 fn pdf_truetype_read_u32(data : BytesView, offset : Int32) -> UInt32? {
-  if offset < 0 || offset > data.length() - 4 {
-    None
+  if offset >= 0 &&
+    offset <= data.length() &&
+    data[offset:] is [u32be(value), ..] {
+    Some(value)
   } else {
-    Some(data.unsafe_read_uint32_be(offset))
+    None
   }
 }
 
 ///|
 fn pdf_truetype_read_u32_as_int(data : BytesView, offset : Int32) -> Int32? {
-  if offset < 0 || offset > data.length() - 4 {
-    None
-  } else {
-    let value = data.unsafe_read_uint32_be(offset)
-    if value > 0x7FFFFFFF {
-      None
-    } else {
-      Some(value.reinterpret_as_int())
-    }
+  match pdf_truetype_read_u32(data, offset) {
+    Some(value) if value <= 0x7FFFFFFF => Some(value.reinterpret_as_int())
+    _ => None
   }
 }
 

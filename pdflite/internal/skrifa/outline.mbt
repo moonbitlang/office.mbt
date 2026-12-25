@@ -42,8 +42,8 @@ priv enum OutlineKind {
 
 ///|
 /// A scalable glyph outline.
-pub struct OutlineGlyph {
-  priv kind : OutlineKind
+struct OutlineGlyph {
+  kind : OutlineKind
 }
 
 ///|
@@ -106,8 +106,8 @@ priv enum OutlineCollectionKind {
 
 ///|
 /// Collection of scalable glyph outlines.
-pub struct OutlineGlyphCollection {
-  priv kind : OutlineCollectionKind
+struct OutlineGlyphCollection {
+  kind : OutlineCollectionKind
 }
 
 ///|

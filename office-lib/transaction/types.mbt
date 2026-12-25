@@ -403,9 +403,9 @@ pub fn transaction_options(
 /// original package, its bounded archive, and transaction working reserve have
 /// been charged to the live-memory envelope. Candidate serializers must apply
 /// this ceiling during their sizing pass, before allocating package bytes.
-pub struct TransactionBudget {
-  priv max_candidate_package_bytes : Int32
-  priv max_splice_materialized_bytes : Int32
+struct TransactionBudget {
+  max_candidate_package_bytes : Int32
+  max_splice_materialized_bytes : Int32
 }
 
 ///|
@@ -618,10 +618,10 @@ priv enum TransactionMutationResult {
 /// values with the `transaction_mutation*` or `transaction_reuse_original*`
 /// constructors so the transaction can distinguish allocated candidates from
 /// an explicit unchanged result without relying on backend object identity.
-pub struct TransactionMutation {
-  priv result : TransactionMutationResult
-  priv declared_parts : ReadOnlyArray[String]?
-  priv warnings : ReadOnlyArray[@office.ProtocolWarning]
+struct TransactionMutation {
+  result : TransactionMutationResult
+  declared_parts : ReadOnlyArray[String]?
+  warnings : ReadOnlyArray[@office.ProtocolWarning]
 }
 
 ///|

@@ -1186,7 +1186,7 @@ fn collect_identity_values(
     let name_builder = StringBuilder()
     for index in name_start..<at {
       if source[index] < b'\x80' {
-        name_builder.write_char(source[index].to_int().unsafe_to_char())
+        name_builder.write_char(source[index].to_char())
       }
     }
     let (_, attribute_local) = split_qname(name_builder.to_string())
@@ -1206,7 +1206,7 @@ fn collect_identity_values(
       let value_builder = StringBuilder()
       for index in value_start..<at {
         if source[index] < b'\x80' {
-          value_builder.write_char(source[index].to_int().unsafe_to_char())
+          value_builder.write_char(source[index].to_char())
         }
       }
       values.push(value_builder.to_string())

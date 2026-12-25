@@ -11,23 +11,23 @@
 /// projection, for the caller's own guard), and the successor's
 /// identity — the paragraph that will answer at the deleted path after
 /// publication, when one exists.
-pub struct DocxDeleteReceipt {
-  priv path : String
-  priv para_id : String?
-  priv anchor_status : String
-  priv text : String
-  priv successor_para_id : String?
-  priv successor_text : String?
+struct DocxDeleteReceipt {
+  path : String
+  para_id : String?
+  anchor_status : String
+  text : String
+  successor_para_id : String?
+  successor_text : String?
   // The paragraph BEFORE the target, at its own path. Deleting `p[N]`
   // leaves every path below N where it was, so this is the witness that
   // still speaks when the target is the last paragraph and the document
   // carries no unique identities — the shape where every other
   // content-binding leg goes quiet at once. Not reported to callers:
   // it is evidence for the readback, not part of the answer.
-  priv predecessor_path : String?
-  priv predecessor_para_id : String?
-  priv predecessor_text : String?
-  priv cut : DocxDeleteCutWitness
+  predecessor_path : String?
+  predecessor_para_id : String?
+  predecessor_text : String?
+  cut : DocxDeleteCutWitness
 }
 
 ///|
@@ -43,11 +43,11 @@ pub struct DocxDeleteReceipt {
 /// check that binds an address to content is `--expect-text` against
 /// the receipt's own projection. Held by reference, so proving it
 /// costs a comparison and no copy.
-pub struct DocxDeleteCutWitness {
-  priv part : String
-  priv source : BytesView
-  priv cut_start : Int32
-  priv cut_end : Int32
+struct DocxDeleteCutWitness {
+  part : String
+  source : BytesView
+  cut_start : Int32
+  cut_end : Int32
 }
 
 ///|

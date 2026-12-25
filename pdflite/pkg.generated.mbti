@@ -4094,9 +4094,7 @@ pub fn PdfUASubformat::to_json(Self) -> @json.Json
 #deprecated
 pub fn PdfUASubformat::to_repr(Self) -> @debug.Repr
 
-pub struct PdfVerifiedFontEncoder {
-  // private fields
-}
+type PdfVerifiedFontEncoder
 pub fn PdfVerifiedFontEncoder::encode(Self, Int32) -> (Int32, Double)?
 pub fn PdfVerifiedFontEncoder::encode_bytes(Self, Int32) -> (Bytes, Double)?
 pub fn PdfVerifiedFontEncoder::font(Self) -> PdfFont

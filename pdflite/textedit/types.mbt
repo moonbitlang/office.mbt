@@ -196,8 +196,8 @@ pub(all) struct FallbackFontData {
 ///|
 /// Pluggable fallback font resolver decoupling `pdflite/textedit` from host
 /// filesystem or bundled asset storage.
-pub struct FontResolver {
-  priv resolve_fn : (PdfFontStyleProfile, Int32) -> FallbackFontData?
+struct FontResolver {
+  resolve_fn : (PdfFontStyleProfile, Int32) -> FallbackFontData?
 }
 
 ///|
@@ -220,7 +220,7 @@ fn normalize_font_family_token(name : String) -> String {
   let buf = StringBuilder()
   for ch in name {
     if ch >= 'A' && ch <= 'Z' {
-      buf.write_char(Int32::unsafe_to_char(ch.to_int() + 32))
+      buf.write_char(ch.to_ascii_lowercase())
     } else if (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') {
       buf.write_char(ch)
     }

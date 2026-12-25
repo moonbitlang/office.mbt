@@ -21,10 +21,10 @@
 /// One byte-range replacement inside a part: the bytes at
 /// `[start, end)` are replaced by `replacement`. A pure insertion has
 /// `start == end`; a pure deletion has empty `replacement`.
-pub struct SpanEdit {
-  priv start : Int32
-  priv end : Int32
-  priv replacement : Bytes
+struct SpanEdit {
+  start : Int32
+  end : Int32
+  replacement : Bytes
 }
 
 ///|
@@ -50,27 +50,27 @@ pub fn span_edit(
 /// The full mutation plan for one splice: per-part span edits plus
 /// whole new parts. Build with `edit_part`/`add_part`, apply with
 /// `splice_docx`.
-pub struct SplicePlan {
-  priv part_edits : StableStringMap[Array[SpanEdit]]
-  priv new_parts : Array[(String, Bytes)]
+struct SplicePlan {
+  part_edits : StableStringMap[Array[SpanEdit]]
+  new_parts : Array[(String, Bytes)]
   // Exact immutable source payloads for offset-bearing edits. Keeping the
   // bytes makes stale detection collision-free while sharing the archive's
   // existing immutable buffers.
-  priv source_parts : StableStringMap[BytesView]
+  source_parts : StableStringMap[BytesView]
 }
 
 ///|
 /// Transaction-grade limits applied before a splice allocates edited payloads
 /// or serialized package bytes. The type is opaque so callers must construct a
 /// complete, internally consistent limit set.
-pub struct SpliceLimits {
-  priv max_archive_entries : Int32
-  priv max_changed_parts : Int32
-  priv max_part_name_chars : Int32
-  priv max_entry_uncompressed_bytes : Int32
-  priv max_total_uncompressed_bytes : Int32
-  priv max_materialized_bytes : Int32
-  priv max_xml_tokens : Int32
+struct SpliceLimits {
+  max_archive_entries : Int32
+  max_changed_parts : Int32
+  max_part_name_chars : Int32
+  max_entry_uncompressed_bytes : Int32
+  max_total_uncompressed_bytes : Int32
+  max_materialized_bytes : Int32
+  max_xml_tokens : Int32
 }
 
 ///|

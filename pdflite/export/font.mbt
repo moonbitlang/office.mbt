@@ -160,7 +160,7 @@ fn subset_tag(remapper : @subsetter.GlyphRemapper) -> String {
   let base = @bigint.BigInt::from_int(26)
   let sb = StringBuilder()
   for _ in 0..<6 {
-    sb.write_char(('A'.to_int() + (hash % base).to_int()).unsafe_to_char())
+    sb.write_char(('A'.to_int() + (hash % base).to_int()).to_char().unwrap())
     hash = hash / base
   }
   sb.to_string()
@@ -257,7 +257,7 @@ fn base_font_name(font : Font, remapper : @subsetter.GlyphRemapper) -> String {
 fn hex4(v : Int32) -> String {
   let sb = StringBuilder()
   for shift in [12, 8, 4, 0] {
-    sb.write_char(hex_digits[(v >> shift) & 0xF].unsafe_to_char())
+    sb.write_char(hex_digits[(v >> shift) & 0xF].to_char())
   }
   sb.to_string()
 }
@@ -334,13 +334,13 @@ fn to_unicode_cmap(
       let (g, text) = entries[k]
       sb.write_string(
         if one_byte {
-          "<\{hex4(g).unsafe_substring(start=2, end=4)}> <"
+          "<\{hex4(g)[2:4].to_owned()}> <"
         } else {
           "<\{hex4(g)}> <"
         },
       )
       for j in 0..<text.length() {
-        sb.write_string(hex4(text.unsafe_get(j).to_int()))
+        sb.write_string(hex4(text[j].to_int()))
       }
       sb.write_string(">\n")
     }

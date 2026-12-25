@@ -138,9 +138,9 @@ priv struct DocxSetRunTextOp {
 
 ///|
 /// A parsed, validated `docx.edit/1` or `docx.edit/2` script.
-pub struct DocxEditScript {
-  priv program : DocxEditProgram
-  priv schema : String
+struct DocxEditScript {
+  program : DocxEditProgram
+  schema : String
 }
 
 ///|

@@ -240,9 +240,9 @@ fn SerializeContext::put_stream(
 /// that keeps them copies them. The computation raises if the font cannot
 /// be subset; that error names the font of this document, so it is the
 /// error to raise for this document and not one to keep for another.
-pub struct Memo {
-  priv deflate : (Bytes, (Bytes) -> Bytes) -> Bytes
-  priv subset : (Font, ArrayView[Int32], () -> FontSubset raise ExportError) -> FontSubset raise ExportError
+struct Memo {
+  deflate : (Bytes, (Bytes) -> Bytes) -> Bytes
+  subset : (Font, ArrayView[Int32], () -> FontSubset raise ExportError) -> FontSubset raise ExportError
 }
 
 ///|
@@ -272,10 +272,10 @@ pub fn Memo::Memo(
 /// (what krilla's `subset_font` returns). It is made by the package and
 /// kept, if at all, by the host of a document ([Memo]); nothing of it
 /// changes after it is made.
-pub struct FontSubset {
-  priv data : Bytes
-  priv num_glyphs : Int32
-  priv bbox : (Float, Float, Float, Float)
+struct FontSubset {
+  data : Bytes
+  num_glyphs : Int32
+  bbox : (Float, Float, Float, Float)
 }
 
 ///|

@@ -166,13 +166,13 @@ pub impl Show for AnnotationBoundary with fn output(self, logger) {
 /// half-range, or a point (references only). Paths are full agent paths
 /// ("/body/p[2]"); `references` are the comment-reference positions
 /// attached to this anchor, in document order.
-pub struct AnnotationAnchor {
-  priv story : String
-  priv start : String?
-  priv start_boundary : AnnotationBoundary?
-  priv end : String?
-  priv end_boundary : AnnotationBoundary?
-  priv references : Array[String]
+struct AnnotationAnchor {
+  story : String
+  start : String?
+  start_boundary : AnnotationBoundary?
+  end : String?
+  end_boundary : AnnotationBoundary?
+  references : Array[String]
 }
 
 ///|
@@ -221,19 +221,19 @@ pub fn AnnotationAnchor::references(self : AnnotationAnchor) -> Array[String] {
 /// false for a dangling id that only appears in markers), threading from
 /// commentsExtended when present, and anchors from the story scans in
 /// the total order the plan fixes (story rank, then position).
-pub struct CommentInfo {
-  priv id : String
-  priv defined : Bool
-  priv author : String?
-  priv initials : String?
-  priv date : String?
-  priv done : Bool?
-  priv parent_id : String?
-  priv body_paragraphs : Int32
-  priv anchors : Array[AnnotationAnchor]
+struct CommentInfo {
+  id : String
+  defined : Bool
+  author : String?
+  initials : String?
+  date : String?
+  done : Bool?
+  parent_id : String?
+  body_paragraphs : Int32
+  anchors : Array[AnnotationAnchor]
   // The definition's LAST body paragraph w14:paraId (the commentEx
   // key), None when unstamped — L2's retrofit trigger.
-  priv last_para_id : String?
+  last_para_id : String?
 }
 
 ///|
@@ -312,12 +312,12 @@ pub fn CommentInfo::anchors(self : CommentInfo) -> Array[AnnotationAnchor] {
 /// when the source omits them. All three are optional in CT_TrackChange; a
 /// defaulted author or date would make the index assert authorship the
 /// document never recorded.
-pub struct RevisionInfo {
-  priv kind : String
-  priv id : String?
-  priv author : String?
-  priv date : String?
-  priv path : String
+struct RevisionInfo {
+  kind : String
+  id : String?
+  author : String?
+  date : String?
+  path : String
 }
 
 ///|
@@ -354,9 +354,9 @@ pub fn RevisionInfo::path(self : RevisionInfo) -> String {
 ///|
 /// One footnote/endnote: its id and every body position referencing it
 /// (multi-reference notes are representable per the plan).
-pub struct NoteInfo {
-  priv id : String
-  priv references : Array[String]
+struct NoteInfo {
+  id : String
+  references : Array[String]
 }
 
 ///|
@@ -442,23 +442,23 @@ priv struct AnnotationStoryDialectIdentity {
 ///|
 /// The annotation index. Opaque: fields stay private so the surface can
 /// evolve additively.
-pub struct AnnotationIndex {
-  priv comments : Array[CommentInfo]
-  priv footnotes : Array[NoteInfo]
-  priv endnotes : Array[NoteInfo]
-  priv revisions : Array[RevisionInfo]
-  priv warnings : Array[String]
-  priv spans : Array[AnchorSpan]
+struct AnnotationIndex {
+  comments : Array[CommentInfo]
+  footnotes : Array[NoteInfo]
+  endnotes : Array[NoteInfo]
+  revisions : Array[RevisionInfo]
+  warnings : Array[String]
+  spans : Array[AnchorSpan]
   // Publicly addressable stories only (body, rendered header/footer stories,
   // notes, comments). Relationship-reachable but unrendered stories are kept
   // separately so mutation identity gates see them without inventing paths.
-  priv scans : Array[(String, StoryScan)]
-  priv identity_only_scans : Array[StoryScan]
+  scans : Array[(String, StoryScan)]
+  identity_only_scans : Array[StoryScan]
   // Raw records retained for structural identity validation. Security gates
   // inspect these values directly instead of inferring state from warnings.
-  priv comment_ex_identities : Array[CommentExIdentity]
-  priv identity_source_complete : Bool
-  priv dialect_identities : Array[AnnotationStoryDialectIdentity]
+  comment_ex_identities : Array[CommentExIdentity]
+  identity_source_complete : Bool
+  dialect_identities : Array[AnnotationStoryDialectIdentity]
 }
 
 ///|
@@ -577,9 +577,9 @@ pub fn DocxStoryPartAuthority::name(self : DocxStoryPartAuthority) -> String {
 /// The physical ZIP entry used for one logical DOCX story and how it was
 /// selected. The type is opaque so more provenance can be added later without
 /// exposing mutable reader internals.
-pub struct DocxStoryPartSource {
-  priv part : String
-  priv authority : DocxStoryPartAuthority
+struct DocxStoryPartSource {
+  part : String
+  authority : DocxStoryPartAuthority
 }
 
 ///|
@@ -632,59 +632,57 @@ fn optional_annotation_story_source(
 /// surgery never patches a retained scan in place — the plan writes a new
 /// archive, and reading that archive is the only way to observe the
 /// mutation.
-pub struct DocxAnnotatedResult {
-  priv package_result : DocxPackageResult
-  priv index : AnnotationIndex
-  priv footnote_bodies : Array[(String, Array[DocumentElement])]
-  priv endnote_bodies : Array[(String, Array[DocumentElement])]
-  priv comment_bodies : Array[(String, Array[DocumentElement])]
+struct DocxAnnotatedResult {
+  package_result : DocxPackageResult
+  index : AnnotationIndex
+  footnote_bodies : Array[(String, Array[DocumentElement])]
+  endnote_bodies : Array[(String, Array[DocumentElement])]
+  comment_bodies : Array[(String, Array[DocumentElement])]
   // The zip entry the body-story spans index into (L0), resolved via
   // the officeDocument relationship.
-  priv main_part : String
-  priv main_story_source : DocxStoryPartSource
-  priv header_story_sources : Array[DocxStoryPartSource]
-  priv footer_story_sources : Array[DocxStoryPartSource]
-  priv footnotes_story_source : DocxStoryPartSource?
-  priv endnotes_story_source : DocxStoryPartSource?
-  priv comments_story_source : DocxStoryPartSource?
+  main_part : String
+  main_story_source : DocxStoryPartSource
+  header_story_sources : Array[DocxStoryPartSource]
+  footer_story_sources : Array[DocxStoryPartSource]
+  footnotes_story_source : DocxStoryPartSource?
+  endnotes_story_source : DocxStoryPartSource?
+  comments_story_source : DocxStoryPartSource?
   // The comments part's zip entry when the package has one (resolved
   // by relationship type), for L1's splice-into-existing path.
-  priv comments_part_name : String?
+  comments_part_name : String?
   // Conventional annotation parts may remain readable for legacy inspection
   // without being usable annotation state. Candidate validation must reject
   // these orphans instead of treating filename fallbacks as relationship
   // wiring. Each pair is (physical path, relationship role).
-  priv orphan_annotation_parts : Array[(String, String)]
+  orphan_annotation_parts : Array[(String, String)]
   // Relationship types of known annotation sidecars present on the
   // main part that mutating commands cannot keep consistent.
-  priv sidecar_types : Array[String]
+  sidecar_types : Array[String]
   // The commentsExtended part when wired (by relationship type), for
   // L2's reply/resolve path.
-  priv comments_extended_part_name : String?
+  comments_extended_part_name : String?
   // Dialects come from the namespace-expanded root QNames of the exact source
   // story parts. The reader DOM canonicalizes both dialects to `w`, so this
   // information must be retained explicitly for preservation-safe mutation.
-  priv main_wordprocessing_dialect : OoxmlDialect?
-  priv comments_wordprocessing_dialect : OoxmlDialect?
-  priv main_relationship_dialect : OoxmlDialect?
+  main_wordprocessing_dialect : OoxmlDialect?
+  comments_wordprocessing_dialect : OoxmlDialect?
+  main_relationship_dialect : OoxmlDialect?
   // Tolerant projections deliberately omit hidden relationship-reachable
   // stories and broken section references. They are useful for inspection but
   // can never be a sound source for an annotation mutation plan.
-  priv read_policy : AnnotationReadPolicy
+  read_policy : AnnotationReadPolicy
   // The classified reader-native projection of every joined-read story
   // part, keyed by part path (#434 PR 6c). Populated for mutation-safe and
   // joined read-only projections; the N0c1 surgery surface consumes only the
   // former.
-  priv reader_projections : StableStringMap[ReaderProjection]
-  priv reader_projection_sources : StableStringMap[BytesView]
+  reader_projections : StableStringMap[ReaderProjection]
+  reader_projection_sources : StableStringMap[BytesView]
   // Erase-order paragraph provenance per mutation-safe story part
   // (paraId R1b): the tree half of the anchor join. Empty for tolerant
   // reads — absence means every tree paragraph is unjoined, never a
   // guessed identity.
-  priv reader_paragraph_provenance : StableStringMap[
-    Array[Array[SourceElementId?]],
-  ]
-  priv paragraph_style_ids : Array[String]
+  reader_paragraph_provenance : StableStringMap[Array[Array[SourceElementId?]]]
+  paragraph_style_ids : Array[String]
 }
 
 ///|

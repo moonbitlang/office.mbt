@@ -15,19 +15,19 @@
 /// the paragraph IS across structural edits. The two are deliberately
 /// separate dimensions — and both are separate from planner
 /// editability (`actionable`), which this layer never touches.
-pub struct DocxParagraphAnchor {
+struct DocxParagraphAnchor {
   /// `unique`, `missing`, `invalid`, `duplicate`, or `multi_physical`.
-  priv status : String
+  status : String
   /// The canonical (uppercase) value when the spelling is a valid
   /// paraId — present for `unique` AND `duplicate` (both carriers
   /// report the value; neither duplicate is an addressable anchor).
   /// Absent for `missing`, `invalid`, and `multi_physical`.
-  priv para_id : String?
+  para_id : String?
   /// For `multi_physical` only: the valid canonical ids of the
   /// PARTICIPATING physical paragraphs, in document order, bounded — a
   /// diagnostic inventory, never a singular anchor. One element when a
   /// single physical paragraph is shared by several logical ones.
-  priv physical_para_ids : Array[String]
+  physical_para_ids : Array[String]
 }
 
 ///|
@@ -76,27 +76,17 @@ pub fn validated_para_id(raw : String) -> String? {
   let builder = StringBuilder(capacity=8)
   let mut all_zero = true
   for index, character in raw {
-    let code = character.to_int()
-    let upper = if code >= 'a'.to_int() && code <= 'f'.to_int() {
-      code - 32
-    } else {
-      code
-    }
-    let is_hex = (upper >= '0'.to_int() && upper <= '9'.to_int()) ||
-      (upper >= 'A'.to_int() && upper <= 'F'.to_int())
-    guard is_hex else { return None }
-    if upper != '0'.to_int() {
+    guard character.is_ascii_hexdigit() else { return None }
+    let upper = character.to_ascii_uppercase()
+    if upper != '0' {
       all_zero = false
     }
     // The high bit lives in the FIRST digit: 8-F there means a value
     // at or above 0x80000000, which the format reserves.
-    if index == 0 && upper >= '8'.to_int() && upper <= '9'.to_int() {
+    if index == 0 && upper >= '8' {
       return None
     }
-    if index == 0 && upper >= 'A'.to_int() && upper <= 'F'.to_int() {
-      return None
-    }
-    builder.write_char(upper.unsafe_to_char())
+    builder.write_char(upper)
   }
   guard !all_zero else { return None }
   Some(builder.to_string())
@@ -108,18 +98,18 @@ pub fn validated_para_id(raw : String) -> String? {
 /// nested paragraph makes two logical paragraphs share one physical
 /// head, hence one path), so a path-keyed lookup refuses collided
 /// paths rather than answering for either claimant.
-pub struct DocxParagraphAnchorIndex {
-  priv anchors : Array[DocxParagraphAnchor?]
-  priv by_path : Map[String, DocxParagraphAnchor?]
+struct DocxParagraphAnchorIndex {
+  anchors : Array[DocxParagraphAnchor?]
+  by_path : Map[String, DocxParagraphAnchor?]
   // The scanner paragraph path per projection paragraph — the address a
   // resolved identity CURRENTLY answers to.
-  priv paths : Array[String?]
+  paths : Array[String?]
   // canonical id -> projection indices of ADDRESSABLE carriers (single
   // physical, not shared; status unique or duplicate). A carrier buried
   // inside a multi-physical join is deliberately NOT here — it counts
   // in `buried_para_ids` so resolution can refuse with the truth.
-  priv by_para_id : Map[String, Array[Int32]]
-  priv buried_para_ids : Map[String, Int32]
+  by_para_id : Map[String, Array[Int32]]
+  buried_para_ids : Map[String, Int32]
 }
 
 ///|
@@ -402,10 +392,10 @@ pub enum DocxParagraphJoin {
 /// The tree/projection join for one story (paraId R1b): tree paragraph
 /// occurrences in erase order, each mapped to at most one projection
 /// paragraph by source-vector bijection.
-pub struct DocxParagraphAnchorJoinIndex {
-  priv joins : Array[DocxParagraphJoin]
-  priv reverse : Map[Int32, Int32]
-  priv anchor_index : DocxParagraphAnchorIndex
+struct DocxParagraphAnchorJoinIndex {
+  joins : Array[DocxParagraphJoin]
+  reverse : Map[Int32, Int32]
+  anchor_index : DocxParagraphAnchorIndex
 }
 
 ///|

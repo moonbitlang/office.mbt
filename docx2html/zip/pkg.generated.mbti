@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "moonbitlang/docx2html/zip"
 
 import {
@@ -23,9 +23,7 @@ pub fn zip_archive_entries(Iter[(String, BytesView)]) -> ZipArchive raise @core.
 
 // Types and methods
 #derive(Eq, @debug.Debug)
-pub struct ZipArchive {
-  // private fields
-}
+type ZipArchive
 #deprecated
 pub fn ZipArchive::equal(Self, Self) -> Bool
 pub fn ZipArchive::exists(Self, String) -> Bool

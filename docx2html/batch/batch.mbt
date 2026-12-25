@@ -263,18 +263,18 @@ priv struct CommentOp {
 
 ///|
 /// A parsed, validated batch script.
-pub struct BatchScript {
-  priv ops : Array[OpSpec]
-  priv image_paths : Array[String]
-  priv comments : Array[CommentOp]
-  priv headers : Array[StoryOp]
-  priv footers : Array[StoryOp]
-  priv footnotes : Array[(String, Array[ParagraphSpec])]
-  priv endnotes : Array[(String, Array[ParagraphSpec])]
-  priv total_ops : Int32
+struct BatchScript {
+  ops : Array[OpSpec]
+  image_paths : Array[String]
+  comments : Array[CommentOp]
+  headers : Array[StoryOp]
+  footers : Array[StoryOp]
+  footnotes : Array[(String, Array[ParagraphSpec])]
+  endnotes : Array[(String, Array[ParagraphSpec])]
+  total_ops : Int32
   // The script op index behind each body BLOCK (comment ops produce no
   // blocks, so block index i came from ops[block_ops[i]]).
-  priv block_ops : Array[Int32]
+  block_ops : Array[Int32]
 }
 
 ///|
@@ -1762,14 +1762,14 @@ pub fn BatchScript::build_body(
 /// is the op address ("ops[4]") so callers can attribute writer-side
 /// failures — the date's lexical xsd:dateTime check happens there — to
 /// the exact script op.
-pub struct BatchComment {
-  priv at : String
-  priv author : String
-  priv initials : String?
-  priv date : String?
-  priv anchor : CommentAnchor
-  priv done : Bool?
-  priv body : Array[@document.DocumentElement]
+struct BatchComment {
+  at : String
+  author : String
+  initials : String?
+  date : String?
+  anchor : CommentAnchor
+  done : Bool?
+  body : Array[@document.DocumentElement]
 }
 
 ///|
@@ -1841,9 +1841,9 @@ pub fn BatchComment::body(
 
 ///|
 /// One built note body plus its script address for error attribution.
-pub struct BatchNote {
-  priv at : String
-  priv body : Array[@document.DocumentElement]
+struct BatchNote {
+  at : String
+  body : Array[@document.DocumentElement]
 }
 
 ///|
@@ -1979,10 +1979,10 @@ fn build_inline(
 ///|
 /// One built header/footer story: its OOXML variant, its script address for
 /// error attribution, and the built block content.
-pub struct BatchStory {
-  priv at : String
-  priv variant : String
-  priv body : Array[@document.DocumentElement]
+struct BatchStory {
+  at : String
+  variant : String
+  body : Array[@document.DocumentElement]
 }
 
 ///|
@@ -2051,11 +2051,11 @@ pub const SCHEMA_ANNOTATE : String = "docx.annotate/1"
 ///|
 /// A parsed `docx.annotate/1` envelope: WHO plus the plain-content
 /// body. Anchors are CLI flags (`--at`/`--to`), never envelope keys.
-pub struct AnnotateEnvelope {
-  priv author : String
-  priv initials : String?
-  priv date : String?
-  priv body : Array[ParagraphSpec]
+struct AnnotateEnvelope {
+  author : String
+  initials : String?
+  date : String?
+  body : Array[ParagraphSpec]
 }
 
 ///|

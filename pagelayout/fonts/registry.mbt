@@ -111,9 +111,9 @@ pub struct RegisteredFace {
 ///|
 /// A set of faces registered by the caller, consulted before the bundled
 /// ones. See the module comment for its open/sealed lifetime.
-pub struct FontRegistry {
-  priv faces : Map[String, RegisteredFace]
-  priv mut closed : Bool
+struct FontRegistry {
+  faces : Map[String, RegisteredFace]
+  mut closed : Bool
 }
 
 ///|

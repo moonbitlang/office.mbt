@@ -146,7 +146,7 @@ fn pdf_pagespec_token_number(
     PageSpecNumber(value) => Some(value)
     PageSpecWord("end") => Some(context.end_page)
     PageSpecWord(text) if text.has_prefix("~") => {
-      let rest = text.unsafe_substring(start=1, end=text.length())
+      let rest = text[1:].to_owned()
       match pdf_pagespec_parse_nonnegative_int(rest) {
         Some(value) => Some(context.end_page + 1 - value)
         None => {

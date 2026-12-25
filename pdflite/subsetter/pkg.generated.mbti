@@ -19,9 +19,7 @@ pub(all) suberror SubsetError {
 pub impl Show for SubsetError
 
 // Types and methods
-pub struct GlyphRemapper {
-  // private fields
-}
+type GlyphRemapper
 pub fn GlyphRemapper::copy(Self) -> Self
 pub fn GlyphRemapper::get(Self, Int32) -> Int32?
 pub fn GlyphRemapper::new() -> Self
@@ -32,9 +30,7 @@ pub fn GlyphRemapper::remap(Self, Int32) -> Int32
 pub fn GlyphRemapper::remapped_gids(Self) -> ArrayView[Int32]
 
 #derive(Eq, Hash)
-pub struct Tag {
-  // private fields
-}
+type Tag
 pub fn Tag::from_bytes(BytesView) -> Self?
 pub fn Tag::from_str(StringView) -> Self?
 pub fn Tag::get(Self) -> Bytes

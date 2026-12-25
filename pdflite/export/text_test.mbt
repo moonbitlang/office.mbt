@@ -36,7 +36,7 @@ fn cmap_body(cmap : String) -> String {
     None => 0
   }
   let end = cmap.find("endcmap").unwrap_or(cmap.length())
-  cmap.unsafe_substring(start~, end~)
+  cmap[start:end].to_owned()
 }
 
 ///|

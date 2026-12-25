@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "moonbitlang/pagelayout/fonts"
 
 // Values
@@ -67,9 +67,7 @@ pub fn FaceMetrics::typographic_line_height_pt(Self, Double) -> Double
 pub fn FaceMetrics::underline_offset_pt(Self, Double) -> Double
 pub fn FaceMetrics::underline_width_pt(Self, Double) -> Double
 
-pub struct FontRegistry {
-  // private fields
-}
+type FontRegistry
 pub fn FontRegistry::cjk_fallback(Self, bold? : Bool, italic? : Bool) -> FaceMetrics
 pub fn FontRegistry::clone(Self) -> Self
 #deprecated

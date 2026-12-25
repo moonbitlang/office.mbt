@@ -219,12 +219,10 @@ fn find_failure_table(needle : StringView) -> Array[Int32] {
   let table = Array::make(needle.length(), 0)
   let mut prefix = 0
   for index in 1..<needle.length() {
-    while prefix > 0 &&
-          needle.unsafe_get(index).to_int() !=
-          needle.unsafe_get(prefix).to_int() {
+    while prefix > 0 && needle[index].to_int() != needle[prefix].to_int() {
       prefix = table[prefix - 1]
     }
-    if needle.unsafe_get(index).to_int() == needle.unsafe_get(prefix).to_int() {
+    if needle[index].to_int() == needle[prefix].to_int() {
       prefix = prefix + 1
     }
     table[index] = prefix
@@ -239,7 +237,7 @@ fn find_is_trailing_surrogate(text : StringView, index : Int32) -> Bool {
   if index < 0 || index >= text.length() {
     return false
   }
-  let unit = text.unsafe_get(index).to_int()
+  let unit = text[index].to_int()
   unit >= 0xDC00 && unit <= 0xDFFF
 }
 
@@ -490,12 +488,10 @@ pub fn find_docx_matches(
     let mut matched = 0
     while cursor < text.length() {
       while matched > 0 &&
-            view.unsafe_get(cursor).to_int() !=
-            needle_view.unsafe_get(matched).to_int() {
+            view[cursor].to_int() != needle_view[matched].to_int() {
         matched = failure[matched - 1]
       }
-      if view.unsafe_get(cursor).to_int() ==
-        needle_view.unsafe_get(matched).to_int() {
+      if view[cursor].to_int() == needle_view[matched].to_int() {
         matched = matched + 1
       }
       cursor = cursor + 1

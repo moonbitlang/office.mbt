@@ -59,12 +59,12 @@ fn pdf_verified_notdef_name() -> @core.PdfName {
 /// Unlike unverified encoding-table reverse lookup, this encoder validates
 /// embedded subset font programs so stripped glyphs (`GID == 0` or zero-byte
 /// `glyf` slots) are rejected instead of rendering `.notdef` boxes.
-pub struct PdfVerifiedFontEncoder {
-  priv font : PdfFont
-  priv is_type3 : Bool
-  priv known : Map[Int32, (Int32, Double)]
-  priv unembedded_extractor : PdfTextExtractor?
-  priv identity_sfnt : (@read_fonts.FontRef, Int32)?
+struct PdfVerifiedFontEncoder {
+  font : PdfFont
+  is_type3 : Bool
+  known : Map[Int32, (Int32, Double)]
+  unembedded_extractor : PdfTextExtractor?
+  identity_sfnt : (@read_fonts.FontRef, Int32)?
 }
 
 ///|

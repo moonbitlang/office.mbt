@@ -420,9 +420,9 @@ pub(all) enum OpcPartNameConflict {
 /// segment boundaries so character prefixes are never confused with derivable
 /// path prefixes. Ordered child indexes also keep hostile names independent of
 /// string-hash behavior.
-pub struct OpcPartNameRegistry {
-  priv nodes : Array[OpcPartNameTrieNode]
-  priv maximum_identity_nodes : Int32
+struct OpcPartNameRegistry {
+  nodes : Array[OpcPartNameTrieNode]
+  maximum_identity_nodes : Int32
 }
 
 ///|

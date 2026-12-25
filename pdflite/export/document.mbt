@@ -44,13 +44,13 @@ pub fn PageSettings::with_page_label(
 
 ///|
 /// A page being written.
-pub struct Page {
-  priv sc : SerializeContext
-  priv settings : PageSettings
-  priv page_index : Int32
-  priv mut stream : Stream
-  priv mut num_mcids : Int32
-  priv annotations : Array[Annotation]
+struct Page {
+  sc : SerializeContext
+  settings : PageSettings
+  page_index : Int32
+  mut stream : Stream
+  mut num_mcids : Int32
+  annotations : Array[Annotation]
 }
 
 ///|
@@ -214,8 +214,8 @@ fn SerializeContext::serialize_page(
 
 ///|
 /// A PDF document being written.
-pub struct Document {
-  priv sc : SerializeContext
+struct Document {
+  sc : SerializeContext
 }
 
 ///|
@@ -335,7 +335,7 @@ fn stable_hash_hex(parts : Array[String]) -> String {
   let sb = StringBuilder()
   for i in 0..<16 {
     let nib = ((h >> (60 - 4 * i)) & 0xFUL).to_int()
-    sb.write_char(hex_digits[nib].unsafe_to_char())
+    sb.write_char(hex_digits[nib].to_char())
   }
   sb.to_string()
 }

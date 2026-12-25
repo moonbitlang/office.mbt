@@ -347,10 +347,10 @@ fn tuple_get(t : FontData, i : Int32) -> F2Dot14 {
 
 ///|
 /// A single set of tuple variation data.
-pub struct TupleVariation {
-  priv header : TupleVariationHeader
-  priv serialized_data : FontData
-  priv shared_point_numbers : FontData?
+struct TupleVariation {
+  header : TupleVariationHeader
+  serialized_data : FontData
+  shared_point_numbers : FontData?
 }
 
 ///|

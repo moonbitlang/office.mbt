@@ -2,10 +2,10 @@
 /// A stable, descriptive fingerprint for one source package part. Edit plans
 /// additionally retain the exact immutable source bytes, so stale detection
 /// does not rely on CRC collision resistance.
-pub struct DocxPartFingerprint {
-  priv part : String
-  priv byte_length : Int32
-  priv crc32 : UInt32
+struct DocxPartFingerprint {
+  part : String
+  byte_length : Int32
+  crc32 : UInt32
 }
 
 ///|
@@ -37,17 +37,17 @@ pub fn DocxPartFingerprint::crc32(self : DocxPartFingerprint) -> UInt32 {
 /// A preservation-safe DOCX edit session over one immutable transaction
 /// snapshot. All queued spans use original-part coordinates; the aggregate
 /// plan is replaced only after a fully checked merge.
-pub struct DocxEditSession {
-  priv archive : @zip.Archive
-  priv annotated : @word.DocxAnnotatedResult
-  priv fingerprints : Array[DocxPartFingerprint]
-  priv max_candidate_package_bytes : Int32
-  priv max_comment_fragment_bytes : Int32
-  priv splice_limits : @splice.SpliceLimits
-  priv splice_materialized_allowance : Int32
-  priv xml_budget : @xml.XmlReadBudget
-  priv mut plan : @splice.SplicePlan
-  priv mut plan_mode : DocxEditPlanMode
+struct DocxEditSession {
+  archive : @zip.Archive
+  annotated : @word.DocxAnnotatedResult
+  fingerprints : Array[DocxPartFingerprint]
+  max_candidate_package_bytes : Int32
+  max_comment_fragment_bytes : Int32
+  splice_limits : @splice.SpliceLimits
+  splice_materialized_allowance : Int32
+  xml_budget : @xml.XmlReadBudget
+  mut plan : @splice.SplicePlan
+  mut plan_mode : DocxEditPlanMode
   // What a queued deletion must read back as, shared with the validator
   // the TRANSACTION installed before this session existed. The readback
   // travels with the QUEUING, not with the verb that happens to call
@@ -56,7 +56,7 @@ pub struct DocxEditSession {
   // same session gets the identity, neighbour, cut and count legs
   // exactly as the verb does. Empty on every session that queues no
   // deletion, where the validator has nothing to say.
-  priv delete_expectation : Ref[DeleteReadbackExpectation?]
+  delete_expectation : Ref[DeleteReadbackExpectation?]
 }
 
 ///|

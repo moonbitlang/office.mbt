@@ -8,9 +8,9 @@
 ///|
 /// What one insertion transaction did: the minted id and the path the
 /// paragraph answers to, both READBACK-VERIFIED before publication.
-pub struct DocxInsertParagraphReport {
-  priv para_id : String
-  priv path : String
+struct DocxInsertParagraphReport {
+  para_id : String
+  path : String
 }
 
 ///|
@@ -28,9 +28,9 @@ pub fn DocxInsertParagraphReport::path(
 }
 
 ///|
-pub struct DocxInsertParagraphResult {
-  priv report : DocxInsertParagraphReport
-  priv transaction : @transaction.TransactionReport
+struct DocxInsertParagraphResult {
+  report : DocxInsertParagraphReport
+  transaction : @transaction.TransactionReport
 }
 
 ///|

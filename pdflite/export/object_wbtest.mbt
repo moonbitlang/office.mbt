@@ -4,7 +4,7 @@
 fn wb_latin1(b : BytesView) -> String {
   let sb = StringBuilder()
   for x in b {
-    sb.write_char(x.to_int().unsafe_to_char())
+    sb.write_char(x.to_char())
   }
   sb.to_string()
 }
@@ -311,7 +311,7 @@ test "write_file: the whole file, byte for byte" {
     assert_eq(bytes[i], b'\x80')
   }
   let text = wb_latin1(bytes)
-  let rest = text.unsafe_substring(start=15, end=text.length())
+  let rest = text[15:].to_owned()
   inspect(
     rest.replace_all(old="\r", new="\\r"),
     content=(
@@ -395,13 +395,7 @@ test "write_file: the whole file, byte for byte" {
   // The offsets of the table are where the objects are.
   for entry in [(1, 15), (4, 116), (9, 239), (12, 349)] {
     let (number, offset) = entry
-    assert_true(
-      text
-      .unsafe_substring(start=offset, end=text.length())
-      .has_prefix("\{number} 0 obj\n"),
-    )
+    assert_true(text[offset:].has_prefix("\{number} 0 obj\n"))
   }
-  assert_true(
-    text.unsafe_substring(start=382, end=text.length()).has_prefix("xref\n"),
-  )
+  assert_true(text[382:].has_prefix("xref\n"))
 }

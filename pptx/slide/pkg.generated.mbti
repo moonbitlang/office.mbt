@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "moonbitlang/pptx/slide"
 
 import {
@@ -683,20 +683,14 @@ pub fn Picture::with_hyperlink(Self, url~ : String) -> Self
 pub fn Picture::with_hyperlink_to_slide(Self, slide_idx~ : Int32) -> Self
 pub fn Picture::with_rotation(Self, @units.Angle) -> Self
 
-pub struct PictureCropped {
-  // private fields
-}
+type PictureCropped
 pub fn PictureCropped::build(Self) -> Picture
 pub fn PictureCropped::with_effects(Self, outline? : @oxml.Stroke, effects? : @oxml.EffectList) -> PictureFinal
 
-pub struct PictureFinal {
-  // private fields
-}
+type PictureFinal
 pub fn PictureFinal::build(Self) -> Picture
 
-pub struct PictureUncropped {
-  // private fields
-}
+type PictureUncropped
 pub fn PictureUncropped::build(Self) -> Picture
 pub fn PictureUncropped::with_crop(Self, left? : @units.Percentage, top? : @units.Percentage, right? : @units.Percentage, bottom? : @units.Percentage) -> PictureCropped
 pub fn PictureUncropped::with_effects(Self, outline? : @oxml.Stroke, effects? : @oxml.EffectList) -> PictureFinal

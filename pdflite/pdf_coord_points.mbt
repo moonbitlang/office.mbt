@@ -46,10 +46,10 @@ pub fn pdf_parse_coordinate_tuple(
 ///|
 fn pdf_coord_preprocess_coordinates(text : String) -> String {
   if text.has_prefix("* ") {
-    let rest = text.unsafe_substring(start=2, end=text.length())
+    let rest = text[2:].to_owned()
     rest + " div CH mul CW " + rest
   } else if text.has_suffix(" *") {
-    let rest = text.unsafe_substring(start=0, end=text.length() - 2)
+    let rest = text[:text.length() - 2].to_owned()
     rest + " " + rest + " div CW mul CH"
   } else {
     text

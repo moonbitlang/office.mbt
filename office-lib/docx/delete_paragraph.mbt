@@ -9,13 +9,13 @@
 ///|
 /// What one deletion transaction did, readback-verified before
 /// publication.
-pub struct DocxDeleteParagraphReport {
-  priv path : String
-  priv para_id : String?
-  priv anchor_status : String
-  priv text : String
-  priv successor_para_id : String?
-  priv successor_text : String?
+struct DocxDeleteParagraphReport {
+  path : String
+  para_id : String?
+  anchor_status : String
+  text : String
+  successor_para_id : String?
+  successor_text : String?
 }
 
 ///|
@@ -70,9 +70,9 @@ pub fn DocxDeleteParagraphReport::successor_text(
 }
 
 ///|
-pub struct DocxDeleteParagraphResult {
-  priv report : DocxDeleteParagraphReport
-  priv transaction : @transaction.TransactionReport
+struct DocxDeleteParagraphResult {
+  report : DocxDeleteParagraphReport
+  transaction : @transaction.TransactionReport
 }
 
 ///|

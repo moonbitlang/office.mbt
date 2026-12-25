@@ -182,9 +182,7 @@ pub(all) enum Destination {
   Named(NamedDestination)
 }
 
-pub struct Document {
-  // private fields
-}
+type Document
 pub fn Document::embed_file(Self, EmbeddedFile) -> Unit?
 pub fn Document::finish(Self) -> Bytes raise ExportError
 pub fn Document::new_with(SerializeSettings, memo? : Memo) -> Self
@@ -258,9 +256,7 @@ pub fn Font::new_variable(Bytes, Int32, ArrayView[(@subsetter.Tag, Float)], key?
 pub fn Font::set_color_glyphs(Self, ColorGlyphs) -> Unit
 pub fn Font::variation_coordinates(Self) -> ArrayView[(@subsetter.Tag, Float)]
 
-pub struct FontSubset {
-  // private fields
-}
+type FontSubset
 pub fn FontSubset::size(Self) -> Int32
 
 pub(all) struct Glyph {
@@ -367,9 +363,7 @@ pub(all) enum ListNumbering {
   UpperAlpha
 }
 
-pub struct Memo {
-  // private fields
-}
+type Memo
 pub fn Memo::Memo(deflate? : (Bytes, (Bytes) -> Bytes) -> Bytes, subset? : (Font, ArrayView[Int32], () -> FontSubset raise ExportError) -> FontSubset raise ExportError) -> Self
 
 pub(all) struct Metadata {
@@ -459,9 +453,7 @@ pub(all) struct OutlineNode {
 pub fn OutlineNode::new(String, XyzDestination) -> Self
 pub fn OutlineNode::push_child(Self, Self) -> Unit
 
-pub struct Page {
-  // private fields
-}
+type Page
 pub fn Page::add_annotation(Self, Annotation) -> Unit
 pub fn Page::add_tagged_annotation(Self, Annotation) -> Identifier
 pub fn Page::finish(Self) -> Unit
@@ -658,9 +650,7 @@ pub(all) struct Stop {
   opacity : Double
 }
 
-pub struct Stream {
-  // private fields
-}
+type Stream
 pub fn Stream::empty() -> Self
 pub fn Stream::is_empty(Self) -> Bool
 
@@ -680,9 +670,7 @@ pub(all) struct StrokeDash {
   offset : Double
 }
 
-pub struct Surface {
-  // private fields
-}
+type Surface
 pub fn Surface::ctm(Self) -> Transform
 pub fn Surface::draw_external_xobject(Self, ExternalXObject) -> Unit
 pub fn Surface::draw_glyphs(Self, Point, ArrayView[Glyph], Font, String, Double) -> Unit

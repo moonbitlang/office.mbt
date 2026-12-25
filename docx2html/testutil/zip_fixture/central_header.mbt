@@ -19,9 +19,9 @@ fn find_classic_eocd(bytes : BytesView) -> Int32 raise {
     fail("ZIP fixture is too short to contain EOCD")
   }
   for offset in (bytes.length() - 22)>=..0 {
-    if bytes.unsafe_read_uint32_le(offset) == (0x06054B50 : UInt32) &&
-      offset + 22 + bytes.unsafe_read_uint16_le(offset + 20).to_int() ==
-      bytes.length() {
+    if bytes[offset:]
+      is [u32le(0x06054B50), u64le(_), u64le(_), u16le(length), .. comment] &&
+      length.reinterpret_as_int() == comment.length() {
       return offset
     }
   }
@@ -32,17 +32,20 @@ fn find_classic_eocd(bytes : BytesView) -> Int32 raise {
 /// Returns the byte offset of a classic, single-disk ZIP central directory.
 /// This is intentionally a narrow test-fixture accessor, not a ZIP parser.
 pub fn classic_central_directory_offset(data : BytesView) -> Int32 raise {
+  let (offset, _) = classic_central_directory(data)
+  offset
+}
+
+///|
+fn classic_central_directory(data : BytesView) -> (Int32, Int32) raise {
   let eocd = find_classic_eocd(data)
-  let central_offset = data
-    .unsafe_read_uint32_le(eocd + 16)
-    .reinterpret_as_int()
-  let central_size = data.unsafe_read_uint32_le(eocd + 12).reinterpret_as_int()
+  guard! data[eocd + 12:] is [i32le(central_size), i32le(central_offset), ..]
   if central_offset < 0 ||
     central_size < 0 ||
     central_offset + central_size != eocd {
     fail("ZIP fixture does not have one classic central directory")
   }
-  central_offset
+  (central_offset, eocd)
 }
 
 ///|
@@ -78,16 +81,8 @@ pub fn with_central_header_size(
   desired_size : Int32,
 ) -> Bytes raise {
   let source = data.to_owned().to_array()
-  let eocd = find_classic_eocd(data)
-  let central_offset = data
-    .unsafe_read_uint32_le(eocd + 16)
-    .reinterpret_as_int()
-  let central_size = data.unsafe_read_uint32_le(eocd + 12).reinterpret_as_int()
-  if central_offset < 0 ||
-    central_size < 0 ||
-    central_offset + central_size != eocd {
-    fail("ZIP fixture does not have one classic central directory")
-  }
+  let (central_offset, eocd) = classic_central_directory(data)
+  let central_size = eocd - central_offset
   let target = @utf8.encode(target_name)
   let mut cursor = central_offset
   let mut match_offset = -1
@@ -95,13 +90,14 @@ pub fn with_central_header_size(
   let mut match_extra_length = 0
   let mut match_comment_length = 0
   while cursor < eocd {
-    if cursor + 46 > eocd ||
-      data.unsafe_read_uint32_le(cursor) != (0x02014B50 : UInt32) {
+    guard cursor + 46 <= eocd && data[cursor:] is [u32le(0x02014B50), ..] else {
       fail("ZIP fixture has a malformed central directory")
     }
-    let name_length = data.unsafe_read_uint16_le(cursor + 28).to_int()
-    let extra_length = data.unsafe_read_uint16_le(cursor + 30).to_int()
-    let comment_length = data.unsafe_read_uint16_le(cursor + 32).to_int()
+    guard! data[cursor + 28:]
+      is [u16le(name_len), u16le(extra_len), u16le(comment_len), ..]
+    let name_length = name_len.reinterpret_as_int()
+    let extra_length = extra_len.reinterpret_as_int()
+    let comment_length = comment_len.reinterpret_as_int()
     let next = cursor + 46 + name_length + extra_length + comment_length
     if next > eocd {
       fail("ZIP fixture central record extends beyond EOCD")

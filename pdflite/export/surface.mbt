@@ -25,16 +25,16 @@ priv enum SurfaceKind {
 
 ///|
 /// A drawing surface.
-pub struct Surface {
-  priv sc : SerializeContext
-  priv mut fill : Fill?
-  priv mut stroke : Stroke?
-  priv root_builder : ContentBuilder
-  priv sub_builders : Array[ContentBuilder]
-  priv push_instructions : Array[PushInstruction]
+struct Surface {
+  sc : SerializeContext
+  mut fill : Fill?
+  mut stroke : Stroke?
+  root_builder : ContentBuilder
+  sub_builders : Array[ContentBuilder]
+  push_instructions : Array[PushInstruction]
   /// The next marked content ID, if tagging is enabled.
-  priv mut mcid : Int32?
-  priv kind : SurfaceKind
+  mut mcid : Int32?
+  kind : SurfaceKind
 }
 
 ///|

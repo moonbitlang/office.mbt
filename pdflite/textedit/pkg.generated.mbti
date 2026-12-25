@@ -117,9 +117,7 @@ pub(all) struct FallbackFontData {
   face_index : Int32
 }
 
-pub struct FontResolver {
-  // private fields
-}
+type FontResolver
 pub fn FontResolver::custom((PdfFontStyleProfile, Int32) -> FallbackFontData?) -> Self
 pub fn FontResolver::from_fonts(ArrayView[FallbackFontData]) -> Self
 pub fn FontResolver::none() -> Self
@@ -163,9 +161,7 @@ pub(all) struct PdfTextEdit {
   shift_trailing_in_line : Bool
 }
 
-pub struct PreparedRichBlock {
-  // private fields
-}
+type PreparedRichBlock
 pub fn PreparedRichBlock::preview(Self, ArrayView[PdfRichSegment], fonts~ : FontResolver) -> (@pdflite.PdfDocument, Array[TextBlockLayout]) raise PdfTextEditError
 
 #derive(Eq, @debug.Debug)

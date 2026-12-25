@@ -17,10 +17,10 @@
 /// no automatic synchronisation when parts are added or removed; the caller
 /// (or a higher layer) is responsible for keeping `[Content_Types].xml` in
 /// sync via `set_content_types`.
-pub struct Package {
-  priv parts : Array[Part]
-  priv mut content_types : ContentTypes
-  priv index : Map[String, Int32]
+struct Package {
+  parts : Array[Part]
+  mut content_types : ContentTypes
+  index : Map[String, Int32]
 }
 
 // `index` maps a part name to its position in `parts`, so `part_by_name`

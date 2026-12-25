@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "moonbitlang/docx2html/xml"
 
 import {
@@ -83,9 +83,7 @@ pub fn XmlNode::not_equal(Self, Self) -> Bool
 #deprecated
 pub fn XmlNode::to_repr(Self) -> @debug.Repr
 
-pub struct XmlReadBudget {
-  // private fields
-}
+type XmlReadBudget
 pub fn XmlReadBudget::charge_derived_chars(Self, Int32) -> Unit raise @core.DocxError
 
 pub(all) enum XmlSourceEncoding {

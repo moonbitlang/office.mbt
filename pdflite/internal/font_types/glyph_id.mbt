@@ -149,7 +149,7 @@ pub fn Tag::to_u32(self : Tag) -> UInt32 {
 ///|
 pub impl Show for Tag with fn output(self, logger) {
   for i in 0..<4 {
-    let c = ((self.0 >> ((3 - i) * 8)) & 0xFFU).reinterpret_as_int()
-    logger.write_char(Int32::unsafe_to_char(c))
+    let c = (self.0 >> ((3 - i) * 8)).to_byte()
+    logger.write_char(c.to_char())
   }
 }

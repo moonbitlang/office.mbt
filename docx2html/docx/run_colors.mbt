@@ -87,15 +87,15 @@ fn transform_theme_color(
     (1.0 - new_light) * 2.0
   }
   let scale = if old_range == 0.0 { 0.0 } else { new_range / old_range }
-  let hex = "0123456789ABCDEF"
+  let hex = b"0123456789ABCDEF"
   let out = StringBuilder()
   for channel in channels {
     let n = (((channel - light) * scale + new_light) * 255.0 + 0.000000001)
       .to_int()
       .max(0)
       .min(255)
-    out.write_char(hex[n / 16].to_int().unsafe_to_char())
-    out.write_char(hex[n % 16].to_int().unsafe_to_char())
+    out.write_char(hex[n / 16].to_char())
+    out.write_char(hex[n % 16].to_char())
   }
   out.to_string()
 }

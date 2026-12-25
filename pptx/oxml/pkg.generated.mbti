@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "moonbitlang/pptx/oxml"
 
 import {
@@ -759,9 +759,7 @@ pub fn TileSpec::equal(Self, Self) -> Bool
 pub fn TileSpec::not_equal(Self, Self) -> Bool
 pub fn TileSpec::to_repr(Self) -> @debug.Repr
 
-pub struct WriteCtx {
-  // private fields
-}
+type WriteCtx
 pub fn WriteCtx::bind_namespace(Self, String, String) -> Unit
 pub fn WriteCtx::forget_namespace(Self, String) -> Unit
 pub fn WriteCtx::prefix_of(Self, String) -> String?
