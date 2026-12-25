@@ -421,7 +421,7 @@ jobs:
     steps:
       - name: Require one fully green channel
         env:
-          GH_TOKEN: ${{ github.token }}
+          JOBS_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           # The exact non-advisory legs each channel must contribute. Counting
@@ -434,9 +434,10 @@ jobs:
           test (js)
           CLI smoke (cram + wasm CLIs + Office acceptance)
           office transactional editing (windows-latest)"
-          jobs="$(gh api --paginate \
-            "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/jobs" \
-            --jq '.jobs[] | "\(.name)\t\(.conclusion)"')"
+          # The full matrix (12 jobs plus this gate) fits in one response.
+          jobs="$(curl -fsS -H "Authorization: Bearer $JOBS_TOKEN" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" |
+            jq -r '.jobs[] | "\(.name)\t\(.conclusion)"')"
           echo "$jobs"
           satisfied=""
           for channel in latest nightly; do
