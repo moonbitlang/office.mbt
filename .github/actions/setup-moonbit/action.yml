@@ -22,8 +22,9 @@ runs:
         if command -v cc || command -v gcc || command -v clang; then
           exit 0
         fi
-        apt=(apt-get)
-        if (( EUID != 0 )); then apt=(sudo apt-get); fi
+        # A libc update can otherwise restart the running MoonHub worker.
+        apt=(env NEEDRESTART_SUSPEND=1 DEBIAN_FRONTEND=noninteractive apt-get)
+        if (( EUID != 0 )); then apt=(sudo "${apt[@]}"); fi
         "${apt[@]}" update
         "${apt[@]}" install -y --no-install-recommends gcc libc6-dev
 
