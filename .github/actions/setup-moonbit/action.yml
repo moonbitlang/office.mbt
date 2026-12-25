@@ -7,10 +7,26 @@ inputs:
   channel:
     description: Release channel to install, "latest" (stable) or "nightly".
     required: true
+  native:
+    description: Whether this job builds native code.
+    default: "false"
 
 runs:
   using: composite
   steps:
+    - name: Ensure a C compiler is available
+      if: runner.os == 'Linux' && inputs.native == 'true'
+      shell: bash
+      run: |
+        set -euo pipefail
+        if command -v cc || command -v gcc || command -v clang; then
+          exit 0
+        fi
+        apt=(apt-get)
+        if (( EUID != 0 )); then apt=(sudo apt-get); fi
+        "${apt[@]}" update
+        "${apt[@]}" install -y --no-install-recommends gcc libc6-dev
+
     - name: Set up MoonBit (Unix)
       if: runner.os != 'Windows'
       shell: bash
