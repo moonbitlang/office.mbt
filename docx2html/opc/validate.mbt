@@ -173,11 +173,11 @@ pub fn DocxValidationResourceLimit::name(
 ///|
 /// A bounded structural-validation result. Findings remain suitable for
 /// humans; `resource_limit` is the authoritative machine classification.
-pub struct DocxValidationReport {
-  priv findings : Array[String]
-  priv findings_truncated : Bool
-  priv resource_limit : DocxValidationResourceLimit?
-  priv main_document_part : String?
+struct DocxValidationReport {
+  findings : Array[String]
+  findings_truncated : Bool
+  resource_limit : DocxValidationResourceLimit?
+  main_document_part : String?
 }
 
 ///|

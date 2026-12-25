@@ -303,7 +303,7 @@ pub struct RawEditRequest {
 }
 
 ///|
-enum RawPackageResult {
+priv enum RawPackageResult {
   ReuseOriginal
   Serialized(Bytes)
 }
@@ -313,11 +313,11 @@ enum RawPackageResult {
 /// mutation records `ReuseOriginal` instead of serializing another package-sized
 /// buffer; callers resolve that state against the exact source `Bytes` supplied
 /// to the raw operation or paired with its bounded archive.
-pub struct RawMutation {
-  priv result : RawPackageResult
-  priv part : String
-  priv action : String
-  priv match_count : Int32
+struct RawMutation {
+  result : RawPackageResult
+  part : String
+  action : String
+  match_count : Int32
 }
 
 ///|

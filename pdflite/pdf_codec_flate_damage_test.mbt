@@ -19,7 +19,7 @@ fn flate_text_for_test(bytes : BytesView) -> String {
       if value == 10 {
         '/'
       } else if value >= 0x20 && value < 0x7F {
-        value.unsafe_to_char()
+        value.to_char().unwrap()
       } else {
         '?'
       },

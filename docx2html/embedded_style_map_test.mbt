@@ -82,38 +82,67 @@ fn assert_zip_well_formed(
   // End of central directory: signature PK\x05\x06, no comment expected.
   let eocd = data.length() - 22
   assert_true(eocd >= 0)
-  assert_eq(data.unsafe_read_uint32_le(eocd), 0x06054B50)
-  let entry_count = data.unsafe_read_uint16_le(eocd + 10).to_int()
+  guard data[eocd:]
+    is [
+      u32le(0x06054B50),
+      u32le(_),
+      u16le(_),
+      u16le(count),
+      i32le(central_size),
+      i32le(central_offset),
+      u16le(0),
+    ] else {
+    fail("invalid end of central directory")
+  }
+  let entry_count = count.reinterpret_as_int()
   assert_eq(entry_count, expected_parts.length())
-  let central_size = data.unsafe_read_uint32_le(eocd + 12).reinterpret_as_int()
-  let central_offset = data
-    .unsafe_read_uint32_le(eocd + 16)
-    .reinterpret_as_int()
   assert_eq(central_offset + central_size, eocd)
   // Walk the central directory in order.
   let mut cursor = central_offset
   for index in 0..<entry_count {
-    assert_eq(data.unsafe_read_uint32_le(cursor), 0x02014B50)
-    let compression_method = data.unsafe_read_uint16_le(cursor + 10)
+    guard data[cursor:]
+      is [
+        u32le(0x02014B50),
+        u32le(_),
+        u16le(_),
+        u16le(compression_method),
+        u32le(_),
+        u32le(crc),
+        u64le(_),
+        u16le(name_len),
+        u16le(extra_len),
+        u16le(comment_len),
+        u64le(_),
+        i32le(local_offset),
+        ..,
+      ] else {
+      fail("invalid central directory entry")
+    }
     assert_true(compression_method == 0 || compression_method == 8)
-    let crc = data.unsafe_read_uint32_le(cursor + 16)
-    let name_len = data.unsafe_read_uint16_le(cursor + 28).to_int()
-    let extra_len = data.unsafe_read_uint16_le(cursor + 30).to_int()
-    let comment_len = data.unsafe_read_uint16_le(cursor + 32).to_int()
-    let local_offset = data
-      .unsafe_read_uint32_le(cursor + 42)
-      .reinterpret_as_int()
-    let name = zip_name_at(data, cursor + 46, name_len)
+    let name = zip_name_at(data, cursor + 46, name_len.reinterpret_as_int())
     let (expected_name, expected_text) = expected_parts[index]
     assert_eq(name, expected_name)
     assert_eq(crc, independent_crc32(@utf8.encode(expected_text)))
     // The referenced local header must exist, agree on the name, and use the
     // same compression method.
-    assert_eq(data.unsafe_read_uint32_le(local_offset), 0x04034B50)
-    let local_name_len = data.unsafe_read_uint16_le(local_offset + 26).to_int()
-    assert_eq(zip_name_at(data, local_offset + 30, local_name_len), name)
-    assert_eq(data.unsafe_read_uint16_le(local_offset + 8), compression_method)
-    cursor = cursor + 46 + name_len + extra_len + comment_len
+    guard data[local_offset:]
+      is [
+        u32le(0x04034B50),
+        u32le(_),
+        u16le(local_method),
+        u64le(_),
+        u64le(_),
+        u16le(local_name_len),
+        ..,
+      ] else {
+      fail("invalid local file header")
+    }
+    assert_eq(
+      zip_name_at(data, local_offset + 30, local_name_len.reinterpret_as_int()),
+      name,
+    )
+    assert_eq(local_method, compression_method)
+    cursor += 46 + (name_len + extra_len + comment_len).reinterpret_as_int()
   }
 }
 

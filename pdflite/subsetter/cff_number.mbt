@@ -128,7 +128,7 @@ fn parse_real(r : Reader) -> Float? {
   }
   let sb = StringBuilder()
   for i in 0..<idx {
-    sb.write_char(data[i].to_int().unsafe_to_char())
+    sb.write_char(data[i].to_char())
   }
   parse_f32(sb.to_string())
 }

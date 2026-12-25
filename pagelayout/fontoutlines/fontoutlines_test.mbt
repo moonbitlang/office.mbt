@@ -10,8 +10,7 @@ test "the bundled program carries outlines, not just metrics" {
     fail("Noto Sans SC has no bundled outlines")
   }
   // sfnt version 0x00010000: TrueType outlines
-  inspect(sfnt.unsafe_read_uint16_be(0).to_int(), content="1")
-  inspect(sfnt.unsafe_read_uint16_be(2).to_int(), content="0")
+  assert_true(sfnt is [u32be(0x00010000), ..])
   // the metrics bundle stops at `post`; a program a PDF can embed has to
   // carry the glyph descriptions and the index that finds them
   inspect(@pdflite.pdf_truetype_table(sfnt, "glyf") is Some(_), content="true")
@@ -31,7 +30,7 @@ test "the bundled program is the regular weight, not the thin default" {
     fail("bundled program lacks an OS/2 table")
   }
   // usWeightClass follows version and xAvgCharWidth
-  inspect(sfnt.unsafe_read_uint16_be(os2.offset + 4).to_int(), content="400")
+  assert_true(sfnt[os2.offset + 4:] is [u16be(400), ..])
 }
 
 ///|
@@ -111,7 +110,8 @@ test "browser subsets preserve cmap glyphs and required tables" {
   }
   let mut sum : UInt32 = 0
   for at = 0; at < program.length(); at = at + 4 {
-    sum += program.unsafe_read_uint32_be(at)
+    guard! program[at:] is [u32be(word), ..]
+    sum += word
   }
   assert_eq(sum, 0xb1b0afbaU)
 }

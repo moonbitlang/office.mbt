@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "moonbitlang/office-lib/transaction"
 
 import {
@@ -64,9 +64,7 @@ pub struct PreservationReport {
   zip_metadata_policy : String
 }
 
-pub struct TransactionBudget {
-  // private fields
-}
+type TransactionBudget
 pub fn TransactionBudget::max_archive_entries(Self) -> Int32
 pub fn TransactionBudget::max_candidate_package_bytes(Self) -> Int32
 pub fn TransactionBudget::max_entry_uncompressed_bytes(Self) -> Int32
@@ -97,9 +95,7 @@ pub fn TransactionMode::not_equal(Self, Self) -> Bool
 #deprecated
 pub fn TransactionMode::to_repr(Self) -> @debug.Repr
 
-pub struct TransactionMutation {
-  // private fields
-}
+type TransactionMutation
 
 pub struct TransactionOptions {
   input_path : String

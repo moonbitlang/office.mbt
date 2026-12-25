@@ -10,12 +10,12 @@
 /// What an addressed run replacement planned: the story part, the
 /// address that named the run, the reader-visible text the caller
 /// expected (and the plan replaces), and how many byte edits carry it.
-pub struct RunTextReceipt {
-  priv story_part : String
-  priv at_relative : String
-  priv replaced_text : String
-  priv result_text : String
-  priv edit_count : Int32
+struct RunTextReceipt {
+  story_part : String
+  at_relative : String
+  replaced_text : String
+  result_text : String
+  edit_count : Int32
 }
 
 ///|

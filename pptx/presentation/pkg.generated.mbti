@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "moonbitlang/pptx/presentation"
 
 import {
@@ -103,9 +103,7 @@ pub fn CoreProperties::with_subject(Self, String) -> Self
 pub fn CoreProperties::with_title(Self, String) -> Self
 pub fn CoreProperties::with_version(Self, String) -> Self
 
-pub struct LayoutSlide[L] {
-  // private fields
-}
+type LayoutSlide[L]
 pub fn[L : HasBody] LayoutSlide::body(Self[L], String) -> Self[L]
 pub fn[L] LayoutSlide::finish_mut(Self[L]) -> String raise PptxError
 pub fn[L : HasSubtitle] LayoutSlide::subtitle(Self[L], String) -> Self[L]
@@ -137,9 +135,7 @@ pub struct PlaceholderSpec {
   position : @slide.Transform
 }
 
-pub struct Presentation {
-  // private fields
-}
+type Presentation
 pub fn Presentation::add_audio_mut(Self, Int32, audio_bytes~ : FixedArray[Byte], poster_bytes~ : FixedArray[Byte], x~ : @units.Emu, y~ : @units.Emu, cx~ : @units.Emu, cy~ : @units.Emu) -> Unit raise PptxError
 pub fn Presentation::add_blank_typed_slide_mut(Self) -> LayoutSlide[BlankSlide] raise PptxError
 pub fn Presentation::add_chart_ex_mut(Self, Int32, @chart_ex.ChartEx, x~ : @units.Emu, y~ : @units.Emu, cx~ : @units.Emu, cy~ : @units.Emu) -> Unit raise PptxError

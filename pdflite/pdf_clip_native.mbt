@@ -93,13 +93,12 @@ fn pdf_clip_read_i32_le(
   data : BytesView,
   position : Ref[Int32],
 ) -> Int32 raise @core.PdfError {
-  if position.val < 0 ||
-    position.val > data.length() ||
-    data.length() - position.val < 4 {
+  let index = position.val
+  guard index >= 0 &&
+    index <= data.length() &&
+    data[index:] is [i32le(value), ..] else {
     raise EndOfInput
   }
-  let index = position.val
-  let value = data.unsafe_read_uint32_le(index).reinterpret_as_int()
   position.val += 4
   if value < 0 {
     pdf_clip_raise_bad_native_encoding()
@@ -113,13 +112,12 @@ fn pdf_clip_read_u64_le(
   data : BytesView,
   position : Ref[Int32],
 ) -> UInt64 raise @core.PdfError {
-  if position.val < 0 ||
-    position.val > data.length() ||
-    data.length() - position.val < 8 {
+  let index = position.val
+  guard index >= 0 &&
+    index <= data.length() &&
+    data[index:] is [u64le(value), ..] else {
     raise EndOfInput
   }
-  let index = position.val
-  let value = data.unsafe_read_uint64_le(index)
   position.val += 8
   value
 }

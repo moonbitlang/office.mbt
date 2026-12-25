@@ -25,9 +25,9 @@
 /// One header or footer story attached to the written document's section.
 /// Construct with `header_footer_spec`, which fail-closes on everything the
 /// story can get wrong in isolation.
-pub struct HeaderFooterSpec {
-  priv variant : String
-  priv body : Array[DocumentElement]
+struct HeaderFooterSpec {
+  variant : String
+  body : Array[DocumentElement]
 }
 
 ///|

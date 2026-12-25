@@ -55,7 +55,7 @@ test "the written font omits FontFile2 but keeps its widths" {
   let bytes = @pdflite.pdf_write_document(document)
   let sb = StringBuilder()
   for i in 0..<bytes.length() {
-    sb.write_char(bytes[i].to_int().unsafe_to_char())
+    sb.write_char(bytes[i].to_char())
   }
   let text = sb.to_string()
   // a substitutable font: descriptor and widths, no embedded program
@@ -91,7 +91,7 @@ test "an embedded font still carries its program" {
   let bytes = @pdflite.pdf_write_document(document)
   let sb = StringBuilder()
   for i in 0..<bytes.length() {
-    sb.write_char(bytes[i].to_int().unsafe_to_char())
+    sb.write_char(bytes[i].to_char())
   }
   assert_true(sb.to_string().contains("/FontFile2"))
 }

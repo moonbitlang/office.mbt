@@ -1363,7 +1363,7 @@ test "PdfExactReal is written exactly, without an exponent" {
     let bytes = @pdflite.pdf_write_object(PdfExactReal(value))
     let sb = StringBuilder()
     for byte in bytes {
-      sb.write_char(byte.to_int().unsafe_to_char())
+      sb.write_char(byte.to_char())
     }
     sb.to_string()
   }

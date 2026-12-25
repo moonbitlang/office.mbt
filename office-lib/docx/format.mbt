@@ -9,20 +9,20 @@
 
 ///|
 /// What one formatting transaction did.
-pub struct DocxFormatReport {
-  priv mode : String
-  priv requested_text : String?
-  priv requested_within : String?
-  priv requested_nth : Int32?
-  priv requested_range : (Int32, Int32)?
-  priv resolved_within : String?
-  priv selected : Array[Int32]
-  priv spans : Array[@word.DocxFormatSpan]
-  priv affected : Array[@word.DocxFormatAffected]
-  priv runs_changed : Int32
-  priv runs_already_satisfied : Int32
-  priv splits : Int32
-  priv byte_edits : Int32
+struct DocxFormatReport {
+  mode : String
+  requested_text : String?
+  requested_within : String?
+  requested_nth : Int32?
+  requested_range : (Int32, Int32)?
+  resolved_within : String?
+  selected : Array[Int32]
+  spans : Array[@word.DocxFormatSpan]
+  affected : Array[@word.DocxFormatAffected]
+  runs_changed : Int32
+  runs_already_satisfied : Int32
+  splits : Int32
+  byte_edits : Int32
 }
 
 ///|

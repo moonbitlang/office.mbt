@@ -185,14 +185,14 @@ fn GraphicsStates::transform_bbox(self : GraphicsStates, bbox : Rect) -> Rect {
 
 ///|
 /// A finished content stream with its resources.
-pub struct Stream {
-  priv content : Bytes
-  priv bbox : Rect
-  priv validation_errors : Array[ValidationError]
-  priv resources : ResourceDictionary
-  priv uses_mask : Bool
+struct Stream {
+  content : Bytes
+  bbox : Rect
+  validation_errors : Array[ValidationError]
+  resources : ResourceDictionary
+  uses_mask : Bool
   /// The stream ID and number of marked content IDs of tagged content.
-  priv struct_info : (Int32, Int32)?
+  struct_info : (Int32, Int32)?
 }
 
 ///|

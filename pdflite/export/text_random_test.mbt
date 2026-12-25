@@ -28,9 +28,7 @@ fn fnv1a(bytes : Bytes) -> String {
   let sb = StringBuilder()
   for shift in [28, 24, 20, 16, 12, 8, 4, 0] {
     sb.write_char(
-      "0123456789abcdef"
-      .unsafe_get((hash >> shift).reinterpret_as_int() & 0xF)
-      .unsafe_to_char(),
+      b"0123456789abcdef"[(hash >> shift).reinterpret_as_int() & 0xF].to_char(),
     )
   }
   sb.to_string()
@@ -294,9 +292,9 @@ test "random runs of glyphs: the validation errors of pdflite 0.3.9" {
       // (By code unit: a cluster can end inside a surrogate pair.)
       errors.write_string("\{seed}: ")
       for i in 0..<result.length() {
-        let unit = result.unsafe_get(i).to_int()
+        let unit = result[i].to_int()
         if unit >= 0x20 && unit < 0x7F {
-          errors.write_char(unit.unsafe_to_char())
+          errors.write_char(unit.to_char().unwrap())
         } else {
           errors.write_string("<\{unit}>")
         }

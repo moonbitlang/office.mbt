@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "moonbitlang/mbtexcel/xlsx"
 
 import {
@@ -1319,9 +1319,7 @@ pub fn RawDataValidationCriteria::not_equal(Self, Self) -> Bool
 #deprecated
 pub fn RawDataValidationCriteria::to_repr(Self) -> @debug.Repr
 
-pub struct ReadLimits {
-  // private fields
-}
+type ReadLimits
 pub fn ReadLimits::max_archive_entries(Self) -> Int32
 pub fn ReadLimits::max_entry_uncompressed_bytes(Self) -> Int32
 pub fn ReadLimits::max_kdf_iterations(Self) -> Int32
@@ -1561,9 +1559,7 @@ pub struct ShapeLine {
 pub fn ShapeLine::to_repr(Self) -> @debug.Repr
 pub fn ShapeLine::with_values(color? : String, width? : Double) -> Self
 
-pub struct SharedFormulaLimits {
-  // private fields
-}
+type SharedFormulaLimits
 pub fn SharedFormulaLimits::max_input_chars(Self) -> Int32
 pub fn SharedFormulaLimits::max_output_chars(Self) -> Int32
 pub fn SharedFormulaLimits::max_total_output_chars(Self) -> Int32
@@ -1571,9 +1567,7 @@ pub fn SharedFormulaLimits::max_work_units(Self) -> Int32
 pub fn SharedFormulaLimits::new() -> Self
 pub fn SharedFormulaLimits::with_values(max_input_chars? : Int32, max_output_chars? : Int32, max_total_output_chars? : Int32, max_work_units? : Int32) -> Self raise XlsxError
 
-pub struct SharedFormulaMaster {
-  // private fields
-}
+type SharedFormulaMaster
 pub fn SharedFormulaMaster::translate_to(Self, Int32, Int32) -> String raise XlsxError
 pub fn SharedFormulaMaster::translate_to_limited(Self, Int32, Int32, maximum_input_chars~ : Int32, maximum_output_chars~ : Int32, maximum_work_units~ : Int32, cancelled? : () -> Bool) -> (String, Int32) raise XlsxError
 
@@ -2466,9 +2460,7 @@ pub fn Worksheet::used_bounds_limited(Self, maximum_stored_cells~ : Int32, cance
 pub fn Worksheet::vml_drawing_hf_xml(Self) -> String?
 pub fn Worksheet::vml_drawing_xml(Self) -> String?
 
-pub struct WriteLimits {
-  // private fields
-}
+type WriteLimits
 pub fn WriteLimits::max_archive_entries(Self) -> Int32
 pub fn WriteLimits::max_entry_uncompressed_bytes(Self) -> Int32
 pub fn WriteLimits::max_output_bytes(Self) -> Int32

@@ -37,7 +37,7 @@ fn rd_tag(data : Bytes, at : Int32) -> String {
   let sb = StringBuilder()
   for i in 0..<4 {
     if at + i < data.length() {
-      sb.write_char(data[at + i].to_int().unsafe_to_char())
+      sb.write_char(data[at + i].to_char())
     }
   }
   sb.to_string()

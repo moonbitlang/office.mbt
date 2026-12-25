@@ -102,9 +102,7 @@ pub fn GlyfOutlines::draw_unscaled(Self, GlyfOutline, ArrayView[@font_types.F2Do
 pub fn GlyfOutlines::new(@read_fonts.FontRef) -> Self?
 pub fn GlyfOutlines::outline(Self, @font_types.GlyphId) -> GlyfOutline raise DrawError
 
-pub struct GlyphMetrics {
-  // private fields
-}
+type GlyphMetrics
 pub fn GlyphMetrics::advance_width(Self, @font_types.GlyphId) -> Float?
 pub fn GlyphMetrics::new(@read_fonts.FontRef, ArrayView[@font_types.F2Dot14]) -> Self
 
@@ -113,15 +111,11 @@ pub fn LocationRef::coords(Self) -> Array[@font_types.F2Dot14]
 pub fn LocationRef::default() -> Self
 pub fn LocationRef::is_default(Self) -> Bool
 
-pub struct OutlineGlyph {
-  // private fields
-}
+type OutlineGlyph
 pub fn OutlineGlyph::draw_unscaled(Self, ArrayView[@font_types.F2Dot14], &@read_fonts.OutlinePen) -> AdjustedMetrics raise DrawError
 pub fn OutlineGlyph::glyph_id(Self) -> @font_types.GlyphId
 
-pub struct OutlineGlyphCollection {
-  // private fields
-}
+type OutlineGlyphCollection
 pub fn OutlineGlyphCollection::format(Self) -> OutlineGlyphFormat?
 pub fn OutlineGlyphCollection::get(Self, @font_types.GlyphId) -> OutlineGlyph?
 pub fn OutlineGlyphCollection::new(@read_fonts.FontRef) -> Self

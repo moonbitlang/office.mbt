@@ -173,27 +173,18 @@ pub fn NameString::chars(self : NameString) -> Array[Char] {
         } else {
           c1
         }
-        result.push(char_from_u32(raw).unwrap_or(rep))
+        result.push(raw.to_char().unwrap_or(rep))
       }
       MacRoman => {
         let c = data[pos].to_int()
         pos += 1
         let raw = if c < 128 { c } else { mac_roman_decode[c - 128] }
-        result.push(char_from_u32(raw).unwrap_or(rep))
+        result.push(raw.to_char().unwrap_or(rep))
       }
       Unknown => break
     }
   }
   result
-}
-
-///|
-fn char_from_u32(v : Int32) -> Char? {
-  if v < 0 || v > 0x10FFFF || (v >= 0xD800 && v <= 0xDFFF) {
-    None
-  } else {
-    Some(Int32::unsafe_to_char(v))
-  }
 }
 
 ///|

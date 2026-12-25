@@ -31,13 +31,13 @@ priv enum CommentTarget {
 /// resolution flag, and WHAT (paragraph-only body content). Construct
 /// with `comment_spec` (anchored) or `comment_reply` (anchorless),
 /// which fail-close on everything a spec can get wrong in isolation.
-pub struct CommentSpec {
-  priv author : String
-  priv initials : String?
-  priv date : String?
-  priv target : CommentTarget
-  priv done : Bool?
-  priv body : Array[DocumentElement]
+struct CommentSpec {
+  author : String
+  initials : String?
+  date : String?
+  target : CommentTarget
+  done : Bool?
+  body : Array[DocumentElement]
 }
 
 ///|

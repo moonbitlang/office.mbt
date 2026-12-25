@@ -142,7 +142,7 @@ fn shortest_digits_decoded(
   }
   let buf = StringBuilder()
   for d in digits {
-    buf.write_char((48 + d).unsafe_to_char())
+    buf.write_char((48 + d).to_char().unwrap())
   }
   (buf.to_string(), k)
 }
@@ -164,9 +164,9 @@ fn place_point(digits : String, point : Int32) -> String {
       buf.write_char('0')
     }
   } else {
-    buf.write_string(digits.unsafe_substring(start=0, end=point))
+    buf.write_view(digits[:point])
     buf.write_char('.')
-    buf.write_string(digits.unsafe_substring(start=point, end=n))
+    buf.write_view(digits[point:n])
   }
   buf.to_string()
 }

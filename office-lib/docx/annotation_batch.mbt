@@ -126,8 +126,8 @@ pub struct DocxAnnotationBatchResult {
 
 ///|
 /// The parsed, validated script.
-pub struct AnnotationBatch {
-  priv ops : Array[AnnotationOp]
+struct AnnotationBatch {
+  ops : Array[AnnotationOp]
 }
 
 ///|

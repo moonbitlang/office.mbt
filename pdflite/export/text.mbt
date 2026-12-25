@@ -25,13 +25,7 @@ fn glyph_text_end(text : String, g : Glyph) -> Int32 {
 
 ///|
 fn glyph_text(text : String, g : Glyph) -> String {
-  let start = glyph_text_start(g)
-  let end = glyph_text_end(text, g)
-  if start >= end {
-    ""
-  } else {
-    text.unsafe_substring(start~, end~)
-  }
+  glyph_text_view(text, g).to_owned()
 }
 
 ///|
@@ -42,6 +36,9 @@ fn glyph_text_view(text : String, g : Glyph) -> StringView {
   if start >= end {
     ""
   } else {
+    // The bounds above ensure 0 <= start < end <= text.length().
+    // Cluster offsets count UTF-16 units, even inside a surrogate pair.
+    #trust_unsafe
     text.unsafe_view(start~, end~)
   }
 }
@@ -57,14 +54,7 @@ fn is_glyph_text(codepoints : String, text : String, g : Glyph) -> Bool {
   if codepoints.length() != len {
     return false
   }
-  // In bounds: `0 <= start`, and `start + len == end <= text.length()` if
-  // `len > 0`; `i < len == codepoints.length()`.
-  for i in 0..<len {
-    if codepoints.unsafe_get(i) != text.unsafe_get(start + i) {
-      return false
-    }
-  }
-  true
+  len == 0 || text.range_equal(codepoints, start~, other_start=0, len~)
 }
 
 ///|
@@ -300,7 +290,7 @@ fn glyph_spans(
       if reversed &&
         count > 1 &&
         prev_end - prev_start == 1 &&
-        text.unsafe_get(prev_start).to_int() == 0x20 {
+        text[prev_start].to_int() == 0x20 {
         break
       }
       i += 1
@@ -311,7 +301,7 @@ fn glyph_spans(
     let head = slice[0:count]
     slice = slice[count:]
     let actual_text = if use_span.unwrap_or(false) {
-      Some(text.unsafe_substring(start=first_start, end=first_end))
+      Some(glyph_text(text, first))
     } else {
       None
     }

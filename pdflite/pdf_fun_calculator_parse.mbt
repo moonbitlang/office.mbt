@@ -84,10 +84,7 @@ fn pdf_fun_calculator_op_of_token(
         Some(number) => number
         None =>
           if text.has_prefix("--") {
-            match
-              pdf_fun_calculator_number_of_token(
-                text.unsafe_substring(start=1, end=text.length()),
-              ) {
+            match pdf_fun_calculator_number_of_token(text[1:].to_owned()) {
               Some(number) => number
               None => raise FunctionExpected
             }

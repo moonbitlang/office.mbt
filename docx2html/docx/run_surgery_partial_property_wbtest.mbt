@@ -183,15 +183,12 @@ fn partial_exhaustive_batches_for(
         // currently projects, the only way the census enters the no-op
         // branches -- for text and for atoms alike. Raw UTF-16 slices
         // include surrogate halves to exercise non-scalar refusals.
-        build([
-          (
-            i,
-            j,
-            partial_paragraph_projection(paragraph)
-            .unsafe_view(start=i, end=j)
-            .to_owned(),
-          ),
-        ])
+        #trust_unsafe
+        let original = partial_paragraph_projection(paragraph).unsafe_substring(
+          start=i,
+          end=j,
+        )
+        build([(i, j, original)])
       }
     }
   }
@@ -508,7 +505,7 @@ fn partial_space_value_is_preserve(
   let mut cursor = start
   while cursor < end {
     if source[cursor].to_int() != 0x26 {
-      decoded.write_char(source[cursor].to_int().unsafe_to_char())
+      decoded.write_char(source[cursor].to_char())
       cursor = cursor + 1
       continue
     }
@@ -522,7 +519,7 @@ fn partial_space_value_is_preserve(
     let mut body = ""
     let body_start = cursor + 1
     for index in body_start..<semicolon {
-      body = body + source[index].to_int().unsafe_to_char().to_string()
+      body = body + source[index].to_char().to_string()
     }
     let character = if body.has_prefix("#x") {
       partial_reference_code(body[2:].to_owned(), 16)
@@ -697,10 +694,8 @@ fn partial_expected_licenses(
             continue
           }
           if edit.start != edit.end &&
-            partial_paragraph_projection(paragraph)
-            .unsafe_view(start=edit.start, end=edit.end)
-            .to_owned() ==
-            edit.replacement {
+            partial_paragraph_projection(paragraph).code_units()[edit.start:edit.end] ==
+            edit.replacement.code_units() {
             continue
           }
           touched = true
@@ -728,22 +723,14 @@ fn partial_expected_licenses(
               }
             _ => ()
           }
-          after.write_string(
-            contribution.value
-            .unsafe_view(start=cursor, end=range_start)
-            .to_owned(),
-          )
+          after.write_string(contribution.value[cursor:range_start].to_owned())
           after.write_string(written)
           cursor = range_end
         }
         if !touched {
           continue
         }
-        after.write_string(
-          contribution.value
-          .unsafe_view(start=cursor, end=contribution.value.length())
-          .to_owned(),
-        )
+        after.write_string(contribution.value[cursor:].to_owned())
         if partial_needs_space(after.to_string()) {
           match partial_space_declaration_span(source, element) {
             // An existing `preserve` earns NO license: the locked rule
@@ -770,10 +757,8 @@ fn partial_expected_licenses(
           // A no-op over an atom (replacing a tab with a tab) plans
           // nothing, exactly as over text.
           if edit.start != edit.end &&
-            partial_paragraph_projection(paragraph)
-            .unsafe_view(start=edit.start, end=edit.end)
-            .to_owned() ==
-            edit.replacement {
+            partial_paragraph_projection(paragraph).code_units()[edit.start:edit.end] ==
+            edit.replacement.code_units() {
             continue
           }
           if edit.start != edit.end && edit.start <= start && end <= edit.end {
@@ -913,17 +898,11 @@ fn assert_partial_batch(
   let independent = StringBuilder()
   let mut cursor = 0
   for edit in batch.edits {
-    independent.write_string(
-      before_projection.unsafe_view(start=cursor, end=edit.start).to_owned(),
-    )
+    independent.write_string(before_projection[cursor:edit.start].to_owned())
     independent.write_string(edit.replacement)
     cursor = edit.end
   }
-  independent.write_string(
-    before_projection
-    .unsafe_view(start=cursor, end=before_projection.length())
-    .to_owned(),
-  )
+  independent.write_string(before_projection[cursor:].to_owned())
   let expected = independent.to_string()
   let licenses = partial_expected_licenses(
     bytes,
@@ -1253,10 +1232,8 @@ test "the lexical matrix the grammar does not reach is proved the same way" {
             }
           } else if edit.replacement == "" {
             "del"
-          } else if current
-            .unsafe_view(start=edit.start, end=edit.end)
-            .to_owned() ==
-            edit.replacement {
+          } else if current.code_units()[edit.start:edit.end] ==
+            edit.replacement.code_units() {
             "same"
           } else {
             "rep"

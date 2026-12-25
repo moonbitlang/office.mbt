@@ -43,11 +43,11 @@ pub impl Show for XmlEvent with fn output(self, logger) {
 
 ///|
 /// Document-buffered, namespace-aware reader backed by Milky2018/xml.
-pub struct XmlReader {
-  priv reader : @parser.NamespaceReader
-  priv mut pending : XmlEvent?
-  priv mut buffered : XmlEvent?
-  priv mut depth : Int32
+struct XmlReader {
+  reader : @parser.NamespaceReader
+  mut pending : XmlEvent?
+  mut buffered : XmlEvent?
+  mut depth : Int32
 }
 
 ///|

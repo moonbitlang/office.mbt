@@ -72,27 +72,27 @@ let default_max_parser_work_units : Int32 = 512 * 1024 * 1024
 /// dimension expansion work has a separate ceiling so overlapping declarations
 /// cannot hide excessive map-update work behind the retained-item limit;
 /// `max_kdf_iterations` bounds encrypted-package password derivation.
-pub struct ReadLimits {
-  priv max_package_bytes : Int32
-  priv max_archive_entries : Int32
-  priv max_entry_uncompressed_bytes : Int32
-  priv max_total_uncompressed_bytes : Int32
-  priv max_total_preserved_source_bytes : Int32
-  priv max_xml_part_bytes : Int32
-  priv max_total_xml_bytes : Int32
-  priv max_xml_markup_tokens : Int32
-  priv max_relationship_records : Int32
-  priv max_relationship_id_chars : Int32
-  priv max_relationship_type_chars : Int32
-  priv max_relationship_target_chars : Int32
-  priv max_total_relationship_chars : Int32
-  priv max_materialized_cells : Int32
-  priv max_materialized_row_column_dimensions : Int32
-  priv max_row_column_dimension_work : Int32
-  priv max_kdf_iterations : Int32
-  priv max_workbook_sheets : Int32
-  priv max_parser_items : Int32
-  priv max_parser_work_units : Int32
+struct ReadLimits {
+  max_package_bytes : Int32
+  max_archive_entries : Int32
+  max_entry_uncompressed_bytes : Int32
+  max_total_uncompressed_bytes : Int32
+  max_total_preserved_source_bytes : Int32
+  max_xml_part_bytes : Int32
+  max_total_xml_bytes : Int32
+  max_xml_markup_tokens : Int32
+  max_relationship_records : Int32
+  max_relationship_id_chars : Int32
+  max_relationship_type_chars : Int32
+  max_relationship_target_chars : Int32
+  max_total_relationship_chars : Int32
+  max_materialized_cells : Int32
+  max_materialized_row_column_dimensions : Int32
+  max_row_column_dimension_work : Int32
+  max_kdf_iterations : Int32
+  max_workbook_sheets : Int32
+  max_parser_items : Int32
+  max_parser_work_units : Int32
 }
 
 ///|
@@ -339,11 +339,11 @@ pub fn ReadLimits::max_parser_work_units(self : ReadLimits) -> Int32 {
 /// composition also debits every simultaneously retained intermediate from the
 /// remaining aggregate allowance. `max_output_bytes` is then enforced by ZIP's
 /// storage-free sizing pass before package allocation.
-pub struct WriteLimits {
-  priv max_output_bytes : Int32
-  priv max_archive_entries : Int32
-  priv max_entry_uncompressed_bytes : Int32
-  priv max_total_uncompressed_bytes : Int32
+struct WriteLimits {
+  max_output_bytes : Int32
+  max_archive_entries : Int32
+  max_entry_uncompressed_bytes : Int32
+  max_total_uncompressed_bytes : Int32
 }
 
 ///|

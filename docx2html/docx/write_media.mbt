@@ -233,34 +233,27 @@ fn image_dimensions(
 fn png_dimensions(data : Bytes) -> (Int32, Int32)? {
   // Full 8-byte signature, then the IHDR chunk: length(4)=13, 'IHDR'(4),
   // width(4), height(4).
-  if data.length() < 24 {
-    return None
+  match data {
+    [
+      0x89,
+      b'P',
+      b'N',
+      b'G',
+      0x0D,
+      0x0A,
+      0x1A,
+      0x0A,
+      u32be(13),
+      b'I',
+      b'H',
+      b'D',
+      b'R',
+      i32be(width),
+      i32be(height),
+      ..,
+    ] => Some((width, height))
+    _ => None
   }
-  if data[0] != 0x89 ||
-    data[1] != b'P' ||
-    data[2] != b'N' ||
-    data[3] != b'G' ||
-    data[4] != 0x0D ||
-    data[5] != 0x0A ||
-    data[6] != 0x1A ||
-    data[7] != 0x0A {
-    return None
-  }
-  if data.unsafe_read_uint32_be(8).reinterpret_as_int() != 13 {
-    return None
-  }
-  if data[12] != b'I' ||
-    data[13] != b'H' ||
-    data[14] != b'D' ||
-    data[15] != b'R' {
-    return None
-  }
-  Some(
-    (
-      data.unsafe_read_uint32_be(16).reinterpret_as_int(),
-      data.unsafe_read_uint32_be(20).reinterpret_as_int(),
-    ),
-  )
 }
 
 ///|

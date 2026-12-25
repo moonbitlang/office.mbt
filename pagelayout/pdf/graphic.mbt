@@ -322,7 +322,7 @@ fn exact_real(v : Double) -> String {
   let bytes = @pdflite.pdf_write_exact_real(v) catch { _ => return "0" }
   let sb = StringBuilder()
   for byte in bytes {
-    sb.write_char(byte.to_int().unsafe_to_char())
+    sb.write_char(byte.to_char())
   }
   sb.to_string()
 }
@@ -351,7 +351,7 @@ fn exact_op(op : @content.PdfContentOp) -> @content.PdfContentOp {
     Op_Tf(font, size) => {
       let sb = StringBuilder()
       for byte in @pdflite.pdf_write_name(font) {
-        sb.write_char(byte.to_int().unsafe_to_char())
+        sb.write_char(byte.to_char())
       }
       sb.write_string(" \{exact_real(size)} Tf")
       return Op_Unknown(@utf8.encode(sb.to_string()))

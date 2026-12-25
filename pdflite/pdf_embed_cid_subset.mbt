@@ -30,7 +30,7 @@ fn pdf_embed_cid_subset_tag(
   let sb = StringBuilder()
   let mut rem = hash
   for _ in 0..<6 {
-    let letter = ('A'.to_int() + (rem % 26UL).to_int()).unsafe_to_char()
+    let letter = ('A'.to_int() + (rem % 26UL).to_int()).to_char().unwrap()
     sb.write_char(letter)
     rem = rem / 26UL
   }

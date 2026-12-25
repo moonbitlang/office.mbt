@@ -52,7 +52,7 @@ fn pdf_strftime_weekday_full(time : PdfStrftimeTime) -> String {
 
 ///|
 fn pdf_strftime_weekday_abbrev(time : PdfStrftimeTime) -> String {
-  pdf_strftime_weekday_full(time).unsafe_substring(start=0, end=3)
+  pdf_strftime_weekday_full(time)[:3].to_owned()
 }
 
 ///|
@@ -76,7 +76,7 @@ fn pdf_strftime_month_full(time : PdfStrftimeTime) -> String {
 
 ///|
 fn pdf_strftime_month_abbrev(time : PdfStrftimeTime) -> String {
-  pdf_strftime_month_full(time).unsafe_substring(start=0, end=3)
+  pdf_strftime_month_full(time)[:3].to_owned()
 }
 
 ///|

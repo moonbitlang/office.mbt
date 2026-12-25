@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "moonbitlang/office-lib/docx"
 
 import {
@@ -121,9 +121,7 @@ pub suberror DocxTemplateRefused {
 pub fn DocxTemplateRefused::to_repr(Self) -> @debug.Repr
 
 // Types and methods
-pub struct AnnotationBatch {
-  // private fields
-}
+type AnnotationBatch
 
 pub struct DocxAnnotationBatchResult {
   report : DocxAnnotationReport
@@ -186,9 +184,7 @@ pub struct DocxCreateResult {
   transaction : @transaction.TransactionReport
 }
 
-pub struct DocxDeleteParagraphReport {
-  // private fields
-}
+type DocxDeleteParagraphReport
 pub fn DocxDeleteParagraphReport::anchor_status(Self) -> String
 pub fn DocxDeleteParagraphReport::para_id(Self) -> String?
 pub fn DocxDeleteParagraphReport::path(Self) -> String
@@ -196,9 +192,7 @@ pub fn DocxDeleteParagraphReport::successor_para_id(Self) -> String?
 pub fn DocxDeleteParagraphReport::successor_text(Self) -> String?
 pub fn DocxDeleteParagraphReport::text(Self) -> String
 
-pub struct DocxDeleteParagraphResult {
-  // private fields
-}
+type DocxDeleteParagraphResult
 pub fn DocxDeleteParagraphResult::report(Self) -> DocxDeleteParagraphReport
 pub fn DocxDeleteParagraphResult::transaction(Self) -> @transaction.TransactionReport
 
@@ -256,15 +250,11 @@ pub struct DocxEditResult {
   transaction : @transaction.TransactionReport
 }
 
-pub struct DocxEditScript {
-  // private fields
-}
+type DocxEditScript
 pub fn DocxEditScript::length(Self) -> Int32
 pub fn DocxEditScript::schema(Self) -> String
 
-pub struct DocxEditSession {
-  // private fields
-}
+type DocxEditSession
 pub fn DocxEditSession::annotated(Self) -> @moonbitlang/docx2html/docx.DocxAnnotatedResult
 pub fn DocxEditSession::is_noop(Self) -> Bool
 pub fn DocxEditSession::pending_parts(Self) -> Array[String]
@@ -299,9 +289,7 @@ pub struct DocxFindReplaceResult {
 pub fn DocxFindReplaceResult::report(Self) -> DocxFindReplaceReport
 pub fn DocxFindReplaceResult::transaction(Self) -> @transaction.TransactionReport
 
-pub struct DocxFormatReport {
-  // private fields
-}
+type DocxFormatReport
 pub fn DocxFormatReport::affected(Self) -> Array[@moonbitlang/docx2html/docx.DocxFormatAffected]
 pub fn DocxFormatReport::affected_paths(Self) -> Array[String]
 pub fn DocxFormatReport::byte_edits(Self) -> Int32
@@ -324,21 +312,15 @@ pub struct DocxFormatResult {
 pub fn DocxFormatResult::report(Self) -> DocxFormatReport
 pub fn DocxFormatResult::transaction(Self) -> @transaction.TransactionReport
 
-pub struct DocxInsertParagraphReport {
-  // private fields
-}
+type DocxInsertParagraphReport
 pub fn DocxInsertParagraphReport::para_id(Self) -> String
 pub fn DocxInsertParagraphReport::path(Self) -> String
 
-pub struct DocxInsertParagraphResult {
-  // private fields
-}
+type DocxInsertParagraphResult
 pub fn DocxInsertParagraphResult::report(Self) -> DocxInsertParagraphReport
 pub fn DocxInsertParagraphResult::transaction(Self) -> @transaction.TransactionReport
 
-pub struct DocxPartFingerprint {
-  // private fields
-}
+type DocxPartFingerprint
 pub fn DocxPartFingerprint::byte_length(Self) -> Int32
 pub fn DocxPartFingerprint::crc32(Self) -> UInt32
 pub fn DocxPartFingerprint::part(Self) -> String

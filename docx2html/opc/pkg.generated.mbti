@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "moonbitlang/docx2html/opc"
 
 import {
@@ -64,9 +64,7 @@ pub fn PackageBuildError::to_string(Self) -> String
 pub impl Show for PackageBuildError
 
 // Types and methods
-pub struct DocxValidationReport {
-  // private fields
-}
+type DocxValidationReport
 pub fn DocxValidationReport::findings(Self) -> Array[String]
 pub fn DocxValidationReport::findings_truncated(Self) -> Bool
 pub fn DocxValidationReport::main_document_part(Self) -> String?
@@ -88,9 +86,7 @@ pub(all) enum DocxValidationResourceLimit {
 }
 pub fn DocxValidationResourceLimit::name(Self) -> String
 
-pub struct PackageBuilder {
-  // private fields
-}
+type PackageBuilder
 pub fn PackageBuilder::add_default(Self, String, String) -> Unit raise PackageBuildError
 pub fn PackageBuilder::add_override(Self, String, String) -> Unit raise PackageBuildError
 pub fn PackageBuilder::add_part(Self, String, Bytes) -> Unit raise PackageBuildError

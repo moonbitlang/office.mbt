@@ -21,7 +21,7 @@ pub fn PdfDocument::parse_coordinate_rectangle(
   text : String,
 ) -> @geometry.PdfCoordRectangle raise @core.PdfError {
   let (source, absolute) = if text.has_prefix("?") {
-    (text.unsafe_substring(start=1, end=text.length()), true)
+    (text[1:].to_owned(), true)
   } else {
     (text, false)
   }
@@ -69,7 +69,7 @@ pub fn PdfDocument::parse_coordinate_rectangles(
   text : String,
 ) -> Array[@geometry.PdfCoordRectangle] raise @core.PdfError {
   let (source, absolute) = if text.has_prefix("?") {
-    (text.unsafe_substring(start=1, end=text.length()), true)
+    (text[1:].to_owned(), true)
   } else {
     (text, false)
   }

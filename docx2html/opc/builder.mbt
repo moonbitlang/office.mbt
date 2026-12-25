@@ -59,13 +59,13 @@ priv struct PackageRelationship {
 /// Assembles an OPC package. State is private — mutate only through the
 /// `add_*` methods. `build()` emits `[Content_Types].xml`, then every
 /// relationships part, then the parts in insertion order.
-pub struct PackageBuilder {
-  priv parts : Array[(String, Bytes)]
-  priv defaults : StableStringMap[String]
-  priv overrides : StableStringMap[String]
-  priv relationships : StableStringMap[Array[PackageRelationship]]
-  priv part_names : PartNameRegistry
-  priv mut zip_name_chars : Int32
+struct PackageBuilder {
+  parts : Array[(String, Bytes)]
+  defaults : StableStringMap[String]
+  overrides : StableStringMap[String]
+  relationships : StableStringMap[Array[PackageRelationship]]
+  part_names : PartNameRegistry
+  mut zip_name_chars : Int32
 }
 
 ///|

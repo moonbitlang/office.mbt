@@ -224,12 +224,12 @@ pub fn read_xml_string_strict_encoded_limited(
 /// attribute value, text/CDATA segment, and element is charged before the
 /// parser copies or appends it. Reusing one budget across package parts bounds
 /// the aggregate DOM rather than granting every part an independent ceiling.
-pub struct XmlReadBudget {
-  priv mut remaining_source_units : Int32
-  priv mut remaining_tokens : Int32
-  priv mut remaining_materialized_chars : Int32
-  priv max_token_chars : Int32
-  priv cancelled : () -> Bool
+struct XmlReadBudget {
+  mut remaining_source_units : Int32
+  mut remaining_tokens : Int32
+  mut remaining_materialized_chars : Int32
+  max_token_chars : Int32
+  cancelled : () -> Bool
 }
 
 ///|
@@ -2107,36 +2107,16 @@ fn XmlParser::skip_whitespace_and_report(self : XmlParser) -> Bool {
 }
 
 ///|
-fn xml_boundary_splits_pair(source : String, boundary : Int32) -> Bool {
-  if boundary <= 0 || boundary >= source.length() {
-    return false
-  }
-  let unit = source[boundary].to_int()
-  let previous = source[boundary - 1].to_int()
-  unit >= 0xDC00 && unit <= 0xDFFF && previous >= 0xD800 && previous <= 0xDBFF
-}
-
-///|
-/// Extract a substring by UTF-16 code-unit range. Core string slicing aborts
-/// when a boundary splits a surrogate pair, so malicious input could crash
-/// the parser; raise the parser's typed error instead of aborting or of
-/// silently emitting an invalid-UTF-16 slice. Slices whose boundaries fall on
-/// valid positions are copied verbatim (exactly what core slicing produced
-/// historically), so well-formed documents are unaffected.
+/// Reject a split surrogate pair instead of silently clamping the XML range.
 fn xml_substring(
   source : String,
   start : Int32,
   end : Int32,
 ) -> String raise DocxError {
-  if xml_boundary_splits_pair(source, start) ||
-    xml_boundary_splits_pair(source, end) {
+  guard source.get_view(start~, end~) is Some(view) else {
     raise InvalidXml(message="invalid UTF-16 in XML content")
   }
-  let builder = xml_string_builder_for_units(end - start)
-  for index in start..<end {
-    builder.write_char(Int32::unsafe_to_char(source[index].to_int()))
-  }
-  builder.to_string()
+  view.to_owned()
 }
 
 ///|

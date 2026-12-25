@@ -962,10 +962,8 @@ fn plan_paragraph_text_edits(
     // covers atom-only ranges too: replacing a tab with a tab is as much
     // a no-op as replacing text with itself.
     // Phase 1 checked bounds; phase 4 owns scalar-boundary refusals.
-    let replaced = before_projection
-      .unsafe_view(start=edit.start, end=edit.end)
-      .to_owned()
-    if replaced == edit.replacement {
+    let replaced = before_projection.code_units()[edit.start:edit.end]
+    if replaced == edit.replacement.code_units() {
       let head = intersecting[0]
       if head.is_text {
         let SourceElementId(identity) = head.contribution.source

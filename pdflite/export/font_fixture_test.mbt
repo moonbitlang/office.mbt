@@ -635,7 +635,7 @@ fn table_record(data : Bytes, tag : String) -> Int32 {
     let rec = 12 + 16 * i
     let mut t = ""
     for k in 0..<4 {
-      t = t + data[rec + k].to_int().unsafe_to_char().to_string()
+      t = t + data[rec + k].to_char().to_string()
     }
     if t == tag {
       return rec

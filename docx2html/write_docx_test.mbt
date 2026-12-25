@@ -789,6 +789,8 @@ test "review round 3 (batch): XML-unrepresentable characters fail closed" {
   // (moonbitlang/core@298b811f) closed the @json.parse route. Slicing an
   // astral character splits its pair; the owned lead half is a genuine lone
   // surrogate. U+FFFF is a valid scalar but outside XML 1.0's character set.
+  // Deliberately split a surrogate pair to exercise invalid UTF-16 input.
+  #trust_unsafe
   let lone_surrogate = "a" + "\u{10000}".unsafe_substring(start=0, end=1) + "b"
   expect_unsupported(
     [@docx2html.paragraph([@docx2html.run([@docx2html.text(lone_surrogate)])])],

@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "moonbitlang/ooxml/uri"
 
 // Values
@@ -32,9 +32,7 @@ pub(all) enum PartNameConflict {
   Derivable(String)
 }
 
-pub struct PartNameRegistry {
-  // private fields
-}
+type PartNameRegistry
 pub fn PartNameRegistry::new() -> Self
 pub fn PartNameRegistry::register(Self, StringView, String) -> PartNameConflict?
 

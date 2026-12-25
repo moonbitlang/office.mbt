@@ -43,8 +43,8 @@ fn pdf_coord_page_characteristic(
   if name.length() < 2 {
     None
   } else {
-    let box_kind = name.unsafe_substring(start=0, end=1)
-    let property = name.unsafe_substring(start=1, end=name.length())
+    let box_kind = name[:1].to_owned()
+    let property = name[1:].to_owned()
     let rectangle = pdf_coord_box_rectangle(document, page, box_kind)
     match property {
       "W" => Some(rectangle.max_x - rectangle.min_x)

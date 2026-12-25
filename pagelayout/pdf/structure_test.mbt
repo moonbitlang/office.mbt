@@ -49,7 +49,7 @@ test "named destinations are in lexical byte order, not length order" {
   let keys = @pdflite.pdf_read_name_tree(document, tree).map(entry => {
     let sb = StringBuilder()
     for byte in entry.0 {
-      sb.write_char(byte.to_int().unsafe_to_char())
+      sb.write_char(byte.to_char())
     }
     sb.to_string()
   })

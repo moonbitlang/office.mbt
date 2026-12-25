@@ -31,9 +31,9 @@ pub(all) struct DocxInsertContent {
 /// What one planned insertion did: the minted id (canonical uppercase,
 /// allocated fresh against the whole document's inventory) and the
 /// ordinal path the new paragraph will answer to after publication.
-pub struct DocxInsertReceipt {
-  priv para_id : String
-  priv planned_path : String
+struct DocxInsertReceipt {
+  para_id : String
+  planned_path : String
 }
 
 ///|
@@ -84,12 +84,11 @@ pub fn mint_para_id(used : Array[String]) -> String raise DocxError {
 
 ///|
 fn render_para_id(value : Int32) -> String {
-  let digits = "0123456789ABCDEF"
-  let units = digits.code_units()
+  let digits = b"0123456789ABCDEF"
   let builder = StringBuilder(capacity=8)
   for shift in [28, 24, 20, 16, 12, 8, 4, 0] {
     let nibble = (value >> shift) & 0xF
-    builder.write_char(units[nibble].to_int().unsafe_to_char())
+    builder.write_char(digits[nibble].to_char())
   }
   builder.to_string()
 }
@@ -262,7 +261,7 @@ fn paragraph_tag_prefix(
         message="insert-paragraph requires a prefixed paragraph element at the anchor",
       )
     }
-    builder.write_char(byte.to_int().unsafe_to_char())
+    builder.write_char(byte.to_char())
     at += 1
   }
   guard at < bytes.length() else {

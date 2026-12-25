@@ -518,8 +518,8 @@ fn read_font_kind(r : Reader) -> FontKind? {
 ///|
 /// A 4-byte OpenType tag.
 #derive(Eq, Hash)
-pub struct Tag {
-  priv bytes : Bytes
+struct Tag {
+  bytes : Bytes
 }
 
 ///|
@@ -618,10 +618,8 @@ fn decode_utf8_strict(bytes : Bytes) -> String? {
       }
       cp = (cp << 6) | (b & 0x3F)
     }
-    if cp < min || cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF) {
-      return None
-    }
-    sb.write_char(cp.unsafe_to_char())
+    guard cp >= min && cp.to_char() is Some(ch) else { return None }
+    sb.write_char(ch)
     i += len
   }
   Some(sb.to_string())

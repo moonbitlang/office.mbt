@@ -217,8 +217,8 @@ pub(all) enum PartNameConflict {
 /// A segment trie for OPC PartName identity and non-derivability checks.
 /// Storage and work are linear in aggregate PartName length; in particular,
 /// a deeply segmented ZIP name never materializes every growing prefix.
-pub struct PartNameRegistry {
-  priv nodes : Array[PartNameTrieNode]
+struct PartNameRegistry {
+  nodes : Array[PartNameTrieNode]
 }
 
 ///|

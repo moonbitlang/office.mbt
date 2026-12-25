@@ -331,7 +331,7 @@ test "write_int writes the text of Int::to_string" {
 ///|
 test "hex_digit is the digit of hex_digits" {
   for n in 0..<16 {
-    assert_eq(hex_digit(n).to_int(), hex_digits.unsafe_get(n).to_int())
+    assert_eq(hex_digit(n).to_int(), hex_digits[n].to_int())
   }
   let buf = Buffer()
   write_hex_byte(buf, 0x00)

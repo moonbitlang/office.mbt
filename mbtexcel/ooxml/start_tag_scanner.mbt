@@ -41,51 +41,51 @@ priv struct XmlAttributeSpan {
 /// A forward-only, allocation-bounded XML start-tag cursor. Element and
 /// attribute names are exposed as expanded namespace names while source slices
 /// remain borrowed from the caller's XML string.
-pub struct XmlStartTagScanner {
-  priv xml : StringView
-  priv cancelled : () -> Bool
-  priv mut index : Int32
-  priv mut depth : Int32
-  priv namespace_bindings : Array[XmlNamespaceBinding]
-  priv namespace_prefix_indices : Map[String, Int32]
-  priv namespace_ids : Map[String, Int32]
-  priv namespace_ref_counts : Map[Int32, Int32]
-  priv mut next_namespace_id : Int32
-  priv open_name_starts : Array[Int32]
-  priv open_name_ends : Array[Int32]
-  priv open_name_replacements : Array[String?]
-  priv open_local_name_starts : Array[Int32]
-  priv open_local_name_ends : Array[Int32]
-  priv open_namespace_uris : Array[String]
-  priv open_remove_end_tags : Array[Bool]
-  priv rewrite_element_prefixes : Map[String, String]
-  priv reserved_element_prefixes : Map[String, String]
-  priv rewrite_attribute_prefixes : Map[String, String]
-  priv reserved_attribute_prefixes : Map[String, String]
-  priv rewrite_output : StringBuilder
-  priv canonicalize_markup : Bool
-  priv rewrite_output_limit : Int32
-  priv mut rewrite_output_chars : Int32
-  priv mut rewrite_cursor : Int32
-  priv mut rewrite_count : Int32
-  priv mut pending_namespace_pop : Int32?
-  priv mut root_seen : Bool
-  priv mut root_closed : Bool
-  priv mut current_name_start : Int32
-  priv mut current_name_end : Int32
-  priv mut current_tag_start : Int32
-  priv mut current_tag_end : Int32
-  priv mut current_attribute_insert : Int32
-  priv mut current_self_closing : Bool
-  priv mut current_depth : Int32
-  priv mut current_namespace_uri : String
-  priv mut current_namespace_id : Int32
-  priv mut intervening_character_data_is_whitespace : Bool
-  priv capture_element_namespaces : Array[String]
-  priv capture_element_local_name : String
-  priv retain_element_namespaces : Array[String]
-  priv mut capture_start : Int32?
-  priv mut capture_depth : Int32
+struct XmlStartTagScanner {
+  xml : StringView
+  cancelled : () -> Bool
+  mut index : Int32
+  mut depth : Int32
+  namespace_bindings : Array[XmlNamespaceBinding]
+  namespace_prefix_indices : Map[String, Int32]
+  namespace_ids : Map[String, Int32]
+  namespace_ref_counts : Map[Int32, Int32]
+  mut next_namespace_id : Int32
+  open_name_starts : Array[Int32]
+  open_name_ends : Array[Int32]
+  open_name_replacements : Array[String?]
+  open_local_name_starts : Array[Int32]
+  open_local_name_ends : Array[Int32]
+  open_namespace_uris : Array[String]
+  open_remove_end_tags : Array[Bool]
+  rewrite_element_prefixes : Map[String, String]
+  reserved_element_prefixes : Map[String, String]
+  rewrite_attribute_prefixes : Map[String, String]
+  reserved_attribute_prefixes : Map[String, String]
+  rewrite_output : StringBuilder
+  canonicalize_markup : Bool
+  rewrite_output_limit : Int32
+  mut rewrite_output_chars : Int32
+  mut rewrite_cursor : Int32
+  mut rewrite_count : Int32
+  mut pending_namespace_pop : Int32?
+  mut root_seen : Bool
+  mut root_closed : Bool
+  mut current_name_start : Int32
+  mut current_name_end : Int32
+  mut current_tag_start : Int32
+  mut current_tag_end : Int32
+  mut current_attribute_insert : Int32
+  mut current_self_closing : Bool
+  mut current_depth : Int32
+  mut current_namespace_uri : String
+  mut current_namespace_id : Int32
+  mut intervening_character_data_is_whitespace : Bool
+  capture_element_namespaces : Array[String]
+  capture_element_local_name : String
+  retain_element_namespaces : Array[String]
+  mut capture_start : Int32?
+  mut capture_depth : Int32
 }
 
 ///|

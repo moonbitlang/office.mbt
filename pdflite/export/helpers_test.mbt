@@ -100,7 +100,7 @@ fn ascii(s : String) -> Bytes {
 fn latin1(b : BytesView) -> String {
   let sb = StringBuilder()
   for x in b {
-    sb.write_char(x.to_int().unsafe_to_char())
+    sb.write_char(x.to_char())
   }
   sb.to_string()
 }
@@ -258,9 +258,9 @@ fn Parsed::show_into(
       } else {
         sb.write_char('<')
         for b in s {
-          let hex = "0123456789ABCDEF"
-          sb.write_char(hex[b.to_int() >> 4].unsafe_to_char())
-          sb.write_char(hex[b.to_int() & 0xF].unsafe_to_char())
+          let hex = b"0123456789ABCDEF"
+          sb.write_char(hex[b.to_int() >> 4].to_char())
+          sb.write_char(hex[b.to_int() & 0xF].to_char())
         }
         sb.write_char('>')
       }

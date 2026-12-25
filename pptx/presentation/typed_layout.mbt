@@ -76,11 +76,11 @@ pub trait HasBody {
 /// A slide being built on a known layout `L`. The placeholder accessors are
 /// gated by `L`'s capability traits. Build with a `Presentation::add_*_mut`
 /// constructor, set placeholders, then `finish_mut()`.
-pub struct LayoutSlide[L] {
-  priv prs : Presentation
-  priv slide_name : String
-  priv slide : @slide.Slide
-  priv marker : L
+struct LayoutSlide[L] {
+  prs : Presentation
+  slide_name : String
+  slide : @slide.Slide
+  marker : L
 }
 
 ///|

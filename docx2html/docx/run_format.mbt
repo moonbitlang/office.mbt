@@ -19,11 +19,11 @@
 /// private: the ONLY constructor is `docx_direct_format`, so an
 /// unvalidated color can never reach a planner.
 #derive(Debug, Eq)
-pub struct DocxDirectFormat {
-  priv bold : Bool?
-  priv italic : Bool?
-  priv underline : Bool?
-  priv color : String?
+struct DocxDirectFormat {
+  bold : Bool?
+  italic : Bool?
+  underline : Bool?
+  color : String?
 }
 
 ///|
@@ -75,11 +75,7 @@ pub fn docx_direct_format(
       }
       let builder = StringBuilder(capacity=6)
       for ch in hex {
-        let upper = if ch is ('a'..<='f') {
-          (ch.to_int() - 32).unsafe_to_char()
-        } else {
-          ch
-        }
+        let upper = ch.to_ascii_uppercase()
         guard upper is ('0'..<='9' | 'A'..<='F') else {
           raise Unsupported(
             message="format color is a six-digit RGB value (RRGGBB or #RRGGBB)",
@@ -105,10 +101,10 @@ pub fn docx_direct_format(
 ///|
 /// One slice-relative byte edit: replace [start, end) with the
 /// replacement text (encoded as UTF-8 by the consumer).
-pub struct RunFormatEdit {
-  priv start : Int32
-  priv end : Int32
-  priv replacement : String
+struct RunFormatEdit {
+  start : Int32
+  end : Int32
+  replacement : String
 }
 
 ///|
@@ -134,9 +130,9 @@ pub fn RunFormatEdit::replacement(self : RunFormatEdit) -> String {
 /// ascending order (stable — equal-offset insertions keep their
 /// schema-rank order). `changed=false` means every requested property
 /// already holds explicitly — nothing is rewritten.
-pub struct RunFormatPlan {
-  priv edits : Array[RunFormatEdit]
-  priv changed : Bool
+struct RunFormatPlan {
+  edits : Array[RunFormatEdit]
+  changed : Bool
 }
 
 ///|
@@ -599,7 +595,7 @@ fn ascii_slice(
         message="run formatting requires ASCII names at the edit site",
       )
     }
-    builder.write_char(bytes[index].to_int().unsafe_to_char())
+    builder.write_char(bytes[index].to_char())
   }
   builder.to_string()
 }
@@ -612,7 +608,7 @@ fn ascii_lossy_slice(bytes : BytesView, start : Int32, end : Int32) -> String {
   let builder = StringBuilder()
   for index in start..<end {
     if bytes[index] < b'\x80' {
-      builder.write_char(bytes[index].to_int().unsafe_to_char())
+      builder.write_char(bytes[index].to_char())
     } else {
       builder.write_char('\u{FFFD}')
     }
@@ -1438,13 +1434,8 @@ fn rgb_equal(existing : String, requested : String) -> Bool {
   let left = existing.code_units()
   let right = requested.code_units()
   for index in 0..<6 {
-    let a = left[index].to_int().unsafe_to_char()
-    let folded = if a is ('a'..<='f') {
-      (a.to_int() - 32).unsafe_to_char()
-    } else {
-      a
-    }
-    if folded.to_int() != right[index].to_int() {
+    guard left[index].to_char() is Some(a) else { return false }
+    if a.to_ascii_uppercase().to_int() != right[index].to_int() {
       return false
     }
   }

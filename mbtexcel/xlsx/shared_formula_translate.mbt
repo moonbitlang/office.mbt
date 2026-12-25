@@ -2,14 +2,14 @@
 /// One non-empty shared-formula master. The coordinate is retained because
 /// OOXML stores follower formulas as relative translations of this cell, not
 /// as copies of the master's literal text.
-pub struct SharedFormulaMaster {
-  priv formula : String
-  priv row : Int32
-  priv column : Int32
-  priv row_lo : Int32
-  priv column_lo : Int32
-  priv row_hi : Int32
-  priv column_hi : Int32
+struct SharedFormulaMaster {
+  formula : String
+  row : Int32
+  column : Int32
+  row_lo : Int32
+  column_lo : Int32
+  row_hi : Int32
+  column_hi : Int32
 }
 
 ///|
@@ -31,11 +31,11 @@ let default_max_shared_formula_work_units : Int32 = 256 * 1024 * 1024
 /// `max_total_output_chars` and `max_work_units` are cumulative across one
 /// structural edit or one top-level calculation, so a compact shared master
 /// cannot fan out into an unbounded amount of text or translation work.
-pub struct SharedFormulaLimits {
-  priv max_input_chars : Int32
-  priv max_output_chars : Int32
-  priv max_total_output_chars : Int32
-  priv max_work_units : Int32
+struct SharedFormulaLimits {
+  max_input_chars : Int32
+  max_output_chars : Int32
+  max_total_output_chars : Int32
+  max_work_units : Int32
 }
 
 ///|

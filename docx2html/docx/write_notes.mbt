@@ -12,8 +12,8 @@
 /// One footnote or endnote body: plain-content, paragraph-only, and no
 /// note references of its own (notes do not nest). Construct with
 /// `note_spec`.
-pub struct NoteSpec {
-  priv body : Array[DocumentElement]
+struct NoteSpec {
+  body : Array[DocumentElement]
 }
 
 ///|

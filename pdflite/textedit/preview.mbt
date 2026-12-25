@@ -61,12 +61,12 @@ pub fn inspect_page_text_layout(
 
 ///|
 /// A reusable snapshot of a single page and the original block to reflow.
-pub struct PreparedRichBlock {
-  priv doc : @pdflite.PdfDocument
-  priv index : PageIndex
-  priv block : IndexedBlock
-  priv edit : PdfRichBlockEdit
-  priv window : (Int32, Int32)?
+struct PreparedRichBlock {
+  doc : @pdflite.PdfDocument
+  index : PageIndex
+  block : IndexedBlock
+  edit : PdfRichBlockEdit
+  window : (Int32, Int32)?
 }
 
 ///|

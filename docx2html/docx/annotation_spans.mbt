@@ -13,11 +13,11 @@
 /// self-closing form, which has no interior — the splice layer must
 /// first rewrite it to the open form (a byte edit of this node's own
 /// span).
-pub struct NodeSpan {
-  priv byte_start : Int32
-  priv byte_end : Int32
-  priv content_start : Int32
-  priv close_tag_start : Int32
+struct NodeSpan {
+  byte_start : Int32
+  byte_end : Int32
+  content_start : Int32
+  close_tag_start : Int32
 }
 
 ///|
@@ -65,10 +65,10 @@ pub fn NodeSpan::self_closing(self : NodeSpan) -> Bool {
 /// the original part, and the name it becomes. Rejecting a deletion turns
 /// every `w:delText` back into `w:t` through these ranges, which leaves the
 /// namespace prefix, `xml:space`, and every other byte of the tag untouched.
-pub struct RevisionNameEdit {
-  priv start : Int32
-  priv end : Int32
-  priv replacement : String
+struct RevisionNameEdit {
+  start : Int32
+  end : Int32
+  replacement : String
 }
 
 ///|
@@ -100,20 +100,20 @@ pub fn RevisionNameEdit::replacement(self : RevisionNameEdit) -> String {
 /// a construct it cannot see is a construct it would silently leave behind.
 /// `supported` separates the two: it is true only for content `w:ins` and
 /// `w:del`, false for property revisions, moves, and every `*PrChange`.
-pub struct RevisionSpan {
-  priv story : String
-  priv kind : String
-  priv supported : Bool
-  priv id : String?
-  priv author : String?
-  priv date : String?
-  priv container_path : String?
-  priv byte_start : Int32
-  priv byte_end : Int32
-  priv content_start : Int32
-  priv close_tag_start : Int32
-  priv declares_namespaces : Bool
-  priv name_edits : Array[RevisionNameEdit]
+struct RevisionSpan {
+  story : String
+  kind : String
+  supported : Bool
+  id : String?
+  author : String?
+  date : String?
+  container_path : String?
+  byte_start : Int32
+  byte_end : Int32
+  content_start : Int32
+  close_tag_start : Int32
+  declares_namespaces : Bool
+  name_edits : Array[RevisionNameEdit]
 }
 
 ///|

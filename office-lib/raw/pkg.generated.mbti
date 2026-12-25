@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "moonbitlang/office-lib/raw"
 
 import {
@@ -72,17 +72,13 @@ pub fn RawInventory::document_format(Self) -> @office-lib.DocumentFormat
 pub fn RawInventory::part_records(Self) -> ReadOnlyArray[RawPartInfo]
 pub fn RawInventory::to_json(Self) -> @json.Json
 
-pub struct RawMutation {
-  // private fields
-}
+type RawMutation
 pub fn RawMutation::action_name(Self) -> String
 pub fn RawMutation::part_name(Self) -> String
 pub fn RawMutation::result_bytes(Self, Bytes) -> Bytes
 pub fn RawMutation::reuses_original(Self) -> Bool
 pub fn RawMutation::selected_count(Self) -> Int32
 pub fn RawMutation::to_json(Self) -> @json.Json
-
-type RawPackageResult
 
 pub struct RawPartData {
   format : @office-lib.DocumentFormat

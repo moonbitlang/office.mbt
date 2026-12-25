@@ -73,7 +73,7 @@ fn extracted(bytes : Bytes) -> (String, String) raise {
       }
       guard extractor is Some(e) else { fail("text before a font") }
       for codepoint in e.codepoints_of_text(shown) {
-        text.write_char(codepoint.unsafe_to_char())
+        text.write_char(codepoint.to_char().unwrap())
       }
     }
     for op in document.parse_content_ops(page.content) {
@@ -297,13 +297,13 @@ test "a simple font's ToUnicode map splits into blocks of at most 100" {
   // the typographic punctuation, well over one block
   let sb = StringBuilder()
   for c in 0x20..<0x7F {
-    sb.write_char(c.unsafe_to_char())
+    sb.write_char(c.to_char().unwrap())
   }
   for c in 0xA1..<=0xFF {
-    sb.write_char(c.unsafe_to_char())
+    sb.write_char(c.to_char().unwrap())
   }
   for c in [0x2018, 0x2019, 0x201C, 0x201D, 0x2013, 0x2014, 0x2022, 0x2026] {
-    sb.write_char(c.unsafe_to_char())
+    sb.write_char(c.to_char().unwrap())
   }
   let text = sb.to_string()
   let face = @fonts.face("Carlito")
@@ -915,7 +915,7 @@ test "notdef_text spells out characters past the codespace as ActualText" {
   advances.push(face.advance_pt('a'.to_int(), 10))
   for codepoint in 0x20002..<0x30002 {
     assert_false(face.has_char(codepoint))
-    text.write_char(codepoint.unsafe_to_char())
+    text.write_char(codepoint.to_char().unwrap())
     advances.push(face.advance_pt(codepoint, 10))
     advances.push(0)
   }

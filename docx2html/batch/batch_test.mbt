@@ -454,6 +454,8 @@ test "review round 3: XML-unrepresentable characters are rejected" {
   // MoonBit literals cannot spell one, and core rejects unpaired \uXXXX
   // escapes at parse time (moonbitlang/core@298b811f) -- which is also why
   // this case builds its script with constructors rather than JSON text.
+  // Deliberately split a surrogate pair to exercise invalid UTF-16 input.
+  #trust_unsafe
   let lone_surrogate = "a" + "\u{10000}".unsafe_substring(start=0, end=1) + "b"
   let surrogate_script : Json = Json::object({
     "schema": Json::string("docx.batch/1"),

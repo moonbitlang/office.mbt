@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "moonbitlang/docx2html/docx"
 
 import {
@@ -141,9 +141,7 @@ pub fn write_docx_with_comments(Array[@document.DocumentElement], Array[CommentS
 // Errors
 
 // Types and methods
-pub struct AnnotationAnchor {
-  // private fields
-}
+type AnnotationAnchor
 pub fn AnnotationAnchor::end(Self) -> String?
 pub fn AnnotationAnchor::end_boundary(Self) -> AnnotationBoundary?
 pub fn AnnotationAnchor::references(Self) -> Array[String]
@@ -164,9 +162,7 @@ pub fn AnnotationBoundary::output(Self, &Logger) -> Unit
 pub fn AnnotationBoundary::to_string(Self) -> String
 pub impl Show for AnnotationBoundary
 
-pub struct AnnotationIndex {
-  // private fields
-}
+type AnnotationIndex
 pub fn AnnotationIndex::comments(Self) -> Array[CommentInfo]
 pub fn AnnotationIndex::covering_comment_ids(Self, String) -> Array[String]
 pub fn AnnotationIndex::endnotes(Self) -> Array[NoteInfo]
@@ -174,9 +170,7 @@ pub fn AnnotationIndex::footnotes(Self) -> Array[NoteInfo]
 pub fn AnnotationIndex::revisions(Self) -> Array[RevisionInfo]
 pub fn AnnotationIndex::warnings(Self) -> Array[String]
 
-pub struct CommentInfo {
-  // private fields
-}
+type CommentInfo
 pub fn CommentInfo::anchors(Self) -> Array[AnnotationAnchor]
 pub fn CommentInfo::author(Self) -> String?
 pub fn CommentInfo::body_paragraphs(Self) -> Int32
@@ -188,13 +182,9 @@ pub fn CommentInfo::initials(Self) -> String?
 pub fn CommentInfo::last_para_id(Self) -> String?
 pub fn CommentInfo::parent_id(Self) -> String?
 
-pub struct CommentSpec {
-  // private fields
-}
+type CommentSpec
 
-pub struct DocxAnnotatedResult {
-  // private fields
-}
+type DocxAnnotatedResult
 pub fn DocxAnnotatedResult::annotation_sidecars(Self) -> Array[String]
 pub fn DocxAnnotatedResult::annotations(Self) -> AnnotationIndex
 pub fn DocxAnnotatedResult::body_paragraph_span(Self, String) -> NodeSpan?
@@ -219,16 +209,12 @@ pub fn DocxAnnotatedResult::story_root_span(Self, String) -> NodeSpan?
 pub fn DocxAnnotatedResult::story_row_span(Self, String, String) -> NodeSpan?
 pub fn DocxAnnotatedResult::story_run_span(Self, String, String) -> NodeSpan?
 
-pub struct DocxDeleteCutWitness {
-  // private fields
-}
+type DocxDeleteCutWitness
 pub fn DocxDeleteCutWitness::expected_length(Self) -> Int32
 pub fn DocxDeleteCutWitness::matches(Self, BytesView) -> Bool
 pub fn DocxDeleteCutWitness::part(Self) -> String
 
-pub struct DocxDeleteReceipt {
-  // private fields
-}
+type DocxDeleteReceipt
 pub fn DocxDeleteReceipt::anchor_status(Self) -> String
 pub fn DocxDeleteReceipt::cut(Self) -> DocxDeleteCutWitness
 pub fn DocxDeleteReceipt::para_id(Self) -> String?
@@ -241,9 +227,7 @@ pub fn DocxDeleteReceipt::successor_text(Self) -> String?
 pub fn DocxDeleteReceipt::text(Self) -> String
 
 #derive(Eq, @debug.Debug)
-pub struct DocxDirectFormat {
-  // private fields
-}
+type DocxDirectFormat
 pub fn DocxDirectFormat::bold(Self) -> Bool?
 pub fn DocxDirectFormat::color(Self) -> String?
 #deprecated
@@ -329,9 +313,7 @@ pub fn DocxInsertContent::not_equal(Self, Self) -> Bool
 #deprecated
 pub fn DocxInsertContent::to_repr(Self) -> @debug.Repr
 
-pub struct DocxInsertReceipt {
-  // private fields
-}
+type DocxInsertReceipt
 pub fn DocxInsertReceipt::para_id(Self) -> String
 pub fn DocxInsertReceipt::planned_path(Self) -> String
 
@@ -423,25 +405,19 @@ pub enum DocxParaIdResolution {
   ParaIdUnjoined(Int32)
 }
 
-pub struct DocxParagraphAnchor {
-  // private fields
-}
+type DocxParagraphAnchor
 pub fn DocxParagraphAnchor::para_id(Self) -> String?
 pub fn DocxParagraphAnchor::physical_para_ids(Self) -> Array[String]
 pub fn DocxParagraphAnchor::status(Self) -> String
 
-pub struct DocxParagraphAnchorIndex {
-  // private fields
-}
+type DocxParagraphAnchorIndex
 pub fn DocxParagraphAnchorIndex::anchor_at(Self, String) -> DocxParagraphAnchor?
 pub fn DocxParagraphAnchorIndex::anchor_of_paragraph(Self, Int32) -> DocxParagraphAnchor?
 pub fn DocxParagraphAnchorIndex::paragraphs_with_para_id(Self, String) -> Array[Int32]
 pub fn DocxParagraphAnchorIndex::resolve_para_id_carrier(Self, String) -> DocxParaIdCarrierResolution
 pub fn DocxParagraphAnchorIndex::scan_path_of_paragraph(Self, Int32) -> String?
 
-pub struct DocxParagraphAnchorJoinIndex {
-  // private fields
-}
+type DocxParagraphAnchorJoinIndex
 pub fn DocxParagraphAnchorJoinIndex::anchor_index(Self) -> DocxParagraphAnchorIndex
 pub fn DocxParagraphAnchorJoinIndex::join_of_occurrence(Self, Int32) -> DocxParagraphJoin?
 pub fn DocxParagraphAnchorJoinIndex::occurrence_count(Self) -> Int32
@@ -493,54 +469,38 @@ pub enum DocxStoryPartAuthority {
 }
 pub fn DocxStoryPartAuthority::name(Self) -> String
 
-pub struct DocxStoryPartSource {
-  // private fields
-}
+type DocxStoryPartSource
 pub fn DocxStoryPartSource::authority(Self) -> DocxStoryPartAuthority
 pub fn DocxStoryPartSource::part(Self) -> String
 
-pub struct HeaderFooterSpec {
-  // private fields
-}
+type HeaderFooterSpec
 
-pub struct NodeSpan {
-  // private fields
-}
+type NodeSpan
 pub fn NodeSpan::byte_end(Self) -> Int32
 pub fn NodeSpan::byte_start(Self) -> Int32
 pub fn NodeSpan::close_tag_start(Self) -> Int32?
 pub fn NodeSpan::content_start(Self) -> Int32?
 pub fn NodeSpan::self_closing(Self) -> Bool
 
-pub struct NoteInfo {
-  // private fields
-}
+type NoteInfo
 pub fn NoteInfo::id(Self) -> String
 pub fn NoteInfo::references(Self) -> Array[String]
 
-pub struct NoteSpec {
-  // private fields
-}
+type NoteSpec
 
-pub struct RevisionInfo {
-  // private fields
-}
+type RevisionInfo
 pub fn RevisionInfo::author(Self) -> String?
 pub fn RevisionInfo::date(Self) -> String?
 pub fn RevisionInfo::id(Self) -> String?
 pub fn RevisionInfo::kind(Self) -> String
 pub fn RevisionInfo::path(Self) -> String
 
-pub struct RevisionNameEdit {
-  // private fields
-}
+type RevisionNameEdit
 pub fn RevisionNameEdit::end(Self) -> Int32
 pub fn RevisionNameEdit::replacement(Self) -> String
 pub fn RevisionNameEdit::start(Self) -> Int32
 
-pub struct RevisionSpan {
-  // private fields
-}
+type RevisionSpan
 pub fn RevisionSpan::author(Self) -> String?
 pub fn RevisionSpan::byte_end(Self) -> Int32
 pub fn RevisionSpan::byte_start(Self) -> Int32
@@ -555,22 +515,16 @@ pub fn RevisionSpan::name_edits(Self) -> Array[RevisionNameEdit]
 pub fn RevisionSpan::story(Self) -> String
 pub fn RevisionSpan::supported(Self) -> Bool
 
-pub struct RunFormatEdit {
-  // private fields
-}
+type RunFormatEdit
 pub fn RunFormatEdit::end(Self) -> Int32
 pub fn RunFormatEdit::replacement(Self) -> String
 pub fn RunFormatEdit::start(Self) -> Int32
 
-pub struct RunFormatPlan {
-  // private fields
-}
+type RunFormatPlan
 pub fn RunFormatPlan::changed(Self) -> Bool
 pub fn RunFormatPlan::edits(Self) -> Array[RunFormatEdit]
 
-pub struct RunTextReceipt {
-  // private fields
-}
+type RunTextReceipt
 pub fn RunTextReceipt::at_relative(Self) -> String
 pub fn RunTextReceipt::edit_count(Self) -> Int32
 pub fn RunTextReceipt::replaced_text(Self) -> String
