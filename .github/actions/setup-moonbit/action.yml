@@ -14,11 +14,15 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Ensure a C compiler is available
+    - name: Prepare the Linux native build environment
       if: runner.os == 'Linux' && inputs.native == 'true'
       shell: bash
       run: |
         set -euo pipefail
+        # NuGet's named mutex needs a user-owned directory on headless runners.
+        runtime_dir="$(mktemp -d "$RUNNER_TEMP/xdg.XXXXXX")"
+        echo "XDG_RUNTIME_DIR=$runtime_dir" >> "$GITHUB_ENV"
+
         if command -v cc || command -v gcc || command -v clang; then
           exit 0
         fi
