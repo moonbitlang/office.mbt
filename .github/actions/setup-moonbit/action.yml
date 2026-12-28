@@ -14,7 +14,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Prepare the Linux native build environment
+    - name: Set up the NuGet runtime directory
       if: runner.os == 'Linux' && inputs.native == 'true'
       shell: bash
       run: |
@@ -22,18 +22,6 @@ runs:
         # NuGet's named mutex needs a user-owned directory on headless runners.
         runtime_dir="$(mktemp -d "$RUNNER_TEMP/xdg.XXXXXX")"
         echo "XDG_RUNTIME_DIR=$runtime_dir" >> "$GITHUB_ENV"
-
-        packages=()
-        command -v cc || command -v gcc || command -v clang || packages+=(gcc libc6-dev)
-        # CLI tests modify XLSX archives and the SDK validators inspect them.
-        command -v zip || packages+=(zip)
-        command -v unzip || packages+=(unzip)
-        if (( ${#packages[@]} == 0 )); then exit 0; fi
-        # A libc update can otherwise restart the running MoonHub worker.
-        apt=(env NEEDRESTART_SUSPEND=1 DEBIAN_FRONTEND=noninteractive apt-get)
-        if (( EUID != 0 )); then apt=(sudo "${apt[@]}"); fi
-        "${apt[@]}" update
-        "${apt[@]}" install -y --no-install-recommends "${packages[@]}"
 
     - name: Set up MoonBit (Unix)
       if: runner.os != 'Windows'
