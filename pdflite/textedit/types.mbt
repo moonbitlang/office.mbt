@@ -18,16 +18,7 @@ pub(all) struct PdfFontStyleProfile {
 /// font name and `is_bold` flag.
 pub fn infer_font_weight_from_name(name : String, is_bold : Bool) -> Int32 {
   let lower = name.to_lower()
-  if lower.contains("thin") ||
-    lower.contains("hairline") ||
-    lower.contains("ultralight") ||
-    lower.contains("extralight") ||
-    lower.contains("-w0") ||
-    lower.contains("-w1") {
-    200
-  } else if lower.contains("light") || lower.contains("-w2") {
-    300
-  } else if lower.contains("heavy") ||
+  if lower.contains("heavy") ||
     lower.contains("black") ||
     lower.contains("extrabold") ||
     lower.contains("ultrabold") ||
@@ -41,12 +32,20 @@ pub fn infer_font_weight_from_name(name : String, is_bold : Bool) -> Int32 {
     600
   } else if lower.contains("bold") ||
     lower.contains("-w7") ||
-    lower.has_prefix("cmbx") {
+    lower.has_prefix("cmbx") ||
+    is_bold {
     700
+  } else if lower.contains("thin") ||
+    lower.contains("hairline") ||
+    lower.contains("ultralight") ||
+    lower.contains("extralight") ||
+    lower.contains("-w0") ||
+    lower.contains("-w1") {
+    200
+  } else if lower.contains("light") || lower.contains("-w2") {
+    300
   } else if lower.contains("medium") || lower.contains("-w5") {
     500
-  } else if is_bold {
-    700
   } else {
     400
   }
@@ -295,21 +294,215 @@ fn font_family_bucket(norm : String) -> Int32 {
 }
 
 ///|
-fn fallback_style_score(
-  profile : PdfFontStyleProfile,
-  candidate : FallbackFontData,
-) -> Int32 {
-  let orig_lower = profile.basefont.to_lower()
-  let lower = candidate.basefont_name.to_lower()
-  let orig_norm = normalize_font_family_token(profile.basefont)
-  let cand_norm = normalize_font_family_token(candidate.basefont_name)
-  let mut score = 0
-  if !orig_norm.is_empty() && orig_norm == cand_norm {
-    score += 100
+fn strip_vendor_suffix(seg : String) -> String {
+  if seg.length() >= 7 && seg.has_suffix("psmt") {
+    seg[:seg.length() - 4].to_owned()
+  } else if seg.length() >= 5 && seg.has_suffix("mt") {
+    seg[:seg.length() - 2].to_owned()
+  } else if seg.length() >= 6 && seg.has_suffix("ps") {
+    seg[:seg.length() - 2].to_owned()
   } else {
-    let shorter_len = orig_norm.length().min(cand_norm.length())
+    seg
+  }
+}
+
+///|
+fn is_style_suffix_token(seg : String) -> Bool {
+  match seg {
+    "bold"
+    | "semibold"
+    | "demibold"
+    | "demi"
+    | "extrabold"
+    | "ultrabold"
+    | "heavy"
+    | "black"
+    | "italic"
+    | "oblique"
+    | "bolditalic"
+    | "boldoblique"
+    | "semibolditalic"
+    | "demibolditalic"
+    | "regular"
+    | "roman"
+    | "normal"
+    | "book"
+    | "medium"
+    | "mediumitalic"
+    | "light"
+    | "lightitalic"
+    | "thin"
+    | "thinitalic"
+    | "hairline"
+    | "ultralight"
+    | "extralight"
+    | "w0"
+    | "w1"
+    | "w2"
+    | "w3"
+    | "w4"
+    | "w5"
+    | "w6"
+    | "w7"
+    | "w8"
+    | "w9" => true
+    _ => false
+  }
+}
+
+///|
+fn strip_trailing_style_word(stem : String) -> String {
+  for
+    suffix in [
+      "bolditalic", "boldoblique", "extrabold", "ultrabold", "semibold", "demibold",
+      "ultralight", "extralight", "bold", "italic", "oblique", "regular", "medium",
+      "light", "heavy", "black",
+    ] {
+    if stem.length() >= suffix.length() + 3 && stem.has_suffix(suffix) {
+      return stem[:stem.length() - suffix.length()].to_owned()
+    }
+  }
+  stem
+}
+
+///|
+fn normalize_font_family_stem(name : String) -> String {
+  let raw_segments : Array[String] = []
+  let cur = StringBuilder()
+  for ch in name {
+    if ch >= 'A' && ch <= 'Z' {
+      cur.write_char(ch.to_ascii_lowercase())
+    } else if (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') {
+      cur.write_char(ch)
+    } else if !cur.is_empty() {
+      raw_segments.push(cur.to_string())
+      cur.reset()
+    }
+  }
+  if !cur.is_empty() {
+    raw_segments.push(cur.to_string())
+  }
+  if raw_segments.is_empty() {
+    return ""
+  }
+  let out = StringBuilder()
+  for idx, raw_seg in raw_segments {
+    let seg = strip_vendor_suffix(raw_seg)
+    if idx > 0 && is_style_suffix_token(seg) {
+      continue
+    }
+    let cleaned = if idx == 0 && raw_segments.length() == 1 {
+      strip_trailing_style_word(seg)
+    } else {
+      seg
+    }
+    out.write_string(cleaned)
+  }
+  let res = out.to_string()
+  if res.is_empty() {
+    normalize_font_family_token(name)
+  } else {
+    res
+  }
+}
+
+///|
+fn is_bold_style_name(lower : String) -> Bool {
+  lower.contains("bold") ||
+  lower.contains("semibold") ||
+  lower.contains("demi") ||
+  lower.contains("heavy") ||
+  lower.contains("black") ||
+  lower.contains("-w6") ||
+  lower.contains("-w7") ||
+  lower.contains("-w8") ||
+  lower.contains("-w9") ||
+  lower.has_prefix("cmbx")
+}
+
+///|
+fn is_cjk_style_name(lower : String) -> Bool {
+  lower.contains("cjk") ||
+  lower.contains("song") ||
+  lower.contains("hei") ||
+  lower.contains("kai") ||
+  lower.contains("fang") ||
+  lower.contains("yahei") ||
+  lower.contains("dengxian") ||
+  lower.contains("pingfang") ||
+  lower.contains("hiragino") ||
+  lower.contains("gothic") ||
+  lower.contains("mincho") ||
+  lower.contains("ming") ||
+  lower.contains("unicode")
+}
+
+///|
+fn fallback_effective_weight(candidate : FallbackFontData) -> Int32 {
+  let lower = candidate.basefont_name.to_lower()
+  let name_bold = is_bold_style_name(lower)
+  let name_weight = infer_font_weight_from_name(
+    candidate.basefont_name,
+    name_bold,
+  )
+  match
+    @pdflite.pdf_sfnt_font_weight(
+      candidate.bytes,
+      face_index=candidate.face_index,
+    ) {
+    Some(sfnt_weight) =>
+      if name_weight >= 600 || sfnt_weight >= 600 {
+        name_weight.max(sfnt_weight)
+      } else if name_weight != 400 {
+        name_weight
+      } else {
+        sfnt_weight
+      }
+    None => name_weight
+  }
+}
+
+///|
+/// Return whether `candidate_basefont` belongs to the same normalized typeface
+/// family as `self.basefont` after stripping PDF subset tags (`ABCDEF+`),
+/// vendor suffixes (`MT`, `PSMT`), and weight/style suffixes (`-Bold`, `-W6`).
+pub fn PdfFontStyleProfile::same_family(
+  self : PdfFontStyleProfile,
+  candidate_basefont : String,
+) -> Bool {
+  let orig_stem = normalize_font_family_stem(strip_subset_prefix(self.basefont))
+  let cand_stem = normalize_font_family_stem(
+    strip_subset_prefix(candidate_basefont),
+  )
+  !orig_stem.is_empty() && orig_stem == cand_stem
+}
+
+///|
+/// Score how closely `candidate_basefont` (and optional pre-inspected numeric
+/// `candidate_weight`) matches `self` for fallback font selection.
+pub fn PdfFontStyleProfile::fallback_match_score(
+  self : PdfFontStyleProfile,
+  candidate_basefont : String,
+  candidate_weight? : Int32,
+) -> Int32 {
+  let orig_clean = strip_subset_prefix(self.basefont)
+  let cand_clean = strip_subset_prefix(candidate_basefont)
+  let orig_lower = orig_clean.to_lower()
+  let lower = cand_clean.to_lower()
+  let orig_norm = normalize_font_family_token(orig_clean)
+  let cand_norm = normalize_font_family_token(cand_clean)
+  let orig_stem = normalize_font_family_stem(orig_clean)
+  let cand_stem = normalize_font_family_stem(cand_clean)
+  let mut score = 0
+  if !orig_stem.is_empty() && orig_stem == cand_stem {
+    score += 95
+    if !orig_norm.is_empty() && orig_norm == cand_norm {
+      score += 4
+    }
+  } else {
+    let shorter_len = orig_stem.length().min(cand_stem.length())
     if shorter_len >= 4 &&
-      (orig_norm.contains(cand_norm) || cand_norm.contains(orig_norm)) {
+      (orig_stem.contains(cand_stem) || cand_stem.contains(orig_stem)) {
       score += 50 + shorter_len.min(25)
     } else {
       let orig_bucket = font_family_bucket(orig_norm)
@@ -337,44 +530,46 @@ fn fallback_style_score(
       lower.contains("palatino") ||
       lower.contains("libertinus")
     )
-  let cand_bold = lower.contains("bold") ||
-    lower.contains("semibold") ||
-    lower.contains("demi") ||
-    lower.contains("heavy") ||
-    lower.contains("black") ||
-    lower.contains("-w6") ||
-    lower.contains("-w7") ||
-    lower.contains("-w8")
+  let name_bold = is_bold_style_name(lower)
+  let cand_weight = match candidate_weight {
+    Some(w) => w
+    None => infer_font_weight_from_name(candidate_basefont, name_bold)
+  }
+  let cand_bold = name_bold || cand_weight >= 600
   let cand_italic = lower.contains("italic") || lower.contains("oblique")
-  if profile.is_monospace == cand_mono {
-    score += 16
+  if self.is_monospace == cand_mono {
+    score += 18
   }
-  if profile.is_serif == cand_serif {
-    score += 8
+  if self.is_serif == cand_serif {
+    score += 10
   }
-  let orig_weight = profile.font_weight()
-  let cand_weight = infer_font_weight_from_name(
-    candidate.basefont_name,
-    cand_bold,
-  )
+  if self.is_cjk == is_cjk_style_name(lower) {
+    score += 6
+  }
+  let orig_weight = self.font_weight()
   let weight_diff = (orig_weight - cand_weight).abs()
   if weight_diff == 0 {
-    score += 12
+    score += 24
   } else if weight_diff <= 100 {
-    score += 7
+    score += 16
   } else if weight_diff <= 150 {
-    score += 2
+    score += 4
   } else {
-    score -= 6
+    score -= 20
   }
-  if profile.is_bold == cand_bold {
+  if self.is_bold == cand_bold {
+    score += 12
+  } else {
+    score -= 12
+  }
+  if self.is_italic == cand_italic {
     score += 4
   }
-  if profile.is_italic == cand_italic {
-    score += 2
-  }
-  if is_light_weight_name(orig_lower) != is_light_weight_name(lower) {
-    score -= 6
+  let orig_light = !self.is_bold && is_light_weight_name(orig_lower)
+  let cand_light = !cand_bold &&
+    (is_light_weight_name(lower) || cand_weight <= 300)
+  if orig_light != cand_light {
+    score -= 8
   }
   score
 }
@@ -387,11 +582,14 @@ fn fallback_style_score(
 pub fn FontResolver::from_fonts(
   fonts : ArrayView[FallbackFontData],
 ) -> FontResolver {
-  let catalog = fonts.to_owned()
+  let catalog : Array[(FallbackFontData, Int32)] = [
+    for f in fonts => (f, fallback_effective_weight(f))
+  ]
   {
     resolve_fn: (profile, codepoint) => {
       let mut best : (Int32, FallbackFontData)? = None
-      for candidate in catalog {
+      for entry in catalog {
+        let (candidate, cand_weight) = entry
         if !@pdflite.pdf_sfnt_has_glyph(
             candidate.bytes,
             codepoint,
@@ -399,7 +597,10 @@ pub fn FontResolver::from_fonts(
           ) {
           continue
         }
-        let score = fallback_style_score(profile, candidate)
+        let score = profile.fallback_match_score(
+          candidate.basefont_name,
+          candidate_weight=cand_weight,
+        )
         match best {
           Some((best_score, _)) if best_score >= score => ()
           _ => best = Some((score, candidate))

@@ -351,7 +351,13 @@ fn materialize_indexed_block(
           bbox: line.public_line.bbox,
           baseline_origin: line.public_line.baseline_origin,
           font_size_user: run.font_size_user,
-          font_weight: run.font_profile.font_weight(),
+          font_weight: if run.font_profile.is_bold {
+            run.font_profile.font_weight().max(run.intrinsic_weight)
+          } else if run.font_profile.font_weight() != 400 {
+            run.font_profile.font_weight()
+          } else {
+            run.intrinsic_weight
+          },
           font_profile: run.font_profile,
           fill_colour: run.fill_colour,
         }
@@ -533,6 +539,9 @@ priv struct PlannedRichGlyph {
   font_target : ReplacementFontTarget
   font_size_local : Double
   fill_colour : @colour.PdfContentColour?
+  fill_cs_op : (@core.PdfName, Array[Double])?
+  synthetic_bold_width : Double?
+  extra_tc_local : Double
   bytes : Bytes
   advance_user : Double
   advance_local_in_anchor : Double
@@ -915,7 +924,12 @@ fn apply_indexed_rich_edits(
       }
       // Build compatible font pool for `style_run`
       let compat_fonts : Array[
-        (@core.PdfName, PdfFontStyleProfile, @pdflite.PdfVerifiedFontEncoder),
+        (
+          @core.PdfName,
+          PdfFontStyleProfile,
+          @pdflite.PdfVerifiedFontEncoder,
+          Int32,
+        ),
       ] = []
       let seen_res : Map[String, Bool] = Map([])
       let push_compat = (r : IndexedRun) => {
@@ -931,7 +945,9 @@ fn apply_indexed_rich_edits(
             r.font_res_name,
             r.font_obj,
           )
-          compat_fonts.push((r.font_res_name, r.font_profile, enc))
+          compat_fonts.push(
+            (r.font_res_name, r.font_profile, enc, r.intrinsic_weight),
+          )
         }
       }
       push_compat(style_run)
@@ -956,12 +972,13 @@ fn apply_indexed_rich_edits(
             let mut chosen_orig : (
               @core.PdfName,
               @pdflite.PdfVerifiedFontEncoder,
+              Int32,
             )? = None
             if style_run.font_profile.is_cjk {
               for entry in compat_fonts {
                 if !entry.1.is_cjk &&
                   cps.iter().all(cp => entry.2.encode_bytes(cp) is Some(_)) {
-                  chosen_orig = Some((entry.0, entry.2))
+                  chosen_orig = Some((entry.0, entry.2, entry.3))
                   break
                 }
               }
@@ -969,20 +986,25 @@ fn apply_indexed_rich_edits(
             if chosen_orig is None {
               for entry in compat_fonts {
                 if cps.iter().all(cp => entry.2.encode_bytes(cp) is Some(_)) {
-                  chosen_orig = Some((entry.0, entry.2))
+                  chosen_orig = Some((entry.0, entry.2, entry.3))
                   break
                 }
               }
             }
             match chosen_orig {
-              Some((f_name, enc)) =>
+              Some((f_name, enc, intrinsic_weight)) =>
                 for cp in cps {
                   let (raw_b, width_em) = enc.encode_bytes(cp).unwrap()
                   raw_planned.push(
                     (
                       cp,
                       style_run,
-                      OriginalChar(font_res_name=f_name, bytes=raw_b, width_em~),
+                      OriginalChar(
+                        font_res_name=f_name,
+                        bytes=raw_b,
+                        width_em~,
+                        intrinsic_weight~,
+                      ),
                       false,
                     ),
                   )
@@ -1059,6 +1081,7 @@ fn apply_indexed_rich_edits(
                     font_res_name=style_run.font_res_name,
                     bytes=b"",
                     width_em=0.0,
+                    intrinsic_weight=style_run.intrinsic_weight,
                   ),
                   true,
                 ),
@@ -1069,7 +1092,12 @@ fn apply_indexed_rich_edits(
             for entry in compat_fonts {
               if entry.2.encode_bytes(cp) is Some((raw_b, width_em)) {
                 encoded_orig = Some(
-                  OriginalChar(font_res_name=entry.0, bytes=raw_b, width_em~),
+                  OriginalChar(
+                    font_res_name=entry.0,
+                    bytes=raw_b,
+                    width_em~,
+                    intrinsic_weight=entry.3,
+                  ),
                 )
                 break
               }
@@ -1118,7 +1146,7 @@ fn apply_indexed_rich_edits(
   // Embed each distinct fallback font subset once into `doc`
   let embedded_fallbacks : Map[
     String,
-    (Int32, @pdflite.PdfVerifiedFontEncoder, String),
+    (Int32, @pdflite.PdfVerifiedFontEncoder, String, Int32),
   ] = Map([])
   for fb_key, bucket in fallback_buckets {
     let (font_obj_num, fb_encoder) = doc.embed_cid_font_subset(
@@ -1133,6 +1161,7 @@ fn apply_indexed_rich_edits(
       font_obj_num,
       fb_encoder,
       bucket.data.basefont_name,
+      fallback_effective_weight(bucket.data),
     )
   }
 
@@ -1213,6 +1242,9 @@ fn apply_indexed_rich_edits(
           font_target: OrigFont(style_run.font_res_name),
           font_size_local: style_run.font_size_user / anchor_run.user_scale,
           fill_colour: style_run.fill_colour,
+          fill_cs_op: style_run.fill_cs_op,
+          synthetic_bold_width: None,
+          extra_tc_local: 0.0,
           bytes: b"",
           advance_user: 0.0,
           advance_local_in_anchor: 0.0,
@@ -1222,14 +1254,25 @@ fn apply_indexed_rich_edits(
       }
       let fs_local = style_run.font_size_user / anchor_run.user_scale
       match pch {
-        OriginalChar(font_res_name~, bytes~, width_em~) => {
+        OriginalChar(font_res_name~, bytes~, width_em~, intrinsic_weight~) => {
           let ws_local = if bytes.length() == 1 && bytes[0] == b' ' {
             anchor_run.word_spacing
           } else {
             0.0
           }
+          let (synth_bold, extra_tc) = synthetic_bold_stroke_and_tracking(
+            style_run,
+            anchor_run,
+            intrinsic_weight,
+            true,
+            style_run.font_size_user,
+            anchor_run.ctm,
+          )
           let adv_local = (
-              width_em * fs_local + anchor_run.character_spacing + ws_local
+              width_em * fs_local +
+              anchor_run.character_spacing +
+              extra_tc +
+              ws_local
             ) *
             anchor_run.horizontal_scaling
           rich_glyphs.push({
@@ -1237,6 +1280,9 @@ fn apply_indexed_rich_edits(
             font_target: OrigFont(font_res_name),
             font_size_local: fs_local,
             fill_colour: style_run.fill_colour,
+            fill_cs_op: style_run.fill_cs_op,
+            synthetic_bold_width: synth_bold,
+            extra_tc_local: extra_tc,
             bytes,
             advance_user: adv_local * anchor_run.user_scale,
             advance_local_in_anchor: adv_local,
@@ -1244,17 +1290,31 @@ fn apply_indexed_rich_edits(
           })
         }
         FallbackChar(fb_key~, fb_name~, codepoint~) => {
-          guard embedded_fallbacks.get(fb_key) is Some((_, fb_enc, _)) &&
+          guard embedded_fallbacks.get(fb_key)
+            is Some((_, fb_enc, _, fb_weight)) &&
             fb_enc.encode_bytes(codepoint) is Some((bytes, width_em)) else {
             raise FallbackGlyphMissing(codepoint~, basefont=fb_name)
           }
-          let adv_local = (width_em * fs_local + anchor_run.character_spacing) *
+          let (synth_bold, extra_tc) = synthetic_bold_stroke_and_tracking(
+            style_run,
+            anchor_run,
+            fb_weight,
+            false,
+            style_run.font_size_user,
+            anchor_run.ctm,
+          )
+          let adv_local = (
+              width_em * fs_local + anchor_run.character_spacing + extra_tc
+            ) *
             anchor_run.horizontal_scaling
           rich_glyphs.push({
             codepoint: cp,
             font_target: FallbackFont(fb_key),
             font_size_local: fs_local,
             fill_colour: style_run.fill_colour,
+            fill_cs_op: style_run.fill_cs_op,
+            synthetic_bold_width: synth_bold,
+            extra_tc_local: extra_tc,
             bytes,
             advance_user: adv_local * anchor_run.user_scale,
             advance_local_in_anchor: adv_local,
@@ -1287,8 +1347,22 @@ fn apply_indexed_rich_edits(
       anchor_run.font_res_name,
     )
     let mut active_size = anchor_run.font_size_local
+    let mut active_tc = anchor_run.character_spacing
     let mut active_colour = anchor_run.fill_colour
     let mut touched_colour = false
+    let mut active_tr = anchor_run.rendering_mode
+    let mut active_w = anchor_run.line_width
+    let mut active_j = anchor_run.line_join
+    let mut active_stroke_col = anchor_run.stroke_colour
+    let mut active_stroke_cs = anchor_run.stroke_cs_op
+    let mut touched_stroke_colour = false
+    let normal_tr = if anchor_run.rendering_mode == 2 ||
+      anchor_run.rendering_mode == 6 {
+      0
+    } else {
+      anchor_run.rendering_mode
+    }
+    let bold_tr = if anchor_run.rendering_mode == 6 { 6 } else { 2 }
     let same_ft = (a : ReplacementFontTarget, b : ReplacementFontTarget) => {
       match (a, b) {
         (OrigFont(x), OrigFont(y)) => x == y
@@ -1313,12 +1387,61 @@ fn apply_indexed_rich_edits(
           active_font = g0.font_target
           active_size = g0.font_size_local
         }
+        let target_tc = anchor_run.character_spacing + g0.extra_tc_local
+        if (target_tc - active_tc).abs() > 0.0001 {
+          custom_ops.push(BlockSetCharSpacing(target_tc))
+          active_tc = target_tc
+        }
+        let target_synth = g0.synthetic_bold_width
+        match target_synth {
+          Some(w) => {
+            let desired_cs = if touched_colour { None } else { g0.fill_cs_op }
+            if active_stroke_cs != desired_cs ||
+              active_stroke_col != g0.fill_colour {
+              match desired_cs {
+                Some((cs_name, comps)) =>
+                  custom_ops.push(BlockSetStrokeColourSpace(cs_name, comps))
+                None =>
+                  custom_ops.push(
+                    BlockSetStrokeColour(
+                      g0.fill_colour.unwrap_or(@colour.pdf_content_black),
+                    ),
+                  )
+              }
+              active_stroke_cs = desired_cs
+              active_stroke_col = g0.fill_colour
+              touched_stroke_colour = true
+            }
+            if (w - active_w).abs() > 0.0001 {
+              custom_ops.push(BlockSetLineWidth(w))
+              active_w = w
+            }
+            if active_j != 1 {
+              custom_ops.push(BlockSetLineJoin(1))
+              active_j = 1
+            }
+            if active_tr != bold_tr {
+              custom_ops.push(BlockSetRenderingMode(bold_tr))
+              active_tr = bold_tr
+            }
+          }
+          None =>
+            if active_tr != normal_tr {
+              custom_ops.push(BlockSetRenderingMode(normal_tr))
+              active_tr = normal_tr
+            }
+        }
         let chunks : Array[Bytes] = [g0.bytes]
         idx += 1
         while idx < row.length() &&
               row[idx].fill_colour == active_colour &&
               same_ft(row[idx].font_target, active_font) &&
-              (row[idx].font_size_local - active_size).abs() <= 0.000001 {
+              (row[idx].font_size_local - active_size).abs() <= 0.000001 &&
+              same_synthetic_bold_width(
+                row[idx].synthetic_bold_width,
+                target_synth,
+              ) &&
+              (row[idx].extra_tc_local - g0.extra_tc_local).abs() <= 0.0001 {
           chunks.push(row[idx].bytes)
           idx += 1
         }
@@ -1414,7 +1537,31 @@ fn apply_indexed_rich_edits(
       }
     }
 
-    // Restore original font and original ColorSpace/fill colour state
+    // Restore synthetic bold rendering/stroke state, original font, and fill colour state
+    if active_tr != anchor_run.rendering_mode {
+      custom_ops.push(BlockSetRenderingMode(anchor_run.rendering_mode))
+    }
+    if (active_tc - anchor_run.character_spacing).abs() > 0.0001 {
+      custom_ops.push(BlockSetCharSpacing(anchor_run.character_spacing))
+    }
+    if active_j != anchor_run.line_join {
+      custom_ops.push(BlockSetLineJoin(anchor_run.line_join))
+    }
+    if (active_w - anchor_run.line_width).abs() > 0.0001 {
+      custom_ops.push(BlockSetLineWidth(anchor_run.line_width))
+    }
+    if touched_stroke_colour {
+      match anchor_run.stroke_cs_op {
+        Some((cs_name, comps)) =>
+          custom_ops.push(BlockSetStrokeColourSpace(cs_name, comps))
+        None =>
+          custom_ops.push(
+            BlockSetStrokeColour(
+              anchor_run.stroke_colour.unwrap_or(@colour.pdf_content_black),
+            ),
+          )
+      }
+    }
     if !same_ft(active_font, OrigFont(anchor_run.font_res_name)) ||
       (active_size - anchor_run.font_size_local).abs() > 0.000001 {
       custom_ops.push(
@@ -1469,8 +1616,15 @@ fn apply_indexed_rich_edits(
       orig_font_name: anchor_run.font_res_name,
       orig_font_size: anchor_run.font_size_local,
       effective_font_size: anchor_run.font_size_local,
+      orig_character_spacing: anchor_run.character_spacing,
       orig_fill_colour: anchor_run.fill_colour,
+      orig_fill_cs_op: anchor_run.fill_cs_op,
       override_fill_colour: None,
+      orig_rendering_mode: anchor_run.rendering_mode,
+      orig_line_width: anchor_run.line_width,
+      orig_line_join: anchor_run.line_join,
+      orig_stroke_colour: anchor_run.stroke_colour,
+      orig_stroke_cs_op: anchor_run.stroke_cs_op,
       runs: [],
       immediate_compensate_tj: 0.0,
       custom_ops: Some(custom_ops),

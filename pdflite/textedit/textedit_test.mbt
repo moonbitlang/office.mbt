@@ -67,12 +67,12 @@ fn synth_rect_glyph(
 }
 
 ///|
-/// Build a minimal valid OpenType/TrueType SFNT font in memory with a Format 12
-/// `(3, 10)` Unicode CMap and non-empty `glyf` contours for all non-space
-/// characters in `chars`.
-fn make_synthetic_ttf(
+fn make_synthetic_ttf_with_weight(
   ps_name : String,
   chars : ArrayView[(Char, Int32)],
+  us_weight_class~ : Int32,
+  mac_style~ : Int32 = 0,
+  fs_selection~ : Int32 = 0,
 ) -> Bytes {
   let sorted : Array[(Int32, Int32)] = [
     for pair in chars => (pair.0.to_int(), pair.1)
@@ -91,6 +91,7 @@ fn make_synthetic_ttf(
   head.u16(-200)
   head.u16(1000)
   head.u16(850)
+  head.u16(mac_style) // offset 44: macStyle
   head.pad(50)
   head.u16(1) // long loca
   head.u16(0)
@@ -113,11 +114,11 @@ fn make_synthetic_ttf(
   let os2 = SynthFontBuf::new()
   os2.u16(2)
   os2.u16(600)
-  os2.u16(400)
+  os2.u16(us_weight_class)
   os2.u16(5)
   os2.u16(0)
   os2.pad(62)
-  os2.u16(0)
+  os2.u16(fs_selection)
   os2.u16(0x20)
   os2.u16(0x9FFF)
   os2.u16(850)
@@ -141,12 +142,12 @@ fn make_synthetic_ttf(
   // Format 12 cmap subtable (platform 3, encoding 10)
   let cmap = SynthFontBuf::new()
   cmap.u16(0)
-  cmap.u16(1) // 1 encoding record
-  cmap.u16(3) // Windows
-  cmap.u16(10) // UCS-4
-  cmap.u32(12) // subtable offset
+  cmap.u16(1)
+  cmap.u16(3)
+  cmap.u16(10)
+  cmap.u32(12)
   let sub_len = 16 + sorted.length() * 12
-  cmap.u16(12) // format 12
+  cmap.u16(12)
   cmap.u16(0)
   cmap.u32(sub_len)
   cmap.u32(0)
@@ -159,7 +160,6 @@ fn make_synthetic_ttf(
   }
   let glyf = SynthFontBuf::new()
   let loca = SynthFontBuf::new()
-  // GID 0 (.notdef)
   loca.u32(glyf.out.length())
   glyf.bytes(synth_rect_glyph(50, 0, 450, 700))
   glyf.align4()
@@ -208,6 +208,17 @@ fn make_synthetic_ttf(
     sfnt.align4()
   }
   Bytes::from_array([ for b in sfnt.out => b.to_byte() ])
+}
+
+///|
+/// Build a minimal valid OpenType/TrueType SFNT font in memory with a Format 12
+/// `(3, 10)` Unicode CMap and non-empty `glyf` contours for all non-space
+/// characters in `chars`.
+fn make_synthetic_ttf(
+  ps_name : String,
+  chars : ArrayView[(Char, Int32)],
+) -> Bytes {
+  make_synthetic_ttf_with_weight(ps_name, chars, us_weight_class=400)
 }
 
 ///|
@@ -1796,4 +1807,619 @@ test "a raised exponent between two runs still interrupts the baseline" {
   )
   let lines = @textedit.inspect_page_text_lines(doc, 1)
   assert_eq(lines.map(line => line.text), ["x", "2", "+y"])
+}
+
+///|
+test "bold detection reads embedded OS/2 weight and 2 Tr faux bold, and synthesizes 2 Tr bold when only a regular fallback font exists" {
+  // 1. Subset font whose name has NO "Bold" and whose StemV is lowered to 80,
+  //    but whose embedded OS/2 usWeightClass is 700, containing only "123".
+  let anon_bold_subset = make_synthetic_ttf_with_weight(
+    "CustomAnonSans",
+    [('1', 550), ('2', 550), ('3', 550)],
+    us_weight_class=700,
+  )
+  let reg_fallback_ttf = make_synthetic_ttf_with_weight(
+    "FallbackSans-Regular",
+    [
+      (' ', 300),
+      ('1', 550),
+      ('2', 550),
+      ('3', 550),
+      ('4', 550),
+      ('5', 550),
+      ('6', 550),
+      ('7', 550),
+      ('测', 1000),
+      ('试', 1000),
+    ],
+    us_weight_class=400,
+  )
+  let doc = @pdflite.pdf_document_empty()
+  let (f_bold_num, f_bold_enc) = doc.embed_cid_font_subset(
+    anon_bold_subset,
+    basefont_name="CustomAnonSans",
+    ['1'.to_int(), '2'.to_int(), '3'.to_int()],
+  )
+  // Replace /FontFile2 with the full TrueType bytes retaining OS/2 (as Word /
+  // Acrobat / LibreOffice subsets do) and lower /StemV to 80 so ONLY embedded
+  // OS/2 usWeightClass=700 identifies /F1 as bold. Also test a second font /F3
+  // stripped of OS/2 (via subsetter) with /StemV 80 and /FontWeight 700 (as
+  // Typst pdf-writer produces).
+  let raw_os2_stream_num = doc.add_object(
+    @syntax.pdf_stream(
+      PdfDictionary([
+        (pdf_name("/Length"), PdfInteger(anon_bold_subset.length())),
+        (pdf_name("/Length1"), PdfInteger(anon_bold_subset.length())),
+      ]),
+      StreamGot(anon_bold_subset),
+    ),
+  )
+  if doc.lookup_direct(
+      pdf_name("/DescendantFonts"),
+      doc.direct(PdfIndirect(f_bold_num)),
+    )
+    is Some(PdfArray([PdfIndirect(cid_num)])) &&
+    doc.direct(PdfIndirect(cid_num)) is (PdfDictionary(_) as cid_dict) &&
+    cid_dict.lookup_immediate(pdf_name("/FontDescriptor"))
+    is Some(PdfIndirect(desc_num)) &&
+    doc.direct(PdfIndirect(desc_num)) is (PdfDictionary(_) as desc_dict) {
+    doc.add_object_given_number(
+      desc_num,
+      desc_dict
+      .add_dict_entry(pdf_name("/StemV"), PdfInteger(80))
+      .add_dict_entry(pdf_name("/FontFile2"), PdfIndirect(raw_os2_stream_num)),
+    )
+  }
+  let (f_typst_num, f_typst_enc) = doc.embed_cid_font_subset(
+    make_synthetic_ttf_with_weight(
+      "AnonVariableMaster",
+      [('1', 550), ('2', 550), ('3', 550)],
+      us_weight_class=400,
+    ),
+    basefont_name="AnonVariableMaster",
+    ['1'.to_int(), '2'.to_int(), '3'.to_int()],
+  )
+  if doc.lookup_direct(
+      pdf_name("/DescendantFonts"),
+      doc.direct(PdfIndirect(f_typst_num)),
+    )
+    is Some(PdfArray([PdfIndirect(cid_num)])) &&
+    doc.direct(PdfIndirect(cid_num)) is (PdfDictionary(_) as cid_dict) &&
+    cid_dict.lookup_immediate(pdf_name("/FontDescriptor"))
+    is Some(PdfIndirect(desc_num)) &&
+    doc.direct(PdfIndirect(desc_num)) is (PdfDictionary(_) as desc_dict) {
+    doc.add_object_given_number(
+      desc_num,
+      desc_dict
+      .add_dict_entry(pdf_name("/StemV"), PdfInteger(80))
+      .add_dict_entry(pdf_name("/FontWeight"), PdfInteger(700)),
+    )
+  }
+  let encode_typst_123 = {
+    let chunks : Array[Byte] = []
+    for ch in "123" {
+      let (b, _) = f_typst_enc.encode_bytes(ch.to_int()).unwrap()
+      for byte in b {
+        chunks.push(byte)
+      }
+    }
+    Bytes::from_array(chunks)
+  }
+  let encode_123 = {
+    let chunks : Array[Byte] = []
+    for ch in "123" {
+      let (b, _) = f_bold_enc.encode_bytes(ch.to_int()).unwrap()
+      for byte in b {
+        chunks.push(byte)
+      }
+    }
+    Bytes::from_array(chunks)
+  }
+  let helv_num = doc.write_font(
+    PdfFontStandard({ font: PdfHelvetica, encoding: PdfWinAnsiEncoding, }),
+  )
+  let stream_num = doc.add_object(
+    @pdflite.pdf_content_stream_of_ops([
+      // Line 0: True bold subset "123" (via OS/2 weight=700, 0 Tr) in blue ink
+      Op_BT,
+      Op_rg(0.1, 0.2, 0.8),
+      Op_Tf(pdf_name("/F1"), 20.0),
+      Op_Tm({ a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: 72.0, f: 720.0, }),
+      Op_Tj(encode_123),
+      Op_ET,
+      // Line 1: Regular Helvetica "123" drawn with 2 Tr faux bold
+      Op_BT,
+      Op_g(0.0),
+      Op_G(0.0),
+      Op_w(0.6),
+      Op_Tr(2),
+      Op_Tf(pdf_name("/F2"), 20.0),
+      Op_Tm({ a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: 72.0, f: 680.0, }),
+      Op_Tj(b"123"),
+      Op_Tr(0),
+      Op_w(1.0),
+      Op_ET,
+      // Line 2: Hollow outline text (1 Tr) must NOT be treated as bold
+      Op_BT,
+      Op_Tr(1),
+      Op_Tf(pdf_name("/F2"), 20.0),
+      Op_Tm({ a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: 72.0, f: 640.0, }),
+      Op_Tj(b"Hollow"),
+      Op_Tr(0),
+      Op_ET,
+      // Line 3: Typst-style stripped subset with /StemV 80 and /FontWeight 700
+      Op_BT,
+      Op_Tf(pdf_name("/F3"), 20.0),
+      Op_Tm({ a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: 72.0, f: 600.0, }),
+      Op_Tj(encode_typst_123),
+      Op_ET,
+    ]),
+  )
+  let blank = @page.pdf_page_blank(@geometry.paper_a4)
+  let page = {
+    ..blank,
+    content: [PdfIndirect(stream_num)],
+    resources: PdfDictionary([
+      (
+        pdf_name("/Font"),
+        PdfDictionary([
+          (pdf_name("/F1"), PdfIndirect(f_bold_num)),
+          (pdf_name("/F2"), PdfIndirect(helv_num)),
+          (pdf_name("/F3"), PdfIndirect(f_typst_num)),
+        ]),
+      ),
+    ]),
+  }
+  let pt = doc.add_pagetree([page])
+  ignore(doc.add_root(pt, []))
+  let parsed = @pdflite.pdf_read_document_from_bytes(
+    @pdflite.pdf_write_document(doc),
+  )
+
+  let blocks0 = @textedit.inspect_page_text_blocks(parsed, 1)
+  assert_eq(blocks0.length(), 4)
+  assert_true(blocks0[0].spans[0].font_profile.is_bold)
+  assert_eq(blocks0[0].spans[0].font_weight, 700)
+  assert_true(blocks0[1].spans[0].font_profile.is_bold)
+  assert_eq(blocks0[1].spans[0].font_weight, 700)
+  assert_false(blocks0[2].spans[0].font_profile.is_bold)
+  assert_eq(blocks0[2].spans[0].font_weight, 400)
+  assert_true(blocks0[3].spans[0].font_profile.is_bold)
+  assert_eq(blocks0[3].spans[0].font_weight, 700)
+
+  // Only a Regular (weight 400) fallback font is available when appending "456"
+  let reg_only_resolver = @textedit.FontResolver::from_fonts([
+    {
+      basefont_name: "FallbackSans-Regular",
+      bytes: reg_fallback_ttf,
+      face_index: 0,
+    },
+  ])
+  let (edited1, _) = @textedit.apply_rich_block_edits(
+    parsed.copy(),
+    [
+      {
+        page: 1,
+        line_ids: blocks0[0].line_ids,
+        expected_line_texts: ["123"],
+        segments: [{ span_index: Some(0), text: "123456", }],
+        wrap_width_user: None,
+        line_leading_user: None,
+      },
+    ],
+    fonts=reg_only_resolver,
+  )
+  let saved1 = @pdflite.pdf_read_document_from_bytes(
+    @pdflite.pdf_write_document(edited1),
+  )
+  let page1 = saved1.pages_of_pagetree()[0]
+  let ops1 = saved1.parse_content_ops_with_resources(
+    page1.resources,
+    page1.content,
+  )
+  // Verify synthetic bold operators were emitted for Line 0:
+  // `Op_RG(0.1, 0.2, 0.8)` matching blue fill, `Op_j(1)` round join, `Op_Tr(2)`,
+  // and proportional stroke width ~ 20.0 * 0.03 = 0.60, followed by restore `Op_Tr(0)`.
+  assert_true(
+    ops1
+    .iter()
+    .any(op => {
+      match op {
+        Op_RG(r, g, b) =>
+          (r - 0.1).abs() < 0.001 &&
+          (g - 0.2).abs() < 0.001 &&
+          (b - 0.8).abs() < 0.001
+        _ => false
+      }
+    }),
+  )
+  assert_true(ops1.contains(Op_j(1)))
+  assert_true(ops1.contains(Op_Tr(2)))
+  // Verify character-spacing compensation `Op_Tc(0.50)` (20pt * 0.025) and its
+  // exact restoration `Op_Tc(0.0)` were emitted so stroked glyphs do not collide.
+  assert_true(
+    ops1.iter().any(op => op is Op_Tc(tc) && (tc - 0.50).abs() < 0.001),
+  )
+  assert_true(ops1.contains(Op_Tc(0.0)))
+  // Re-inspecting saved1 must preserve bold status across a second sequential edit!
+  let blocks1 = @textedit.inspect_page_text_blocks(saved1, 1)
+  assert_eq(blocks1[0].text, "123456")
+  assert_true(blocks1[0].spans[0].font_profile.is_bold)
+  assert_eq(blocks1[0].spans[0].font_weight, 700)
+
+  let (edited2, _) = @textedit.apply_rich_block_edits(
+    saved1,
+    [
+      {
+        page: 1,
+        line_ids: blocks1[0].line_ids,
+        expected_line_texts: ["123456"],
+        segments: [{ span_index: Some(0), text: "123456 测试", }],
+        wrap_width_user: None,
+        line_leading_user: None,
+      },
+    ],
+    fonts=reg_only_resolver,
+  )
+  let saved2 = @pdflite.pdf_read_document_from_bytes(
+    @pdflite.pdf_write_document(edited2),
+  )
+  let blocks2 = @textedit.inspect_page_text_blocks(saved2, 1)
+  assert_eq(blocks2[0].text, "123456 测试")
+  assert_true(blocks2[0].spans.iter().all(s => s.font_profile.is_bold))
+
+  // Now verify anti-double-bolding on Line 1 (which was Regular Helvetica + 2 Tr):
+  // when a TRUE Bold fallback font (weight 700) IS available for "测试", the
+  // true-bold fallback run must switch to 0 Tr instead of inheriting 2 Tr!
+  let true_bold_ttf = make_synthetic_ttf_with_weight(
+    "FallbackSans-Bold",
+    [('测', 1000), ('试', 1000)],
+    us_weight_class=700,
+  )
+  let bold_resolver = @textedit.FontResolver::from_fonts([
+    {
+      basefont_name: "FallbackSans-Regular",
+      bytes: reg_fallback_ttf,
+      face_index: 0,
+    },
+    { basefont_name: "FallbackSans-Bold", bytes: true_bold_ttf, face_index: 0, },
+  ])
+  let (edited_line1, reports_line1) = @textedit.apply_rich_block_edits(
+    parsed.copy(),
+    [
+      {
+        page: 1,
+        line_ids: blocks0[1].line_ids,
+        expected_line_texts: ["123"],
+        segments: [{ span_index: Some(0), text: "123测试", }],
+        wrap_width_user: None,
+        line_leading_user: None,
+      },
+    ],
+    fonts=bold_resolver,
+  )
+  assert_eq(reports_line1[0].embedded_fallback_fonts, ["FallbackSans-Bold"])
+  let saved_line1 = @pdflite.pdf_read_document_from_bytes(
+    @pdflite.pdf_write_document(edited_line1),
+  )
+  let blocks_line1 = @textedit.inspect_page_text_blocks(saved_line1, 1)
+  assert_eq(blocks_line1[1].text, "123测试")
+  assert_true(blocks_line1[1].spans.iter().all(s => s.font_profile.is_bold))
+}
+
+///|
+test "FontResolver::from_fonts matches bold faces across MT/PSMT vendor suffixes and CJK serif/sans families" {
+  let glyphs : ReadOnlyArray[(Char, Int32)] = [('4', 550), ('中', 1000)]
+  let arial_reg = make_synthetic_ttf_with_weight(
+    "ArialMT",
+    glyphs,
+    us_weight_class=400,
+  )
+  let arial_bold = make_synthetic_ttf_with_weight(
+    "Arial-BoldMT",
+    glyphs,
+    us_weight_class=700,
+  )
+  let hiragino_w6 = make_synthetic_ttf_with_weight(
+    "HiraginoSansGB-W6",
+    glyphs,
+    us_weight_class=600,
+  )
+  let songti_reg = make_synthetic_ttf_with_weight(
+    "STSongti-SC-Regular",
+    glyphs,
+    us_weight_class=400,
+  )
+  let songti_bold = make_synthetic_ttf_with_weight(
+    "STSongti-SC-Bold",
+    glyphs,
+    us_weight_class=700,
+  )
+  let resolver = @textedit.FontResolver::from_fonts([
+    { basefont_name: "ArialMT", bytes: arial_reg, face_index: 0, },
+    { basefont_name: "Arial-BoldMT", bytes: arial_bold, face_index: 0, },
+    { basefont_name: "HiraginoSansGB-W6", bytes: hiragino_w6, face_index: 0, },
+    { basefont_name: "STSongti-SC-Regular", bytes: songti_reg, face_index: 0, },
+    { basefont_name: "STSongti-SC-Bold", bytes: songti_bold, face_index: 0, },
+  ])
+  // Even when basefont says "ArialMT" (e.g. bolded via 2 Tr or /FontWeight 700),
+  // is_bold=true must pick "Arial-BoldMT" rather than "ArialMT".
+  let bold_arial_profile = @textedit.PdfFontStyleProfile::{
+    basefont: "ArialMT",
+    is_serif: false,
+    is_monospace: false,
+    is_bold: true,
+    is_italic: false,
+    is_cjk: false,
+    cap_height_ratio: None,
+  }
+  assert_eq(
+    resolver.resolve(bold_arial_profile, '4'.to_int()).map(f => f.basefont_name),
+    Some("Arial-BoldMT"),
+  )
+  // CJK serif bold (e.g. SourceHanSerifSC-Bold) must pick STSongti-SC-Bold over
+  // HiraginoSansGB-W6 and STSongti-SC-Regular.
+  let bold_cjk_serif = @textedit.PdfFontStyleProfile::{
+    basefont: "SourceHanSerifSC-Bold",
+    is_serif: true,
+    is_monospace: false,
+    is_bold: true,
+    is_italic: false,
+    is_cjk: true,
+    cap_height_ratio: None,
+  }
+  assert_eq(
+    resolver.resolve(bold_cjk_serif, '中'.to_int()).map(f => f.basefont_name),
+    Some("STSongti-SC-Bold"),
+  )
+  // Light-named basefont that is bolded (`is_bold=true`) must infer weight 700.
+  assert_eq(@textedit.infer_font_weight_from_name("Calibri-Light", true), 700)
+  assert_eq(
+    @textedit.infer_font_weight_from_name("STHeitiSC-Medium", true),
+    700,
+  )
+}
+
+///|
+test "multi-line bold paragraph reflow synthesizes 2 Tr bold on regular fallback glyphs and restores stream state" {
+  let bold_subset = make_synthetic_ttf_with_weight(
+    "AnonParagraphFont",
+    [('1', 550), ('2', 550), ('3', 550), (' ', 300)],
+    us_weight_class=700,
+  )
+  let reg_fallback = make_synthetic_ttf_with_weight(
+    "ParagraphFallback-Regular",
+    [
+      (' ', 300),
+      ('1', 550),
+      ('2', 550),
+      ('3', 550),
+      ('4', 550),
+      ('5', 550),
+      ('6', 550),
+    ],
+    us_weight_class=400,
+  )
+  let doc = @pdflite.pdf_document_empty()
+  let (f_num, f_enc) = doc.embed_cid_font_subset(
+    bold_subset,
+    basefont_name="AnonParagraphFont",
+    ['1'.to_int(), '2'.to_int(), '3'.to_int(), ' '.to_int()],
+  )
+  let enc_str = (s : String) => {
+    let out : Array[Byte] = []
+    for ch in s {
+      let (b, _) = f_enc.encode_bytes(ch.to_int()).unwrap()
+      for byte in b {
+        out.push(byte)
+      }
+    }
+    Bytes::from_array(out)
+  }
+  let stream_num = doc.add_object(
+    @pdflite.pdf_content_stream_of_ops([
+      Op_BT,
+      Op_Tf(pdf_name("/F1"), 12.0),
+      Op_Tm({ a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: 72.0, f: 720.0, }),
+      Op_Tj(enc_str("123 123 123 123 123 123 123 123")),
+      Op_Tm({ a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: 72.0, f: 704.0, }),
+      Op_Tj(enc_str("123 123 123")),
+      Op_ET,
+    ]),
+  )
+  let blank = @page.pdf_page_blank(@geometry.paper_a4)
+  let page = {
+    ..blank,
+    content: [PdfIndirect(stream_num)],
+    resources: PdfDictionary([
+      (
+        pdf_name("/Font"),
+        PdfDictionary([(pdf_name("/F1"), PdfIndirect(f_num))]),
+      ),
+    ]),
+  }
+  let pt = doc.add_pagetree([page])
+  ignore(doc.add_root(pt, []))
+  let parsed = @pdflite.pdf_read_document_from_bytes(
+    @pdflite.pdf_write_document(doc),
+  )
+  let blocks = @textedit.inspect_page_text_blocks(parsed, 1)
+  assert_eq(blocks.length(), 1)
+  assert_true(blocks[0].is_multiline_paragraph)
+
+  let resolver = @textedit.FontResolver::from_fonts([
+    {
+      basefont_name: "ParagraphFallback-Regular",
+      bytes: reg_fallback,
+      face_index: 0,
+    },
+  ])
+  let prepared = @textedit.prepare_rich_block(parsed, blocks[0])
+  let (preview_doc, preview_layouts) = prepared.preview(
+    [
+      { span_index: Some(0), text: "123 456 456 456 456 ", },
+      { span_index: Some(1), text: "456 456", },
+    ],
+    fonts=resolver,
+  )
+  assert_eq(preview_layouts.length(), 1)
+  assert_true(
+    preview_layouts[0].block.spans.iter().all(s => s.font_profile.is_bold),
+  )
+  let p0 = preview_doc.pages_of_pagetree()[0]
+  let p_ops = preview_doc.parse_content_ops_with_resources(
+    p0.resources,
+    p0.content,
+  )
+  assert_true(p_ops.contains(Op_Tr(2)))
+  assert_true(p_ops.contains(Op_j(1)))
+  assert_true(p_ops.contains(Op_Tr(0)))
+  assert_true(
+    p_ops.iter().any(op => op is Op_Tc(tc) && (tc - 0.30).abs() < 0.001),
+  )
+  assert_true(p_ops.contains(Op_Tc(0.0)))
+}
+
+///|
+test "outline stem-thickness detects stripped-metadata bold variable subsets and semi-transparent ExtGState suppresses 2 Tr double-alpha" {
+  // Build two stem-shaped fonts: one with 75-unit stems (Regular/Thin) and one
+  // with 150-unit stems (Bold), then subset both via `embed_cid_font_subset`
+  // (which strips OS/2) and overwrite `/StemV` to 80 with non-bold names.
+  // Because `make_synthetic_ttf` sets glyph width = `advance - 40`, advance=115
+  // produces a 75x720 stem and advance=190 produces a 150x720 stem.
+  let thin_stem_ttf = make_synthetic_ttf_with_weight(
+    "VarSans-Thin",
+    [('1', 115), ('2', 115)],
+    us_weight_class=400,
+  )
+  let bold_stem_ttf = make_synthetic_ttf_with_weight(
+    "VarSans-Thin",
+    [('1', 190), ('2', 190)],
+    us_weight_class=400,
+  )
+  let doc = @pdflite.pdf_document_empty()
+  let (f_thin, enc_thin) = doc.embed_cid_font_subset(
+    thin_stem_ttf,
+    basefont_name="VarSans-Thin",
+    ['1'.to_int(), '2'.to_int()],
+  )
+  let (f_thick, enc_thick) = doc.embed_cid_font_subset(
+    bold_stem_ttf,
+    basefont_name="VarSans-Thin",
+    ['1'.to_int(), '2'.to_int()],
+  )
+  for f_num in [f_thin, f_thick] {
+    if doc.lookup_direct(
+        pdf_name("/DescendantFonts"),
+        doc.direct(PdfIndirect(f_num)),
+      )
+      is Some(PdfArray([PdfIndirect(cid_num)])) &&
+      doc.direct(PdfIndirect(cid_num)) is (PdfDictionary(_) as cid_dict) &&
+      cid_dict.lookup_immediate(pdf_name("/FontDescriptor"))
+      is Some(PdfIndirect(desc_num)) &&
+      doc.direct(PdfIndirect(desc_num)) is (PdfDictionary(_) as desc_dict) {
+      doc.add_object_given_number(
+        desc_num,
+        desc_dict.add_dict_entry(pdf_name("/StemV"), PdfInteger(80)),
+      )
+    }
+  }
+  let (b_thin, _) = enc_thin.encode_bytes('1'.to_int()).unwrap()
+  let (b_thick, _) = enc_thick.encode_bytes('1'.to_int()).unwrap()
+  let stream_num = doc.add_object(
+    @pdflite.pdf_content_stream_of_ops([
+      // Line 0: Opaque stripped-metadata thin-stem "1" -> NOT bold
+      Op_BT,
+      Op_Tf(pdf_name("/FThin"), 18.0),
+      Op_Tm({ a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: 72.0, f: 740.0, }),
+      Op_Tj(b_thin),
+      Op_ET,
+      // Line 1: Opaque stripped-metadata thick-stem "1" -> detected as Bold!
+      Op_BT,
+      Op_Tf(pdf_name("/FThick"), 18.0),
+      Op_Tm({ a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: 72.0, f: 700.0, }),
+      Op_Tj(b_thick),
+      Op_ET,
+      // Line 2: Semi-transparent (`ca = 0.5`) bold line -> recognized as bold,
+      // but fallback to a regular font must NOT inject `2 Tr` double-alpha halo!
+      Op_q,
+      Op_gs(pdf_name("/GSAlpha")),
+      Op_BT,
+      Op_Tf(pdf_name("/FBoldStd"), 18.0),
+      Op_Tm({ a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: 72.0, f: 660.0, }),
+      Op_Tj(b"123"),
+      Op_ET,
+      Op_Q,
+    ]),
+  )
+  let helv_bold = doc.write_font(
+    PdfFontStandard({ font: PdfHelveticaBold, encoding: PdfWinAnsiEncoding, }),
+  )
+  let blank = @page.pdf_page_blank(@geometry.paper_a4)
+  let page = {
+    ..blank,
+    content: [PdfIndirect(stream_num)],
+    resources: PdfDictionary([
+      (
+        pdf_name("/Font"),
+        PdfDictionary([
+          (pdf_name("/FThin"), PdfIndirect(f_thin)),
+          (pdf_name("/FThick"), PdfIndirect(f_thick)),
+          (pdf_name("/FBoldStd"), PdfIndirect(helv_bold)),
+        ]),
+      ),
+      (
+        pdf_name("/ExtGState"),
+        PdfDictionary([
+          (
+            pdf_name("/GSAlpha"),
+            PdfDictionary([(pdf_name("/ca"), PdfReal(0.5))]),
+          ),
+        ]),
+      ),
+    ]),
+  }
+  let pt = doc.add_pagetree([page])
+  ignore(doc.add_root(pt, []))
+  let parsed = @pdflite.pdf_read_document_from_bytes(
+    @pdflite.pdf_write_document(doc),
+  )
+  let blocks = @textedit.inspect_page_text_blocks(parsed, 1)
+  assert_eq(blocks.length(), 3)
+  assert_false(blocks[0].spans[0].font_profile.is_bold)
+  assert_true(blocks[1].spans[0].font_profile.is_bold)
+  assert_eq(blocks[1].spans[0].font_weight, 700)
+  assert_true(blocks[2].spans[0].font_profile.is_bold)
+
+  let reg_cjk_fb = make_synthetic_ttf_with_weight(
+    "OnlyRegularCJK",
+    [('测', 1000)],
+    us_weight_class=400,
+  )
+  let resolver = @textedit.FontResolver::from_fonts([
+    { basefont_name: "OnlyRegularCJK", bytes: reg_cjk_fb, face_index: 0, },
+  ])
+  let (edited_alpha, _) = @textedit.apply_rich_block_edits(
+    parsed,
+    [
+      {
+        page: 1,
+        line_ids: blocks[2].line_ids,
+        expected_line_texts: ["123"],
+        segments: [{ span_index: Some(0), text: "123测", }],
+        wrap_width_user: None,
+        line_leading_user: None,
+      },
+    ],
+    fonts=resolver,
+  )
+  let saved_alpha = @pdflite.pdf_read_document_from_bytes(
+    @pdflite.pdf_write_document(edited_alpha),
+  )
+  let p_alpha = saved_alpha.pages_of_pagetree()[0]
+  let alpha_ops = saved_alpha.parse_content_ops_with_resources(
+    p_alpha.resources,
+    p_alpha.content,
+  )
+  assert_false(alpha_ops.contains(Op_Tr(2)))
 }

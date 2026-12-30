@@ -133,7 +133,9 @@ pub(all) struct PdfFontStyleProfile {
   is_cjk : Bool
   cap_height_ratio : Double?
 }
+pub fn PdfFontStyleProfile::fallback_match_score(Self, String, candidate_weight? : Int32) -> Int32
 pub fn PdfFontStyleProfile::font_weight(Self) -> Int32
+pub fn PdfFontStyleProfile::same_family(Self, String) -> Bool
 
 #derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct PdfRichBlockEdit {

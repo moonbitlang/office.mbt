@@ -1388,6 +1388,8 @@ pub fn pdf_setstroke(PdfDrawControl, String) -> Unit raise @core.PdfError
 
 pub fn pdf_setthickness(PdfDrawControl, String) -> Unit raise @core.PdfError
 
+pub fn pdf_sfnt_font_weight(BytesView, face_index? : Int32) -> Int32?
+
 pub fn pdf_sfnt_has_glyph(BytesView, Int32, face_index? : Int32) -> Bool
 
 pub fn pdf_shift_boxes(PdfDocument, ArrayView[Int32], ArrayView[(Double, Double)]) -> PdfDocument raise @core.PdfError
@@ -2916,6 +2918,7 @@ pub fn PdfDocument::read_encoding(Self, @syntax.PdfObject) -> PdfEncoding raise 
 pub fn PdfDocument::read_font(Self, @syntax.PdfObject) -> PdfFont raise @core.PdfError
 pub fn PdfDocument::read_font_descriptor(Self, @syntax.PdfObject) -> PdfFontDescriptor? raise @core.PdfError
 pub fn PdfDocument::read_font_metrics(Self, @syntax.PdfObject) -> Array[Double]? raise @core.PdfError
+pub fn PdfDocument::read_font_weight(Self, @syntax.PdfObject) -> Int32?
 pub fn PdfDocument::read_name_tree(Self, @syntax.PdfObject) -> Array[(Bytes, @syntax.PdfObject)]
 pub fn PdfDocument::read_number_tree(Self, @syntax.PdfObject) -> Array[(Int32, @syntax.PdfObject)]
 pub fn PdfDocument::read_optional_content_groups(Self) -> @ocg.PdfOptionalContent? raise @core.PdfError

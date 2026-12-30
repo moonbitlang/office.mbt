@@ -44,6 +44,7 @@ fn name_of_pdf_name(name : @core.PdfName) -> String {
 fn build_font_style_profile(
   font : @pdflite.PdfFont,
   sample_text : String,
+  embedded_weight~ : Int32? = None,
 ) -> PdfFontStyleProfile {
   let (raw_name, descriptor, is_cid) = match font {
     PdfFontStandard({ font: std_font, .. }) => (std_font.name(), None, false)
@@ -109,7 +110,9 @@ fn build_font_style_profile(
     italic_angle.abs() > 0.5 ||
     lower.contains("italic") ||
     lower.contains("oblique")
-  let is_bold = stemv >= 115.0 ||
+  let is_bold = (flags & 0x40000) != 0 ||
+    embedded_weight.map_or(false, w => w >= 600) ||
+    stemv >= 115.0 ||
     lower.contains("bold") ||
     lower.contains("semibold") ||
     lower.contains("demi") ||

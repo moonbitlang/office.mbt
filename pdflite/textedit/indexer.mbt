@@ -29,6 +29,7 @@ priv struct StreamFont {
   name : @core.PdfName
   obj : @syntax.PdfObject
   parsed : @pdflite.PdfFont
+  embedded_weight : Int32?
   decode : (BytesView) -> Array[Int32] raise @core.PdfError
 }
 
@@ -68,14 +69,22 @@ priv struct IndexedRun {
   font_obj : @syntax.PdfObject
   parsed_font : @pdflite.PdfFont
   font_profile : PdfFontStyleProfile
+  intrinsic_is_bold : Bool
+  intrinsic_weight : Int32
   font_size_local : Double
   user_scale : Double
   font_size_user : Double
   horizontal_scaling : Double
   character_spacing : Double
   word_spacing : Double
+  rendering_mode : Int32
+  line_width : Double
+  line_join : Int32
+  is_opaque : Bool
   fill_colour : @colour.PdfContentColour?
   fill_cs_op : (@core.PdfName, Array[Double])?
+  stroke_colour : @colour.PdfContentColour?
+  stroke_cs_op : (@core.PdfName, Array[Double])?
   ctm : @geometry.TransformMatrix
   start_tm : @geometry.TransformMatrix
   start_tlm : @geometry.TransformMatrix
@@ -113,6 +122,58 @@ priv struct GraphicsFrame {
   fill_colour : @colour.PdfContentColour?
   fill_cs_name : @core.PdfName?
   fill_cs_comps : Array[Double]
+  stroke_cs : @pdflite.PdfColourSpace
+  stroke_colour : @colour.PdfContentColour?
+  stroke_cs_name : @core.PdfName?
+  stroke_cs_comps : Array[Double]
+  line_width : Double
+  line_join : Int32
+  is_opaque : Bool
+}
+
+///|
+fn ctm_stroke_scale(ctm : @geometry.TransformMatrix) -> Double {
+  let sy = @math.hypot(ctm.c, ctm.d)
+  if sy > 0.000001 {
+    sy
+  } else {
+    let sx = @math.hypot(ctm.a, ctm.b)
+    if sx > 0.000001 {
+      sx
+    } else {
+      1.0
+    }
+  }
+}
+
+///|
+fn colour_to_approx_rgb(
+  colour : @colour.PdfContentColour,
+) -> (Double, Double, Double) {
+  match colour {
+    PdfContentGrey(g) => (g, g, g)
+    PdfContentRGB(r, g, b) => (r, g, b)
+    PdfContentCMYK(c, m, y, k) =>
+      ((1.0 - c) * (1.0 - k), (1.0 - m) * (1.0 - k), (1.0 - y) * (1.0 - k))
+  }
+}
+
+///|
+fn colours_visually_similar(
+  a : @colour.PdfContentColour?,
+  b : @colour.PdfContentColour?,
+) -> Bool {
+  match (a, b) {
+    (Some(ca), Some(cb)) => {
+      let (ra, ga, ba) = colour_to_approx_rgb(ca)
+      let (rb, gb, bb) = colour_to_approx_rgb(cb)
+      (ra - rb).abs() <= 0.18 &&
+      (ga - gb).abs() <= 0.18 &&
+      (ba - bb).abs() <= 0.18
+    }
+    (None, None) => true
+    _ => false
+  }
 }
 
 ///|
@@ -310,6 +371,45 @@ fn lookup_font_in_resources(
 }
 
 ///|
+fn lookup_extgstate_opacity(
+  doc : @pdflite.PdfDocument,
+  resources : @syntax.PdfObject,
+  gs_name : @core.PdfName,
+  current_opaque : Bool,
+) -> Bool {
+  guard doc.lookup_direct(pdf_key("/ExtGState"), resources) is Some(gs_dict) &&
+    doc.lookup_direct(gs_name, gs_dict) is Some(gs_obj) else {
+    return current_opaque
+  }
+  let number_of = (key : String) => {
+    match doc.lookup_direct(pdf_key(key), gs_obj) {
+      Some(PdfInteger(i)) => Some(i.to_double())
+      Some(PdfReal(r) | PdfExactReal(r)) => Some(r)
+      _ => None
+    }
+  }
+  let mut is_opaque_state = current_opaque
+  if number_of("/ca") is Some(ca) {
+    is_opaque_state = ca >= 0.99
+  }
+  if is_opaque_state && number_of("/CA") is Some(stroke_ca) && stroke_ca < 0.99 {
+    is_opaque_state = false
+  }
+  if is_opaque_state {
+    match doc.lookup_direct(pdf_key("/BM"), gs_obj) {
+      Some(PdfNameObject(bm)) => {
+        let bm_str = name_of_pdf_name(bm)
+        if bm_str != "/Normal" && bm_str != "/Compatible" {
+          is_opaque_state = false
+        }
+      }
+      _ => ()
+    }
+  }
+  is_opaque_state
+}
+
+///|
 fn lookup_form_xobject(
   doc : @pdflite.PdfDocument,
   resources : @syntax.PdfObject,
@@ -444,8 +544,14 @@ fn flush_pending_run(
   horizontal_scaling : Double,
   character_spacing : Double,
   word_spacing : Double,
+  rendering_mode : Int32,
+  line_width : Double,
+  line_join : Int32,
+  is_opaque : Bool,
   fill_colour : @colour.PdfContentColour?,
   fill_cs_op : (@core.PdfName, Array[Double])?,
+  stroke_colour : @colour.PdfContentColour?,
+  stroke_cs_op : (@core.PdfName, Array[Double])?,
   ctm : @geometry.TransformMatrix,
   line_start_tm : @geometry.TransformMatrix,
   line_start_tlm : @geometry.TransformMatrix,
@@ -455,7 +561,8 @@ fn flush_pending_run(
   if pending.is_empty() {
     return
   }
-  guard active_font is Some({ name: f_name, obj: f_obj, parsed: font, .. }) else {
+  guard active_font
+    is Some({ name: f_name, obj: f_obj, parsed: font, embedded_weight, .. }) else {
     pending.clear()
     return
   }
@@ -499,7 +606,33 @@ fn flush_pending_run(
     RealChar(op_index~, ..) | VirtualSpace(op_index~, ..) => op_index
     MergeSpace => first_op
   }
-  let font_profile = build_font_style_profile(font, full_text)
+  let intrinsic_profile = build_font_style_profile(
+    font,
+    full_text,
+    embedded_weight~,
+  )
+  let base_name_weight = intrinsic_profile.font_weight()
+  let intrinsic_weight = match embedded_weight {
+    Some(w) =>
+      if base_name_weight >= 600 || w >= 600 {
+        base_name_weight.max(w)
+      } else if base_name_weight != 400 {
+        base_name_weight
+      } else {
+        w
+      }
+    None => base_name_weight
+  }
+  let stroke_user = line_width * ctm_stroke_scale(ctm)
+  let run_synthetic_bold = (rendering_mode == 2 || rendering_mode == 6) &&
+    line_width > 0.0 &&
+    stroke_user <= font_size_user * 0.25 &&
+    colours_visually_similar(fill_colour, stroke_colour)
+  let font_profile = if run_synthetic_bold && !intrinsic_profile.is_bold {
+    { ..intrinsic_profile, is_bold: true, }
+  } else {
+    intrinsic_profile
+  }
   let run_order = runs.length()
   runs.push({
     run_order,
@@ -510,14 +643,22 @@ fn flush_pending_run(
     font_obj: f_obj,
     parsed_font: font,
     font_profile,
+    intrinsic_is_bold: intrinsic_profile.is_bold,
+    intrinsic_weight,
     font_size_local,
     user_scale,
     font_size_user,
     horizontal_scaling,
     character_spacing,
     word_spacing,
+    rendering_mode,
+    line_width,
+    line_join,
+    is_opaque,
     fill_colour,
     fill_cs_op,
+    stroke_colour,
+    stroke_cs_op,
     ctm,
     start_tm: line_start_tm,
     start_tlm: line_start_tlm,
@@ -546,6 +687,13 @@ fn index_stream_recursive(
   initial_fill : @colour.PdfContentColour?,
   initial_cs_name : @core.PdfName?,
   initial_cs_comps : Array[Double],
+  initial_stroke_cs : @pdflite.PdfColourSpace,
+  initial_stroke : @colour.PdfContentColour?,
+  initial_stroke_cs_name : @core.PdfName?,
+  initial_stroke_cs_comps : Array[Double],
+  initial_line_width : Double,
+  initial_line_join : Int32,
+  initial_is_opaque : Bool,
   depth : Int32,
   flow_counter : Ref[Int32],
   window? : (Int32, Int32, Int32),
@@ -566,6 +714,13 @@ fn index_stream_recursive(
   let mut fill_colour = initial_fill
   let mut fill_cs_name = initial_cs_name
   let mut fill_cs_comps = initial_cs_comps
+  let mut stroke_cs = initial_stroke_cs
+  let mut stroke_colour = initial_stroke
+  let mut stroke_cs_name = initial_stroke_cs_name
+  let mut stroke_cs_comps = initial_stroke_cs_comps
+  let mut line_width = initial_line_width
+  let mut line_join = initial_line_join
+  let mut is_opaque = initial_is_opaque
   let mut text_state = @pdflite.pdf_content_initial_operator_state(
       0.0, 0.0, 1000.0, 1000.0,
     ).text_state
@@ -581,6 +736,11 @@ fn index_stream_recursive(
       Some(n) if !fill_cs_comps.is_empty() => Some((n, fill_cs_comps.copy()))
       _ => None
     }
+    let stroke_op = match stroke_cs_name {
+      Some(n) if !stroke_cs_comps.is_empty() =>
+        Some((n, stroke_cs_comps.copy()))
+      _ => None
+    }
     flush_pending_run(
       runs,
       stream_idx,
@@ -591,8 +751,14 @@ fn index_stream_recursive(
       text_state.horizontal_scaling,
       text_state.character_spacing,
       text_state.word_spacing,
+      text_state.rendering_mode,
+      line_width,
+      line_join,
+      is_opaque,
       fill_colour,
       cs_op,
+      stroke_colour,
+      stroke_op,
       ctm,
       line_start_tm,
       line_start_tlm,
@@ -782,6 +948,13 @@ fn index_stream_recursive(
           fill_colour,
           fill_cs_name,
           fill_cs_comps: fill_cs_comps.copy(),
+          stroke_cs,
+          stroke_colour,
+          stroke_cs_name,
+          stroke_cs_comps: stroke_cs_comps.copy(),
+          line_width,
+          line_join,
+          is_opaque,
         })
       }
       Op_Q => {
@@ -792,11 +965,83 @@ fn index_stream_recursive(
           fill_colour = saved.fill_colour
           fill_cs_name = saved.fill_cs_name
           fill_cs_comps = saved.fill_cs_comps
+          stroke_cs = saved.stroke_cs
+          stroke_colour = saved.stroke_colour
+          stroke_cs_name = saved.stroke_cs_name
+          stroke_cs_comps = saved.stroke_cs_comps
+          line_width = saved.line_width
+          line_join = saved.line_join
+          is_opaque = saved.is_opaque
         }
+      }
+      Op_gs(gs_name) => {
+        flush()
+        is_opaque = lookup_extgstate_opacity(doc, resources, gs_name, is_opaque)
+      }
+      Op_w(w) => {
+        flush()
+        line_width = w.max(0.0)
+      }
+      Op_j(j) => {
+        flush()
+        line_join = j
       }
       Op_cm(m) => {
         break_flow()
         ctm = @geometry.transform_matrix_compose(ctm, m)
+      }
+      Op_G(grey) => {
+        flush()
+        stroke_cs = lookup_default_device_cs(
+          doc,
+          resources,
+          "/DefaultGray",
+          PdfDeviceGray,
+        )
+        stroke_colour = eval_colour_in_space(doc, stroke_cs, [grey], 0)
+        stroke_cs_name = None
+        stroke_cs_comps = []
+      }
+      Op_RG(r, g, b) => {
+        flush()
+        stroke_cs = lookup_default_device_cs(
+          doc,
+          resources,
+          "/DefaultRGB",
+          PdfDeviceRGB,
+        )
+        stroke_colour = eval_colour_in_space(doc, stroke_cs, [r, g, b], 0)
+        stroke_cs_name = None
+        stroke_cs_comps = []
+      }
+      Op_K(c, m, y, k) => {
+        flush()
+        stroke_cs = lookup_default_device_cs(
+          doc,
+          resources,
+          "/DefaultCMYK",
+          PdfDeviceCMYK,
+        )
+        stroke_colour = eval_colour_in_space(doc, stroke_cs, [c, m, y, k], 0)
+        stroke_cs_name = None
+        stroke_cs_comps = []
+      }
+      Op_CS(cs_name) => {
+        flush()
+        stroke_cs = resolve_named_colourspace(doc, resources, cs_name)
+        stroke_colour = initial_colour_of_space(doc, stroke_cs)
+        stroke_cs_name = Some(cs_name)
+        stroke_cs_comps = []
+      }
+      Op_SC(comps) | Op_SCN(comps) => {
+        flush()
+        stroke_colour = eval_colour_in_space(doc, stroke_cs, comps, 0)
+        stroke_cs_comps = comps.copy()
+      }
+      Op_SCNName(_, comps) => {
+        flush()
+        stroke_colour = eval_pattern_colour_in_space(doc, stroke_cs, comps)
+        stroke_cs_comps = []
       }
       Op_g(grey) => {
         flush()
@@ -871,6 +1116,7 @@ fn index_stream_recursive(
             name: font_name,
             obj,
             parsed,
+            embedded_weight: doc.read_font_weight(obj),
             decode: parsed.text_extractor().codepoint_decoder(),
           })
         })
@@ -935,6 +1181,13 @@ fn index_stream_recursive(
               fill_colour,
               fill_cs_name,
               fill_cs_comps.copy(),
+              stroke_cs,
+              stroke_colour,
+              stroke_cs_name,
+              stroke_cs_comps.copy(),
+              line_width,
+              line_join,
+              is_opaque,
               depth + 1,
               flow_counter,
             )
@@ -1280,6 +1533,13 @@ fn index_page(
     root_fill,
     None,
     [],
+    root_cs,
+    root_fill,
+    None,
+    [],
+    1.0,
+    0,
+    true,
     0,
     flow_counter,
     window?,
