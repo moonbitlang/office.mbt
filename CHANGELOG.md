@@ -13,6 +13,13 @@ covers changes that have landed on `main` but are not yet published.
   `Archive::copy` in place of the old `read`, `add` and `clone`. Packages that
   import core ZIP directly must opt in to that experimental package in `moon.pkg`.
 
+### moonbitlang/pagelayout [0.9.3]
+
+- PPTX equations now keep superscripts, subscripts and integral limits in
+  position. Office Math fractions and radicals include their bars, and each
+  equation wraps as a unit with the surrounding text.
+- `FontRegistry` is now an opaque type. Its public methods are unchanged.
+
 ### moonbitlang/pdflite [0.4.15]
 
 - Text inspection keeps mixed-font runs on one editable line when font bounds
