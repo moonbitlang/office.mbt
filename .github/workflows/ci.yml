@@ -367,11 +367,10 @@ jobs:
         with:
           channel: ${{ matrix.channel }}
 
+      # One invocation per step gives PowerShell a single exit code for all
+      # three packages. A later success cannot mask an earlier failure.
       - name: Check transactional editing packages
-        run: |
-          moon check --target native office-lib/transaction
-          moon check --target native office-lib/transaction/permission_contract
-          moon check --target native office-lib/docx
+        run: moon check --target native office-lib/transaction office-lib/transaction/permission_contract office-lib/docx
 
       - name: Test transactional editing packages
         # Keep async-fs temporary fixtures on the checkout volume. The Windows
@@ -382,10 +381,7 @@ jobs:
           TEMP: ${{ runner.temp }}
           TMP: ${{ runner.temp }}
           TMPDIR: ${{ runner.temp }}
-        run: |
-          moon test --target native office-lib/transaction
-          moon test --target native office-lib/transaction/permission_contract
-          moon test --target native office-lib/docx
+        run: moon test --target native office-lib/transaction office-lib/transaction/permission_contract office-lib/docx
 
   # The required check.
   #

@@ -191,9 +191,10 @@ fn windows_current_drive() -> String? {
 #cfg(all(target="native", platform="windows"))
 fn fully_qualified_windows_path(path : String) -> String raise TransactionError {
   let normalized = normalize_path_separators(path)
-  if normalized.has_prefix("\\\\?\\") ||
-    normalized.has_prefix("\\\\.\\") ||
-    normalized.has_prefix("\\\\") ||
+  if normalized.has_prefix("\\\\?\\") || normalized.has_prefix("\\\\.\\") {
+    return normalized
+  }
+  let absolute = if normalized.has_prefix("\\\\") ||
     is_windows_drive_absolute(normalized) {
     normalized
   } else if normalized.has_prefix("\\") {
@@ -207,8 +208,11 @@ fn fully_qualified_windows_path(path : String) -> String raise TransactionError 
         )
     }
   } else {
-    resolve_transaction_path(normalized)
+    return resolve_transaction_path(normalized)
   }
+  // The extended prefix disables Win32's handling of dot segments and
+  // repeated separators. Resolve them while the drive or UNC root is intact.
+  path_text(@path.Path(absolute).normalize())
 }
 
 ///|
