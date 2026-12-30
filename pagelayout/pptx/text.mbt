@@ -16,10 +16,11 @@ priv struct TextSpan {
   start : Int32
   end : Int32
   style : TextStyle
+  equation : MathBox?
 }
 
 ///|
-priv struct BulletRun {
+priv struct MeasuredRun {
   text : String
   style : TextStyle
   advances : Array[Double]
@@ -35,7 +36,7 @@ priv struct TextLine {
   spans : Array[TextSpan]
   end_adjustments : Array[Double]
   visible_end : Int32
-  bullet : (Array[BulletRun], Double)?
+  bullet : (Array[MeasuredRun], Double)?
 }
 
 ///|
@@ -77,6 +78,9 @@ fn resolve_bundled_family(family : String, font : @slide.TextFont?) -> String {
     return resolved
   }
   let lower = family.to_lower()
+  if lower == "cambria math" {
+    return "Liberation Serif"
+  }
   if lower == "carlito" || lower == "calibri" || lower == "calibri light" {
     return resolved
   }
@@ -92,6 +96,19 @@ fn resolve_bundled_family(family : String, font : @slide.TextFont?) -> String {
         resolved
       }
     _ => resolved
+  }
+}
+
+///|
+fn text_paint(
+  context : SlideContext,
+  properties : @slide.RunProperties,
+) -> (@pagelayout.Color, Double) raise {
+  match properties.fill {
+    Some(NoFill) => (@pagelayout.black, 0.0)
+    // An approximated fill without a usable color keeps the text visible.
+    Some(fill) => fill_color(context, fill).unwrap_or((@pagelayout.black, 1.0))
+    None => (@pagelayout.black, 1.0)
   }
 }
 
@@ -216,12 +233,7 @@ fn text_style(
   if face.family != family {
     context.font_substitutions[family + " → " + face.family] = ()
   }
-  let (color, alpha) = match properties.fill {
-    Some(NoFill) => (@pagelayout.black, 0.0)
-    // An approximated fill without a usable color keeps the text visible.
-    Some(fill) => fill_color(context, fill).unwrap_or((@pagelayout.black, 1.0))
-    None => (@pagelayout.black, 1.0)
-  }
+  let (color, alpha) = text_paint(context, properties)
   {
     font: { family: face.family, bold, italic, },
     face,
@@ -261,7 +273,12 @@ fn append_text(
   let mut active_offset = advances.length()
   fn flush_span() {
     if active_style is Some(style) && advances.length() > active_offset {
-      spans.push({ start: active_offset, end: advances.length(), style, })
+      spans.push({
+        start: active_offset,
+        end: advances.length(),
+        style,
+        equation: None,
+      })
     }
     active_offset = advances.length()
   }
@@ -409,6 +426,7 @@ fn draw_text(
     let advances : Array[Double] = []
     let end_adjustments : Array[Double] = []
     let kerning = KerningState::{ previous: None, }
+    let mut has_equations = false
     for content in paragraph.content {
       match content {
         RunContent(run) =>
@@ -433,19 +451,19 @@ fn draw_text(
             field.properties,
             kerning,
           )
-        // Equations are laid out as their plain text in the fallback
-        // run's style.
-        MathContent(math) =>
-          append_text(
-            context,
-            builder,
-            spans,
-            advances,
-            end_adjustments,
-            math.plain_text(),
-            math.fallback.properties,
-            kerning,
-          )
+        MathContent(math) => {
+          let equation = layout_equation(context, math, paragraph)
+          guard equation.first_style() is Some(style) else { continue }
+          // One object replacement character gives the line breaker a single
+          // measured advance. Only the equation's glyphs reach the page.
+          kerning.previous = None
+          has_equations = true
+          let start = advances.length()
+          builder.write_char('\u{fffc}')
+          advances.push(equation.width)
+          end_adjustments.push(0.0)
+          spans.push({ start, end: start + 1, style, equation: Some(equation), })
+        }
         Break(properties) =>
           append_text(
             context, builder, spans, advances, end_adjustments, "\n", properties,
@@ -459,6 +477,11 @@ fn draw_text(
     }
     let end_style = match paragraph.end_run_properties {
       Some(properties) => text_style(context, properties, false)
+      None if has_equations =>
+        spans
+        .iter()
+        .find_first(span => span.equation is None)
+        .unwrap_or(spans[0]).style
       None => spans[spans.length() - 1].style
     }
     let mut ascent = end_style.face.ascent_pt(end_style.size)
@@ -479,6 +502,10 @@ fn draw_text(
     } else {
       size = 0.0
       for span in spans {
+        if span.equation is Some(_) {
+          size = @cmp.maximum(size, end_style.size)
+          continue
+        }
         ascent = @cmp.maximum(
           ascent,
           span.style.face.ascent_pt(span.style.size),
@@ -563,10 +590,27 @@ fn draw_text(
       while visible_end > range.start && text[visible_end - 1] == ' ' {
         visible_end -= 1
       }
+      // Enlarge just the line containing the equation. An explicitly fixed
+      // line height still positions its baseline as specified by the author.
+      let mut above = 0.0
+      let mut below = 0.0
+      if has_equations && !(p.line_spacing is Some(Points(_))) {
+        for span in spans {
+          if span.start >= range.start &&
+            span.start < range.end &&
+            span.equation is Some(equation) {
+            above = @cmp.maximum(above, equation.ascent - baseline_offset)
+            below = @cmp.maximum(
+              below,
+              equation.descent - (line_height - baseline_offset),
+            )
+          }
+        }
+      }
       placed.push({
         end_adjustments,
         visible_end,
-        baseline: y + baseline_offset,
+        baseline: y + above + baseline_offset,
         x,
         text,
         range,
@@ -574,7 +618,7 @@ fn draw_text(
         spans,
         bullet,
       })
-      y += line_height
+      y += above + line_height + below
     }
     y += spacing_value(p.space_after, size, 0.0)
   }
@@ -588,19 +632,7 @@ fn draw_text(
     if line.bullet is Some((runs, bullet_x)) {
       let mut bx = bullet_x
       for run in runs {
-        let style = run.style
-        ops.push(Alpha(style.alpha, style.alpha))
-        ops.push(
-          Text({
-            font: context.model.add_font(style.font),
-            size_pt: style.size,
-            x_pt: bx,
-            baseline_pt: shift_y + line.baseline,
-            text: run.text,
-            advances_pt: run.advances,
-            color: style.color,
-          }),
-        )
+        draw_measured_run(context, ops, run, bx, shift_y + line.baseline)
         for advance in run.advances {
           bx += advance
         }
@@ -621,6 +653,11 @@ fn draw_text(
       if end <= start {
         continue
       }
+      if span.equation is Some(equation) {
+        equation.draw(context, ops, x, shift_y + line.baseline)
+        x += equation.width
+        continue
+      }
       let text = line.text[start:end].to_owned()
       let advances = line.advances[start:end].to_owned()
       let tail = line.visible_end - 1
@@ -634,17 +671,12 @@ fn draw_text(
         advances[lead - start] -= line.end_adjustments[tail]
       }
       let style = span.style
-      ops.push(Alpha(style.alpha, style.alpha))
-      ops.push(
-        Text({
-          font: context.model.add_font(style.font),
-          size_pt: style.size,
-          x_pt: x,
-          baseline_pt: shift_y + line.baseline,
-          text,
-          advances_pt: advances,
-          color: style.color,
-        }),
+      draw_measured_run(
+        context,
+        ops,
+        { text, style, advances, },
+        x,
+        shift_y + line.baseline,
       )
       if style.underline {
         let mut width = 0.0
@@ -677,12 +709,35 @@ fn draw_text(
 }
 
 ///|
+fn draw_measured_run(
+  context : SlideContext,
+  ops : Array[@pagelayout.GraphicOp],
+  run : MeasuredRun,
+  x : Double,
+  baseline : Double,
+) -> Unit {
+  let style = run.style
+  ops.push(Alpha(style.alpha, style.alpha))
+  ops.push(
+    Text({
+      font: context.model.add_font(style.font),
+      size_pt: style.size,
+      x_pt: x,
+      baseline_pt: baseline,
+      text: run.text,
+      advances_pt: run.advances,
+      color: style.color,
+    }),
+  )
+}
+
+///|
 fn bullet_runs(
   context : SlideContext,
   paragraph : @slide.ParagraphProperties,
   source : @slide.RunProperties,
   text : String,
-) -> Array[BulletRun] raise {
+) -> Array[MeasuredRun] raise {
   let mut source = source
   if paragraph.bullet_font is Some(BulletFontTypeface(font)) {
     source = {
@@ -711,12 +766,22 @@ fn bullet_runs(
   if paragraph.bullet_color is Some(BulletColorOf(color)) {
     source = { ..source, fill: Some(SolidFill(color)), }
   }
-  let runs : Array[BulletRun] = []
+  measure_runs(context, source, text)
+}
+
+///|
+fn measure_runs(
+  context : SlideContext,
+  source : @slide.RunProperties,
+  text : String,
+  math~ : Bool = false,
+) -> Array[MeasuredRun] raise {
+  let runs : Array[MeasuredRun] = []
   let mut active_style : TextStyle? = None
   let mut active_cjk = false
   let mut active_text = StringBuilder()
   let mut active_advances : Array[Double] = []
-  fn flush_bullet() {
+  fn flush_run() {
     if active_style is Some(style) && !active_advances.is_empty() {
       runs.push({
         text: active_text.to_string(),
@@ -746,14 +811,19 @@ fn bullet_runs(
           "missing glyph U+\{code.to_string(radix=16)} in \{resolved.font.family} in \{context.part}",
         )
       } else {
-        raise MissingFont("\{resolved.font.family} lacks a bullet glyph")
+        let glyph = if math {
+          "U+\{code.to_string(radix=16)}"
+        } else {
+          "a bullet glyph"
+        }
+        raise MissingFont("\{resolved.font.family} lacks \{glyph}")
       }
     }
     let style = match active_style {
       Some(current) if current.font == resolved.font && active_cjk == is_cjk =>
         current
       _ => {
-        flush_bullet()
+        flush_run()
         active_style = Some(resolved)
         active_cjk = is_cjk
         resolved
@@ -763,6 +833,9 @@ fn bullet_runs(
     let raw_advance = style.face.advance_pt(code, style.size)
     let measured = if missing && is_wide_missing_symbol(code) {
       @cmp.maximum(raw_advance, style.size)
+    } else if missing && math && code >= 0x2100 && code <= 0x214F {
+      // Leave room for the system fallback glyph (e.g. ℝ) before a script.
+      @cmp.maximum(raw_advance, 0.8 * style.size)
     } else {
       raw_advance
     }
@@ -772,7 +845,7 @@ fn bullet_runs(
     }
     i += step
   }
-  flush_bullet()
+  flush_run()
   runs
 }
 

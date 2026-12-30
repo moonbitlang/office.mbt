@@ -1,0 +1,313 @@
+///|
+/// Exercise the real DrawingML 2010 choice, including the non-math fallback
+/// emitted by exporters. A preview must paint only one version of the shape.
+fn equation_deck(
+  expression : String,
+  before~ : String = "",
+  after~ : String = "",
+  wrap~ : String = "none",
+  end_properties~ : String = "<a:endParaRPr sz=\"1600\"><a:latin typeface=\"Liberation Serif\"/></a:endParaRPr>",
+) -> Bytes raise {
+  let body =
+    $|<p:txBody><a:bodyPr wrap="\{wrap}" lIns="0" tIns="0" rIns="0" bIns="0"/>
+    $|<a:p>\{before}<a14:m xmlns:m="\{@oxml.math_ns}">\{expression}</a14:m>\{after}
+    $|\{end_properties}</a:p></p:txBody>
+  let choice = source_shape(body)
+  let fallback = source_shape(probe_body("fallback"))
+  let shapes =
+    $|<mc:AlternateContent xmlns:mc="\{@oxml.markup_compatibility_ns}">
+    $|<mc:Choice xmlns:a14="\{@oxml.drawing_2010_ns}" Requires="a14">\{choice}</mc:Choice>
+    $|<mc:Fallback>\{fallback}</mc:Fallback></mc:AlternateContent>
+  source_package([source_slide(shapes)], [0])
+}
+
+///|
+test "PPTX equations preserve integral limits, powers and the fraction bar" {
+  // ∫₀¹ x² dx = 1/3 used to reach the renderer as "01x2 dx=13".
+  let expression =
+    #|<m:oMathPara><m:oMath>
+    #|  <m:nary><m:naryPr><m:chr m:val="∫"/><m:limLoc m:val="subSup"/></m:naryPr>
+    #|    <m:sub><m:r><m:t>0</m:t></m:r></m:sub>
+    #|    <m:sup><m:r><m:t>1</m:t></m:r></m:sup>
+    #|    <m:e><m:sSup><m:e><m:r><m:t>x</m:t></m:r></m:e>
+    #|      <m:sup><m:r><m:t>2</m:t></m:r></m:sup></m:sSup>
+    #|      <m:r><m:t> dx</m:t></m:r></m:e>
+    #|  </m:nary><m:r><m:t>=</m:t></m:r>
+    #|  <m:f><m:num><m:r><m:t>1</m:t></m:r></m:num>
+    #|       <m:den><m:r><m:t>3</m:t></m:r></m:den></m:f>
+    #|</m:oMath></m:oMathPara>
+  let layout = layout_presentation(
+    equation_deck(expression),
+    allow_bundled_fallbacks=true,
+  )
+  debug_inspect(layout.model.validate(), content="[]")
+  let runs = text_runs(layout.model, 0)
+  guard runs is [op, lower, upper, x, power, dx, eq, num, den] else {
+    fail("expected separate operator, limits, integrand and fraction runs")
+  }
+  debug_inspect(
+    runs.map(r => r.text),
+    content=(
+      #|["∫", "0", "1", "x", "2", " dx", "=", "1", "3"]
+    ),
+  )
+  assert_true(
+    lower.baseline_pt > x.baseline_pt && upper.baseline_pt < x.baseline_pt,
+  )
+  assert_true(lower.x_pt >= op.x_pt && upper.x_pt < x.x_pt)
+  assert_true(power.baseline_pt < x.baseline_pt && power.size_pt < x.size_pt)
+  assert_true(dx.x_pt > power.x_pt && dx.baseline_pt == x.baseline_pt)
+  assert_true(
+    num.baseline_pt < eq.baseline_pt && den.baseline_pt > eq.baseline_pt,
+  )
+  assert_true(num.x_pt == den.x_pt && den.x_pt > eq.x_pt)
+  assert_true(
+    graphic_ops(layout.model, 0)
+    .iter()
+    .any(op => {
+      match op {
+        Path(
+          { segments: [MoveTo(x0, y0), LineTo(x1, y1)], stroke: Some(_), .. },
+        ) =>
+          x0 <= num.x_pt &&
+          x1 > num.x_pt &&
+          y0 == y1 &&
+          y0 > num.baseline_pt &&
+          y0 < den.baseline_pt
+        _ => false
+      }
+    }),
+  )
+  let svg = @svg.render_page(layout.model, 0, fonts=layout.fonts)
+  assert_true(svg.contains("∫") && !svg.contains("fallback"))
+}
+
+///|
+test "PPTX fraction bars use control paint without requesting another font" {
+  let expression =
+    #|<m:oMath><m:f><m:fPr><m:ctrlPr><a:rPr>
+    #|  <a:solidFill><a:srgbClr val="A49C93"/></a:solidFill>
+    #|</a:rPr></m:ctrlPr></m:fPr>
+    #|<m:num><m:r><a:rPr><a:latin typeface="Probe"/></a:rPr><m:t>A</m:t></m:r></m:num>
+    #|<m:den><m:r><a:rPr><a:latin typeface="Probe"/></a:rPr><m:t>B</m:t></m:r></m:den>
+    #|</m:f></m:oMath>
+  let layout = layout_presentation(
+    equation_deck(expression, end_properties=""),
+    fonts=probe_fonts(),
+  )
+  assert_true(layout.font_substitutions.is_empty())
+  assert_true(
+    graphic_ops(layout.model, 0)
+    .iter()
+    .any(op => {
+      match op {
+        Path({ stroke: Some(Solid(color)), .. }) => color.to_hex() == "#a49c93"
+        _ => false
+      }
+    }),
+  )
+}
+
+///|
+test "PPTX equations retain inline delimiters, size and run color" {
+  let expression =
+    #|<m:oMath><m:d><m:dPr>
+    #|  <m:ctrlPr><a:rPr sz="1060"><a:solidFill><a:srgbClr val="A49C93"/></a:solidFill></a:rPr></m:ctrlPr>
+    #|</m:dPr><m:e><m:r>
+    #|  <m:rPr><m:sty m:val="p"/></m:rPr>
+    #|  <a:rPr sz="1060" i="0"><a:solidFill><a:srgbClr val="B6634B"/></a:solidFill>
+    #|    <a:latin typeface="Liberation Serif"/></a:rPr>
+    #|  <m:t>0,0</m:t></m:r></m:e></m:d></m:oMath>
+  let layout = layout_presentation(
+    equation_deck(
+      expression,
+      before="<a:r><a:t>A</a:t></a:r>",
+      after="<a:r><a:t>B</a:t></a:r>",
+    ),
+    allow_bundled_fallbacks=true,
+  )
+  let runs = text_runs(layout.model, 0)
+  inspect(runs.map(r => r.text).join(""), content="A(0,0)B")
+  guard runs is [a, left, coords, right, b] else {
+    fail("missing delimiter or adjacent text")
+  }
+  inspect(coords.size_pt, content="10.6")
+  inspect(coords.color.to_hex(), content="#b6634b")
+  inspect(left.color.to_hex(), content="#a49c93")
+  assert_true(a.x_pt < left.x_pt && right.x_pt < b.x_pt)
+  assert_true(
+    a.baseline_pt == coords.baseline_pt && a.baseline_pt == b.baseline_pt,
+  )
+}
+
+///|
+/// A reduced version of the editable display equation in office-viewer#22.
+/// The exporter repeats the full size on nested runs and puts the operator
+/// in a property. Neither that property nor the delimiters have m:t nodes.
+test "PPTX Typst double integral keeps nested scripts and hidden limits" {
+  let expression =
+    #|<m:oMathPara><m:oMath>
+    #|  <m:nary><m:naryPr><m:chr m:val="∬"/><m:limLoc m:val="subSup"/>
+    #|    <m:supHide m:val="1"/><m:ctrlPr><a:rPr sz="1520">
+    #|    <a:latin typeface="Cambria Math"/></a:rPr></m:ctrlPr></m:naryPr>
+    #|    <m:sub><m:sSup><m:e><m:r><a:rPr sz="1520"/><m:t>ℝ</m:t></m:r></m:e>
+    #|      <m:sup><m:r><a:rPr sz="1520"/><m:t>2</m:t></m:r></m:sup></m:sSup></m:sub>
+    #|    <m:sup><m:r><m:t>hidden</m:t></m:r></m:sup>
+    #|    <m:e><m:sSup><m:e><m:r><a:rPr sz="1520"/><m:t>e</m:t></m:r></m:e>
+    #|      <m:sup><m:r><m:t>−</m:t></m:r><m:d><m:e>
+    #|        <m:sSup><m:e><m:r><a:rPr sz="1520"/><m:t>x</m:t></m:r></m:e>
+    #|        <m:sup><m:r><a:rPr sz="1520"/><m:t>2</m:t></m:r></m:sup></m:sSup>
+    #|      </m:e></m:d></m:sup>
+    #|    </m:sSup></m:e>
+    #|  </m:nary>
+    #|</m:oMath></m:oMathPara>
+  let layout = layout_presentation(
+    equation_deck(expression),
+    allow_bundled_fallbacks=true,
+    skip_unsupported=true,
+  )
+  debug_inspect(layout.model.validate(), content="[]")
+  let runs = text_runs(layout.model, 0)
+  inspect(runs.map(r => r.text).join(""), content="∬ℝ2e−(x2)")
+  guard runs is [op, domain, dim, base, _, _, x, power, _] else {
+    fail("missing double integral or nested superscripts")
+  }
+  assert_true(op.size_pt > base.size_pt && domain.size_pt < base.size_pt)
+  assert_true(
+    domain.baseline_pt > base.baseline_pt &&
+    dim.baseline_pt < domain.baseline_pt,
+  )
+  assert_true(
+    power.baseline_pt < x.baseline_pt && x.baseline_pt < base.baseline_pt,
+  )
+  assert_true(power.size_pt < x.size_pt && x.size_pt < base.size_pt)
+  assert_true(
+    @svg.render_page(layout.model, 0, fonts=layout.fonts).contains("∬"),
+  )
+}
+
+///|
+test "PPTX stacked limits and simultaneous scripts use distinct baselines" {
+  let expression =
+    #|<m:oMath><m:nary><m:naryPr><m:chr m:val="∑"/><m:limLoc m:val="undOvr"/></m:naryPr>
+    #|  <m:sub><m:r><m:t>i=0</m:t></m:r></m:sub>
+    #|  <m:sup><m:r><m:t>n</m:t></m:r></m:sup>
+    #|  <m:e><m:sSubSup><m:e><m:r><m:t>a</m:t></m:r></m:e>
+    #|     <m:sub><m:r><m:t>i</m:t></m:r></m:sub>
+    #|     <m:sup><m:r><m:t>2</m:t></m:r></m:sup>
+    #|  </m:sSubSup></m:e></m:nary></m:oMath>
+  let layout = layout_presentation(equation_deck(expression))
+  let runs = text_runs(layout.model, 0)
+  guard runs is [op, lower, upper, base, sub, sup] else {
+    fail("missing sum or scripts")
+  }
+  assert_true(
+    op.text == "∑" && lower.x_pt <= op.x_pt && upper.x_pt >= op.x_pt,
+  )
+  assert_true(
+    upper.baseline_pt < op.baseline_pt && lower.baseline_pt > op.baseline_pt,
+  )
+  assert_true(sub.x_pt == sup.x_pt && sub.x_pt > base.x_pt)
+  assert_true(
+    sub.baseline_pt > base.baseline_pt && sup.baseline_pt < base.baseline_pt,
+  )
+}
+
+///|
+test "PPTX delimiters distinguish omitted defaults from suppressed fences" {
+  let expression =
+    #|<m:oMath><m:d><m:dPr><m:begChr m:val="["/><m:endChr/><m:sepChr m:val=","/></m:dPr>
+    #|  <m:e><m:r><m:t>a</m:t></m:r></m:e><m:e><m:r><m:t>b</m:t></m:r></m:e>
+    #|</m:d><m:d><m:dPr><m:begChr m:val=""/></m:dPr>
+    #|  <m:e><m:r><m:t>c</m:t></m:r></m:e><m:e><m:r><m:t>d</m:t></m:r></m:e>
+    #|</m:d></m:oMath>
+  let layout = layout_presentation(
+    equation_deck(expression),
+    allow_bundled_fallbacks=true,
+  )
+  inspect(
+    text_runs(layout.model, 0).map(r => r.text).join(""),
+    content="[a,bc│d)",
+  )
+}
+
+///|
+test "PPTX radicals keep the index separate and extend the rule over the body" {
+  let expression =
+    #|<m:oMath><m:rad>
+    #|  <m:deg><m:r><m:t>3</m:t></m:r></m:deg>
+    #|  <m:e><m:r><m:t>ab</m:t></m:r></m:e>
+    #|</m:rad></m:oMath>
+  let layout = layout_presentation(
+    equation_deck(expression),
+    allow_bundled_fallbacks=true,
+  )
+  guard text_runs(layout.model, 0) is [index, radical, body] else {
+    fail("expected an index, a radical sign and its argument")
+  }
+  assert_true(radical.text == "√" && index.text == "3" && body.text == "ab")
+  assert_true(
+    index.baseline_pt < body.baseline_pt && index.size_pt < body.size_pt,
+  )
+  assert_true(radical.x_pt < body.x_pt)
+  assert_true(
+    graphic_ops(layout.model, 0)
+    .iter()
+    .any(op => {
+      match op {
+        Path(
+          { segments: [MoveTo(x0, y0), LineTo(x1, y1)], stroke: Some(_), .. },
+        ) => x0 == body.x_pt && x1 > x0 && y0 == y1 && y0 < body.baseline_pt
+        _ => false
+      }
+    }),
+  )
+}
+
+///|
+test "PPTX fractions wrap as a unit between surrounding text runs" {
+  let expression =
+    #|<m:oMath><m:f><m:num><m:r><m:t>12345</m:t></m:r></m:num>
+    #|<m:den><m:r><m:t>67890</m:t></m:r></m:den></m:f></m:oMath>
+  let layout = layout_presentation(
+    equation_deck(
+      expression,
+      before="<a:r><a:t>AAAAAA </a:t></a:r>",
+      after="<a:r><a:t>B</a:t></a:r><a:br/><a:r><a:t>C</a:t></a:r>",
+      wrap="square",
+    ),
+    allow_bundled_fallbacks=true,
+  )
+  let runs = text_runs(layout.model, 0)
+  guard runs is [a, num, den, b, c] else { fail("broken inline fraction") }
+  assert_true(
+    a.baseline_pt < num.baseline_pt && num.baseline_pt < b.baseline_pt,
+  )
+  assert_true(
+    b.baseline_pt < den.baseline_pt && den.baseline_pt < c.baseline_pt,
+  )
+  assert_true(
+    num.x_pt == den.x_pt &&
+    b.x_pt >= num.x_pt + num.advances_pt.fold(init=0.0, (x, y) => x + y),
+  )
+  assert_false(@svg.render_page(layout.model, 0).contains("\u{fffc}"))
+}
+
+///|
+test "PPTX equation approximations follow the slide diagnostics policy" {
+  let expression =
+    #|<m:oMath><m:groupChr><m:groupChrPr><m:chr m:val="⏟"/></m:groupChrPr>
+    #|  <m:e><m:r><m:t>x</m:t></m:r></m:e></m:groupChr></m:oMath>
+  let bytes = equation_deck(expression)
+  try layout_presentation(bytes) catch {
+    Unsupported(reason) => assert_true(reason.contains("groupChr"))
+    e => raise e
+  } noraise {
+    _ => fail("unimplemented equation decoration was silently dropped")
+  }
+  let preview = layout_presentation(bytes, skip_unsupported=true)
+  assert_true(
+    preview.unsupported is [{ slide: Some(1), outcome: Approximated, .. }],
+  )
+  assert_true(text_runs(preview.model, 0) is [{ text: "x", .. }])
+}

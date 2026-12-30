@@ -27,6 +27,15 @@ character spacing retains hundredth-point precision and a zero kerning
 threshold disables pair adjustments. Font sizes and shape geometry retain
 their original precision.
 
+Office Math equations (`a14:m`) wrap as single objects alongside ordinary
+text. The renderer positions selectable glyphs for scripts, large operators
+and their limits, delimiters, fractions and radicals. It draws fraction bars
+and radical overlines as paths. Script sizes, gaps and operator scaling use
+font-relative estimates because the font metrics do not include OpenType
+MATH constants. Unrecognized equation structures raise `Unsupported` in
+strict mode. With `skip_unsupported=true`, the preview reports the
+approximation and lays out the children it understands.
+
 This package is still under development. Unsupported preset/formula geometry,
 graphic frames (including tables and charts), non-solid fills, recognized
 drawing effects, vertical or right-to-left text, text auto-fit, tab stops,
