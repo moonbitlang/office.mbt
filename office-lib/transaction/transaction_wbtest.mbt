@@ -199,6 +199,36 @@ test "transaction path helpers accept host-native and portable separators" {
 }
 
 ///|
+#cfg(all(target="native", platform="windows"))
+test "Windows normalizes ordinary paths before adding the extended prefix" {
+  assert_eq(
+    filesystem_path("C:/office/nested/.././/input.docx"),
+    "\\\\?\\C:\\office\\input.docx",
+  )
+  assert_eq(
+    filesystem_path("\\\\server\\share\\nested\\..\\..\\input.docx"),
+    "\\\\?\\UNC\\server\\share\\input.docx",
+  )
+  if windows_current_drive() is Some(drive) {
+    assert_eq(
+      filesystem_path("\\office\\nested\\..\\input.docx"),
+      "\\\\?\\" + drive + "\\office\\input.docx",
+    )
+  }
+}
+
+///|
+#cfg(all(target="native", platform="windows"))
+test "Windows leaves explicit verbatim and device paths untouched" {
+  for
+    path in [
+      "\\\\?\\C:\\office\\..\\input.docx", "\\\\.\\C:\\office\\.\\input.docx",
+    ] {
+    assert_eq(filesystem_path(path), path)
+  }
+}
+
+///|
 async fn wb_expect_post_read_cancellation(
   options : TransactionOptions,
   release : String,

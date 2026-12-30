@@ -885,6 +885,7 @@ async test "lexically equivalent output paths cannot bypass in-place policy" {
     let original = @word.new_blank_docx()
     write_test_file(input, original)
     @afs.mkdir(nested)
+    let expected = "office.transaction.output_aliases_input"
     for
       candidate_path in [
         "\{nested}/../input.docx",
@@ -902,7 +903,11 @@ async test "lexically equivalent output paths cannot bypass in-place policy" {
           },
         )
       })
-      assert_eq(code, "office.transaction.output_aliases_input")
+      assert_eq(
+        code,
+        expected,
+        msg="expected \{expected} for \{candidate_path}, got \{code}",
+      )
     }
     assert_eq(@afs.read_binary(input), original)
     assert_no_transaction_temp(directory)
