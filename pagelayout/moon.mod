@@ -1,6 +1,6 @@
 name = "moonbitlang/pagelayout"
 
-version = "0.9.2"
+version = "0.9.3"
 
 readme = "README.mbt.md"
 
