@@ -56,6 +56,16 @@ fn draw_background(
   height : Double,
   ops : Array[@pagelayout.GraphicOp],
 ) -> Unit raise {
+  fn paint(fill : @oxml.Fill) -> Unit raise {
+    paint_path(
+      context,
+      ops,
+      { width, height, rotated: false, },
+      [Rectangle(0, 0, width, height)],
+      Some(fill),
+      None,
+    )
+  }
   match background {
     Properties(properties) => {
       if properties.effects is Some(effects) &&
@@ -63,7 +73,7 @@ fn draw_background(
         approximate(context, "background effects in \{context.part}")
       }
       if properties.fill is Some(fill) {
-        paint_rectangle(context, ops, 0, 0, width, height, fill, None)
+        paint(fill)
       }
     }
     StyleReference(index, placeholder) => {
@@ -95,7 +105,7 @@ fn draw_background(
         raise InvalidPresentation("invalid theme fill")
       }
       let fill = @oxml.parse_fill(reader, name, attributes)
-      paint_rectangle(context, ops, 0, 0, width, height, fill, None)
+      paint(fill)
     }
   }
 }

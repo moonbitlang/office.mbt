@@ -135,7 +135,7 @@ test "skip_unsupported approximates effects, geometry and gradients instead of d
   let gradient = source_shape(
     "",
     id=3,
-    fill="<a:gradFill><a:gsLst><a:gs pos=\"0\"><a:srgbClr val=\"112233\"/></a:gs><a:gs pos=\"100000\"><a:srgbClr val=\"FFFFFF\"/></a:gs></a:gsLst><a:lin ang=\"0\" scaled=\"0\"/></a:gradFill>",
+    fill="<a:gradFill><a:gsLst><a:gs pos=\"0\"><a:srgbClr val=\"112233\"/></a:gs><a:gs pos=\"100000\"><a:srgbClr val=\"FFFFFF\"/></a:gs></a:gsLst><a:path path=\"rect\"/></a:gradFill>",
   )
   let layout = layout_presentation(
     source_package([source_slide(glow + rounded + gradient)], [0]),
@@ -230,7 +230,7 @@ test "an inherited background is reported once, against its own part" {
   archive.insert(
     "ppt/slideLayouts/layout.xml",
     @utf8.encode(
-      "<p:sldLayout xmlns:p=\"\{@oxml.presentation_ns}\" xmlns:a=\"\{@oxml.drawing_ns}\"><p:cSld><p:bg><p:bgPr><a:gradFill><a:gsLst><a:gs pos=\"0\"><a:srgbClr val=\"FFFFFF\"><a:alpha val=\"0\"/></a:srgbClr></a:gs><a:gs pos=\"100000\"><a:srgbClr val=\"112233\"/></a:gs></a:gsLst></a:gradFill></p:bgPr></p:bg><p:spTree/></p:cSld></p:sldLayout>",
+      "<p:sldLayout xmlns:p=\"\{@oxml.presentation_ns}\" xmlns:a=\"\{@oxml.drawing_ns}\"><p:cSld><p:bg><p:bgPr><a:gradFill><a:gsLst><a:gs pos=\"0\"><a:srgbClr val=\"FFFFFF\"><a:alpha val=\"0\"/></a:srgbClr></a:gs><a:gs pos=\"100000\"><a:srgbClr val=\"112233\"/></a:gs></a:gsLst><a:path path=\"shape\"/></a:gradFill></p:bgPr></p:bg><p:spTree/></p:cSld></p:sldLayout>",
     ),
   )
   let layout = layout_presentation(@zip.write(archive), skip_unsupported=true)

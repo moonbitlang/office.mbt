@@ -254,7 +254,7 @@ fn emu(value : @units.Emu) -> Double {
 /// By default a recognized but unsupported feature raises `Unsupported`, so no
 /// incomplete slide is returned. Previews can pass `skip_unsupported=true`:
 /// features with a close approximation (effects, auto-fit, text decorations,
-/// line ends, non-solid fills, unknown geometry, missing individual glyphs)
+/// line ends, pattern fills, unknown geometry, missing individual glyphs)
 /// are drawn approximately, and shapes that cannot be drawn at all (tables,
 /// charts, SmartArt) are left out. A shape whose own source data is invalid is
 /// also left out. Each is listed in `unsupported`. Package, slide XML and

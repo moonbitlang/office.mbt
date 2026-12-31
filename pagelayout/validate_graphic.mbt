@@ -60,7 +60,17 @@ fn check_paint(
 ) -> Unit {
   match paint {
     Solid(color) => check_color(violations, where_, color)
-    GradientPaint(gradient) => {
+    GradientPaint(gradient) | GradientWithAlpha(gradient, _) => {
+      if paint is GradientWithAlpha(_, alphas) {
+        if alphas.length() != gradient.stops.length() {
+          violations.push(
+            "\{where_}: gradient alpha count differs from stop count",
+          )
+        }
+        if alphas.iter().any(a => !(a >= 0.0 && a <= 1.0)) {
+          violations.push("\{where_}: gradient stop alpha outside 0..=1")
+        }
+      }
       let geometry = match gradient.shape {
         Linear(x1~, y1~, x2~, y2~) => [x1, y1, x2, y2]
         Radial(x1~, y1~, r1~, x2~, y2~, r2~) => {
@@ -285,7 +295,9 @@ fn op_numbers(op : GraphicOp) -> Array[Double] {
     numbers.push(style.dash_phase)
   }
   let paint = fn(paint : Paint) {
-    guard paint is GradientPaint(gradient) else { return }
+    guard paint is (GradientPaint(gradient) | GradientWithAlpha(gradient, _)) else {
+      return
+    }
     match gradient.shape {
       Linear(x1~, y1~, x2~, y2~) => numbers.push_iter([x1, y1, x2, y2].iter())
       Radial(x1~, y1~, r1~, x2~, y2~, r2~) =>
@@ -458,7 +470,8 @@ fn check_portable(
       }
       Path(path) => {
         let gradients = [path.fill, path.stroke].filter_map(paint => {
-          guard paint is Some(GradientPaint(gradient)) &&
+          guard paint
+            is Some(GradientPaint(gradient) | GradientWithAlpha(gradient, _)) &&
             gradient.degenerate_color() is None else {
             None
           }

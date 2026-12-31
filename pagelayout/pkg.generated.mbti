@@ -365,6 +365,7 @@ pub fn PageModel::validate(Self) -> Array[String]
 pub(all) enum Paint {
   Solid(Color)
   GradientPaint(Gradient)
+  GradientWithAlpha(Gradient, Array[Double])
 }
 #deprecated
 pub fn Paint::equal(Self, Self) -> Bool

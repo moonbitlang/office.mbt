@@ -135,8 +135,8 @@ fn text_style(
     effects != @oxml.EffectList::empty() {
     approximate(context, "text effects in \{context.part}")
   }
-  if properties.highlight is Some(_) || properties.outline is Some(_) {
-    approximate(context, "text highlight or outline in \{context.part}")
+  if properties.outline is Some(_) {
+    approximate(context, "text outline in \{context.part}")
   }
   let source_font = if cjk {
     match properties.east_asian {
@@ -420,6 +420,7 @@ fn draw_text(
   let bottom = properties.bottom_inset.map(emu).unwrap_or(3.6)
   let mut y = 0.0
   let placed : Array[TextLine] = []
+  let mut has_highlights = false
   for paragraph in body.paragraphs {
     let builder = StringBuilder()
     let spans : Array[TextSpan] = []
@@ -505,6 +506,9 @@ fn draw_text(
         if span.equation is Some(_) {
           size = @cmp.maximum(size, end_style.size)
           continue
+        }
+        if span.style.source.highlight is Some(_) {
+          has_highlights = true
         }
         ascent = @cmp.maximum(
           ascent,
@@ -628,11 +632,14 @@ fn draw_text(
     _ => 0.0
   }
   let shift_y = top + anchor_offset
+  // Paint all highlights first. Glyphs can overhang the next run, even
+  // across a font change in the middle of a highlighted word.
+  let foreground = if has_highlights { [] } else { ops }
   for line in placed {
     if line.bullet is Some((runs, bullet_x)) {
       let mut bx = bullet_x
       for run in runs {
-        draw_measured_run(context, ops, run, bx, shift_y + line.baseline)
+        draw_measured_run(context, foreground, run, bx, shift_y + line.baseline)
         for advance in run.advances {
           bx += advance
         }
@@ -654,7 +661,7 @@ fn draw_text(
         continue
       }
       if span.equation is Some(equation) {
-        equation.draw(context, ops, x, shift_y + line.baseline)
+        equation.draw(context, foreground, x, shift_y + line.baseline)
         x += equation.width
         continue
       }
@@ -671,24 +678,37 @@ fn draw_text(
         advances[lead - start] -= line.end_adjustments[tail]
       }
       let style = span.style
+      if style.source.highlight is Some(source) && start < line.visible_end {
+        // The line breaker retains hanging spaces in its text range.
+        let count = @cmp.minimum(end, line.visible_end) - start
+        let width = advances[:count].fold(init=0.0, (sum, advance) => {
+          sum + advance
+        })
+        draw_highlight(
+          context,
+          ops,
+          style,
+          source,
+          x,
+          shift_y + line.baseline,
+          width,
+        )
+      }
       draw_measured_run(
         context,
-        ops,
+        foreground,
         { text, style, advances, },
         x,
         shift_y + line.baseline,
       )
       if style.underline {
-        let mut width = 0.0
-        for advance in advances {
-          width += advance
-        }
+        let width = advances.fold(init=0.0, (sum, advance) => sum + advance)
         let thickness = style.face.underline_width_pt(style.size)
         let underline_y = shift_y +
           line.baseline +
           style.face.underline_offset_pt(style.size) +
           thickness / 2.0
-        ops.push(
+        foreground.push(
           Path({
             segments: [MoveTo(x, underline_y), LineTo(x + width, underline_y)],
             fill: None,
@@ -706,6 +726,41 @@ fn draw_text(
       }
     }
   }
+  if has_highlights {
+    ops.append(foreground)
+  }
+}
+
+///|
+fn draw_highlight(
+  context : SlideContext,
+  ops : Array[@pagelayout.GraphicOp],
+  style : TextStyle,
+  source : @oxml.Color,
+  x : Double,
+  baseline : Double,
+  width : Double,
+) -> Unit raise {
+  guard width > 0.0 else { return }
+  let (background, alpha) = color(context, source) catch {
+    Unsupported(detail) => {
+      approximate(context, "text highlight with \{detail}")
+      return
+    }
+    error => raise error
+  }
+  let ascent = style.face.ascent_pt(style.size)
+  let height = ascent - style.face.typographic_descent_pt(style.size)
+  ops.push(Alpha(alpha, 1.0))
+  ops.push(
+    Path({
+      segments: [Rectangle(x, baseline - ascent, width, height)],
+      fill: Some(Solid(background)),
+      fill_rule: NonZero,
+      stroke: None,
+      stroke_style: @pagelayout.StrokeStyle::default(),
+    }),
+  )
 }
 
 ///|

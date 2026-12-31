@@ -772,3 +772,83 @@ test "validate rejects gradients too small or too large on the page to draw" {
     ),
   )
 }
+
+///|
+test "a radial fade uses its own grayscale shading and leaves the stroke alone" {
+  let gradient = @pagelayout.Gradient::{
+    shape: Radial(x1=5, y1=5, r1=0, x2=5, y2=5, r2=5),
+    stops: [
+      { offset: 0, color: red, },
+      { offset: 0.5, color: blue, },
+      { offset: 0.5, color: white, },
+      { offset: 1, color: white, },
+    ],
+    transform: { ..@pagelayout.identity, e: 2, f: 3, },
+  }
+  let fade = @pagelayout.GraphicOp::Path({
+    segments: [Rectangle(0, 0, 10, 10)],
+    fill: Some(GradientWithAlpha(gradient, [1, 0.75, 0.25, 0])),
+    fill_rule: EvenOdd,
+    stroke: Some(Solid(blue)),
+    stroke_style: @pagelayout.StrokeStyle::default(),
+  })
+  let model = graphic_model([
+    Transform({ a: 0, b: 1, c: -1, d: 0, e: 20, f: 10, }),
+    fade,
+    fade,
+  ])
+  assert_true(model.validate().is_empty())
+  let bytes = @pdf.render_pdf(model)
+  let file = as_text(bytes)
+  assert_eq(occurrences(file, "/SMask"), 1)
+  assert_eq(occurrences(file, "/ShadingType 3"), 2)
+  assert_eq(occurrences(file, "/Bounds [0.5]"), 2)
+  assert_true(file.contains("/ColorSpace /DeviceGray"))
+  assert_true(file.contains("/S /Luminosity"))
+  assert_true(file.contains("/C0 [1] /C1 [0.75]"))
+  assert_true(file.contains("/C0 [0.25] /C1 [0]"))
+  // The mask inherits the rotation, the pattern includes it.
+  assert_true(file.contains("5 0 0 5 7 8 cm"))
+  assert_true(file.contains("/Matrix [0 -5 -5 0 22 63]"))
+  let ops = try! as_decoded_text(bytes)
+  assert_eq(occurrences(ops, " f* Q"), 2)
+  assert_eq(occurrences(ops, " S"), 2)
+}
+
+///|
+test "fill and stroke use independent masks and retain their own opacity" {
+  let path = @pagelayout.PathItem::{
+    segments: [Rectangle(0, 0, 10, 10)],
+    fill: Some(GradientWithAlpha(linear, [1.0, 0.0])),
+    fill_rule: NonZero,
+    stroke: Some(GradientWithAlpha(linear, [0.0, 1.0])),
+    stroke_style: @pagelayout.StrokeStyle::default(),
+  }
+  let degenerate = @pagelayout.Gradient::{
+    ..linear,
+    shape: Linear(x1=0, y1=0, x2=0, y2=0),
+  }
+  let model = graphic_model([
+    Alpha(0.5, 0.25),
+    Save,
+    Alpha(1, 1),
+    Restore,
+    Path(path),
+    Path({
+      ..path,
+      fill: Some(GradientWithAlpha(degenerate, [1, 0.25])),
+      stroke: None,
+    }),
+  ])
+  assert_true(model.validate().is_empty())
+  let bytes = @pdf.render_pdf(model)
+  let file = as_text(bytes)
+  assert_eq(occurrences(file, "/SMask"), 2)
+  assert_eq(occurrences(file, "/ShadingType 2"), 3)
+  assert_true(file.contains("/ca 0.5 /CA 0.5 /SMask"))
+  assert_true(file.contains("/ca 0.25 /CA 0.25 /SMask"))
+  assert_true(file.contains("/ca 0.125 /CA 0.125"))
+  let ops = try! as_decoded_text(bytes)
+  assert_true(ops.contains(" f Q q "))
+  assert_true(ops.contains(" S Q q "))
+}
