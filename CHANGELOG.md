@@ -13,6 +13,14 @@ covers changes that have landed on `main` but are not yet published.
   `Archive::copy` in place of the old `read`, `add` and `clone`. Packages that
   import core ZIP directly must opt in to that experimental package in `moon.pkg`.
 
+### moonbitlang/pagelayout [0.9.4]
+
+- PPTX text highlights follow the measured text across line breaks. Shapes,
+  outlines and slide backgrounds preserve linear and point-focused circular
+  gradients, including per-stop opacity in SVG and PDF.
+- The new `Paint::GradientWithAlpha` variant carries one opacity per stop.
+  Callers that match `Paint` exhaustively need to handle the new case.
+
 ### moonbitlang/pagelayout [0.9.3]
 
 - PPTX equations now keep superscripts, subscripts and integral limits in
