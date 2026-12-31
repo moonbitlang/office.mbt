@@ -384,3 +384,37 @@ test "validate keeps a graphic's numbers within PDF's portable range" {
     ),
   )
 }
+
+///|
+test "gradient opacity needs one finite unit value per stop" {
+  let gradient = @pagelayout.Gradient::{
+    shape: Linear(x1=0, y1=0, x2=10, y2=0),
+    stops: [
+      { offset: 0, color: @pagelayout.black, },
+      { offset: 1, color: @pagelayout.black, },
+    ],
+    transform: @pagelayout.identity,
+  }
+  fn path(alphas : Array[Double]) -> @pagelayout.GraphicOp {
+    Path({
+      segments: [Rectangle(0, 0, 10, 10)],
+      fill: None,
+      fill_rule: NonZero,
+      stroke: Some(GradientWithAlpha(gradient, alphas)),
+      stroke_style: @pagelayout.StrokeStyle::default(),
+    })
+  }
+  assert_true(graphic_page([path([0.0, 1.0])]).validate().is_empty())
+  for
+    alphas in [
+      [0.0],
+      [0.0, 1.0, 1.0],
+      [-0.1, 0.0],
+      [1.1, 0.0],
+      [0.0, 0.0 / 0.0],
+    ] {
+    let violations = graphic_page([path(alphas)]).validate()
+    assert_eq(violations.length(), 1)
+    assert_true(violations[0].contains("alpha"))
+  }
+}

@@ -19,9 +19,14 @@ The current renderer handles rectangular, rounded-rectangle, elliptical,
 triangular, diamond and literal custom-geometry shapes, straight/bent/curved
 connectors, solid colors, theme color mappings, slide backgrounds, rectangular,
 rounded-rectangle and elliptical picture crops, rotation, flips and nested group
-transforms. Text layout includes style inheritance, paragraph and run metrics,
-explicit spacing, language-specific line breaks, character bullets, single
-underlines and legacy TrueType pair kerning.
+transforms. Shapes, strokes and backgrounds support linear gradients and circular
+gradients with a point focus. SVG and PDF retain the color and opacity of each
+stop. Custom paths on the same shape share a gradient coordinate system.
+
+Text layout includes style inheritance, paragraph and run metrics, explicit
+spacing, language-specific line breaks, character bullets, single underlines,
+text highlights and legacy TrueType pair kerning. Highlights follow each run
+across line breaks and are drawn behind the text.
 Intrinsic glyph advances follow PowerPoint's eighth-point measurement grid;
 character spacing retains hundredth-point precision and a zero kerning
 threshold disables pair adjustments. Font sizes and shape geometry retain
@@ -37,8 +42,10 @@ strict mode. With `skip_unsupported=true`, the preview reports the
 approximation and lays out the children it understands.
 
 This package is still under development. Unsupported preset/formula geometry,
-graphic frames (including tables and charts), non-solid fills, recognized
-drawing effects, vertical or right-to-left text, text auto-fit, tab stops,
+graphic frames (including tables and charts), pattern and picture fills,
+gradient text, rectangular and shape-path gradients, offset gradient tiles,
+gradients fixed to the slide on rotated shapes, recognized drawing effects,
+vertical or right-to-left text, text auto-fit, tab stops,
 preset dash patterns, complex text decorations and automatic/picture bullets
 currently raise an error naming the feature. Animation and transition playback
 are outside the static `PageModel`.

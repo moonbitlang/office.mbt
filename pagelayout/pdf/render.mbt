@@ -501,7 +501,7 @@ pub fn render_pdf(
           emit_graphic(
             ops,
             graphic,
-            model_page.height_pt,
+            model_page,
             graphic_resources,
             page_graphics,
             text=run => text(run, 0.0),

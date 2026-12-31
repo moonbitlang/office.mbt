@@ -11,7 +11,8 @@
 // alphas in the document), gradients shading patterns. A pattern's matrix
 // maps pattern space to the page's default space rather than to the
 // current one, so the emitter tracks the current transformation and bakes
-// it into the pattern.
+// it into the pattern. When opacity varies, a matching grayscale shading
+// becomes the path's soft mask.
 //
 // Numbers in a graphic's content are written exactly (`exact_real`), not
 // rounded as pdflite writes reals (to six decimals below 0.0001, else to
@@ -35,6 +36,7 @@ priv struct PaintState {
   mut join : @pagelayout.LineJoin?
   mut miter : Double?
   mut dash : (Array[Double], Double)?
+  mut alpha : (Double, Double)
   mut ctm : @pagelayout.Matrix
 }
 
@@ -113,7 +115,8 @@ fn colour_array(c : @pagelayout.Color) -> @syntax.PdfObject {
 }
 
 ///|
-/// The interpolations of a gradient's colours: from `.1` to `.2` over the
+/// The interpolations of a gradient, by stop index, shared by the colour
+/// and opacity shadings. Interpolate from stop `.1` to stop `.2` over the
 /// offsets from `.0` to the next one's `.0` (or 1). Stops at the same
 /// offset make no interpolation of their own, only a sharp change from
 /// the one before them to the one after; at offset 0 that leaves the last
@@ -125,17 +128,17 @@ fn colour_array(c : @pagelayout.Color) -> @syntax.PdfObject {
 /// near stay distinct, and increasing, as written.
 fn gradient_pieces(
   stops : Array[@pagelayout.GradientStop],
-) -> Array[(Double, @pagelayout.Color, @pagelayout.Color)] {
-  let pieces : Array[(Double, @pagelayout.Color, @pagelayout.Color)] = []
+) -> Array[(Double, Int32, Int32)] {
+  let pieces : Array[(Double, Int32, Int32)] = []
   for i in 1..<stops.length() {
     if stops[i].offset > stops[i - 1].offset {
-      pieces.push((stops[i - 1].offset, stops[i - 1].color, stops[i].color))
+      pieces.push((stops[i - 1].offset, i - 1, i))
     }
   }
   // stops that do not span an interval (see `PageModel::validate`): the
   // last colour throughout
   if pieces.is_empty() && !stops.is_empty() {
-    let last = stops[stops.length() - 1].color
+    let last = stops.length() - 1
     pieces.push((0.0, last, last))
   }
   pieces
@@ -208,19 +211,29 @@ fn GraphicResources::shading(
   gradient : @pagelayout.Gradient,
   shading_type : Int32,
   coords : Array[Double],
+  alphas? : Array[Double],
 ) -> Int32 {
   let sb = StringBuilder()
   sb.write_string("\{shading_type}")
   for x in coords {
     sb.write_string(" \{x}")
   }
-  for stop in gradient.stops {
-    sb.write_string(" \{stop.offset}\{stop.color.to_hex()}")
+  for i, stop in gradient.stops {
+    match alphas {
+      None => sb.write_string(" \{stop.offset}\{stop.color.to_hex()}")
+      Some(a) => sb.write_string(" \{stop.offset}:\{a[i]}")
+    }
   }
   let key = sb.to_string()
   match self.shadings.get(key) {
     Some(number) => return number
     None => ()
+  }
+  fn sample(i : Int32) -> @syntax.PdfObject {
+    match alphas {
+      Some(a) => PdfArray([PdfReal(a[i])])
+      None => colour_array(gradient.stops[i].color)
+    }
   }
   let intervals = gradient_pieces(gradient.stops)
   let pieces : Array[@syntax.PdfObject] = []
@@ -230,8 +243,8 @@ fn GraphicResources::shading(
       PdfDictionary([
         (name("/FunctionType"), PdfInteger(2)),
         (name("/Domain"), PdfArray([PdfReal(0.0), PdfReal(1.0)])),
-        (name("/C0"), colour_array(from)),
-        (name("/C1"), colour_array(to)),
+        (name("/C0"), sample(from)),
+        (name("/C1"), sample(to)),
         (name("/N"), PdfReal(1.0)),
       ]),
     )
@@ -259,7 +272,12 @@ fn GraphicResources::shading(
   let number = self.document.add_object(
     PdfDictionary([
       (name("/ShadingType"), PdfInteger(shading_type)),
-      (name("/ColorSpace"), PdfNameObject(name("/DeviceRGB"))),
+      (
+        name("/ColorSpace"),
+        PdfNameObject(
+          name(if alphas is Some(_) { "/DeviceGray" } else { "/DeviceRGB" }),
+        ),
+      ),
       (name("/Coords"), PdfArray(coords.map(x => PdfExactReal(x)))),
       (name("/Function"), function),
       (name("/Extend"), PdfArray([PdfBoolean(true), PdfBoolean(true)])),
@@ -397,7 +415,8 @@ fn set_paint(
   page : PageGraphics,
 ) -> Unit {
   let paint : @pagelayout.Paint = match paint {
-    GradientPaint(g) if g.degenerate_color() is Some(colour) => Solid(colour)
+    GradientPaint(g) | GradientWithAlpha(g, _) if g.degenerate_color()
+      is Some(colour) => Solid(colour)
     paint => paint
   }
   match paint {
@@ -416,7 +435,7 @@ fn set_paint(
         state.fill = Some(key)
       }
     }
-    GradientPaint(gradient) => {
+    GradientPaint(gradient) | GradientWithAlpha(gradient, _) => {
       let number = resources.pattern(gradient, state.ctm)
       page.patterns[number] = ()
       // a pattern's key cannot be a colour's, which starts with `#`
@@ -498,7 +517,10 @@ fn set_stroke_style(
 fn uses_pattern(path : @pagelayout.PathItem) -> Bool {
   [path.fill, path.stroke]
   .iter()
-  .any(paint => paint is Some(GradientPaint(g)) && g.degenerate_color() is None)
+  .any(paint => {
+    paint is Some(GradientPaint(g) | GradientWithAlpha(g, _)) &&
+    g.degenerate_color() is None
+  })
 }
 
 ///|
@@ -557,19 +579,108 @@ fn PaintState::unknown(ctm : @pagelayout.Matrix) -> PaintState {
     join: None,
     miter: None,
     dash: None,
+    alpha: (1.0, 1.0),
     ctm,
   }
 }
 
 ///|
-/// Draw a graphic whose space's origin is at `(x_pt, y_pt)` on a page
-/// `page_height` tall. Glyph runs go through `text`, which draws a run in
-/// PDF's y-up terms on a page of height 0, and records the font it used;
-/// images through `image`, likewise.
+/// A PDF soft mask applies to both painting operations. Give a masked fill
+/// and a stroke separate operators, each in its own graphics state.
+fn emit_path(
+  ops : Array[@content.PdfContentOp],
+  path : @pagelayout.PathItem,
+  state : PaintState,
+  resources : GraphicResources,
+  page : PageGraphics,
+  model_page : @pagelayout.Page,
+) -> Unit {
+  let mask = match (path.fill, path.stroke) {
+    (Some(GradientWithAlpha(_, _)), Some(_))
+    | (Some(_), Some(GradientWithAlpha(_, _))) => {
+      emit_path(
+        ops,
+        { ..path, stroke: None, },
+        state,
+        resources,
+        page,
+        model_page,
+      )
+      emit_path(
+        ops,
+        { ..path, fill: None, },
+        state,
+        resources,
+        page,
+        model_page,
+      )
+      return
+    }
+    (Some(GradientWithAlpha(g, alphas)), None) =>
+      resources.gradient_mask(g, alphas, state.ctm, state.alpha.0, model_page)
+    (None, Some(GradientWithAlpha(g, alphas))) =>
+      resources.gradient_mask(g, alphas, state.ctm, state.alpha.1, model_page)
+    _ => None
+  }
+  // Poppler rejects patterns under a transformation with a determinant
+  // below 1e-6. Scale the transformation and path inversely by a power of
+  // two. Both shadings still use the original space in state.ctm.
+  let shrunk = if uses_pattern(path) { shrink(state.ctm) } else { None }
+  let scoped = mask is Some(_) || shrunk is Some(_)
+  let state = if scoped {
+    ops.push(Op_q)
+    state.copy()
+  } else {
+    state
+  }
+  if mask is Some(number) {
+    page.gstates[number] = ()
+    ops.push(Op_gs(gstate_resource_name(number)))
+  }
+  let path = match shrunk {
+    Some(s) => {
+      ops.push(cm_op({ a: 1.0 / s, b: 0, c: 0, d: 1.0 / s, e: 0, f: 0, }))
+      scaled_path(path, s)
+    }
+    None => path
+  }
+  let fill = path.fill
+  let stroke = path.stroke
+  match fill {
+    Some(paint) => set_paint(ops, state, paint, stroke=false, resources, page)
+    None => ()
+  }
+  match stroke {
+    Some(paint) => {
+      set_paint(ops, state, paint, stroke=true, resources, page)
+      set_stroke_style(ops, state, path.stroke_style)
+    }
+    None => ()
+  }
+  emit_segments(ops, path.segments)
+  let even_odd = path.fill_rule is EvenOdd
+  ops.push(
+    match (fill, stroke) {
+      (Some(_), Some(_)) => if even_odd { Op_Bstar } else { Op_B }
+      (Some(_), None) => if even_odd { Op_fstar } else { Op_f }
+      (None, Some(_)) => Op_S
+      (None, None) => Op_n
+    },
+  )
+  if scoped {
+    ops.push(Op_Q)
+  }
+}
+
+///|
+/// Draw a graphic whose space's origin is at `(x_pt, y_pt)` on the page.
+/// Glyph runs go through `text`, which draws a run in PDF's y-up terms on a
+/// page of height 0 and records the font it used. Images go through
+/// `image` likewise.
 fn emit_graphic(
   ops : Array[@content.PdfContentOp],
   graphic : @pagelayout.GraphicItem,
-  page_height : Double,
+  model_page : @pagelayout.Page,
   resources : GraphicResources,
   page : PageGraphics,
   text~ : (@pagelayout.GlyphRun) -> Unit,
@@ -581,7 +692,7 @@ fn emit_graphic(
     c: 0,
     d: -1,
     e: graphic.x_pt,
-    f: page_height - graphic.y_pt,
+    f: model_page.height_pt - graphic.y_pt,
   }
   // the flip back to y-up that text and images are drawn in
   let upright = @pagelayout.Matrix::{ a: 1, b: 0, c: 0, d: -1, e: 0, f: 0, }
@@ -620,57 +731,12 @@ fn emit_graphic(
         ops.push(Op_n)
       }
       Alpha(fill, stroke) => {
+        state.alpha = (fill, stroke)
         let number = resources.gstate(fill, stroke)
         page.gstates[number] = ()
         ops.push(Op_gs(gstate_resource_name(number)))
       }
-      Path(path) => {
-        // Poppler will not paint a pattern where the transformation's
-        // determinant is below 1e-6 ("singular matrix"), so a path painted
-        // with a gradient where the transformation shrinks it that far is
-        // drawn under a transformation scaled up by a power of two, its
-        // numbers scaled down by as much (exactly). The pattern still comes
-        // from `state.ctm`, the space the gradient is in.
-        let shrunk = if uses_pattern(path) { shrink(state.ctm) } else { None }
-        let saved = state
-        let path = match shrunk {
-          Some(s) => {
-            state = state.copy()
-            ops.push(Op_q)
-            ops.push(cm_op({ a: 1.0 / s, b: 0, c: 0, d: 1.0 / s, e: 0, f: 0, }))
-            scaled_path(path, s)
-          }
-          None => path
-        }
-        let fill = path.fill
-        let stroke = path.stroke
-        match fill {
-          Some(paint) =>
-            set_paint(ops, state, paint, stroke=false, resources, page)
-          None => ()
-        }
-        match stroke {
-          Some(paint) => {
-            set_paint(ops, state, paint, stroke=true, resources, page)
-            set_stroke_style(ops, state, path.stroke_style)
-          }
-          None => ()
-        }
-        emit_segments(ops, path.segments)
-        let even_odd = path.fill_rule is EvenOdd
-        ops.push(
-          match (fill, stroke) {
-            (Some(_), Some(_)) => if even_odd { Op_Bstar } else { Op_B }
-            (Some(_), None) => if even_odd { Op_fstar } else { Op_f }
-            (None, Some(_)) => Op_S
-            (None, None) => Op_n
-          },
-        )
-        if shrunk is Some(_) {
-          ops.push(Op_Q)
-          state = saved
-        }
-      }
+      Path(path) => emit_path(ops, path, state, resources, page, model_page)
       Text(run) => {
         ops.push(Op_q)
         ops.push(cm_op(upright))

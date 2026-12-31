@@ -230,6 +230,10 @@ pub fn Gradient::degenerate_color(self : Gradient) -> Color? {
 pub(all) enum Paint {
   Solid(Color)
   GradientPaint(Gradient)
+  /// One opacity (0 to 1) for each stop, interpolated at the same offsets
+  /// as the colours and multiplied by the current fill or stroke alpha.
+  /// A gradient without extent uses its last stop's colour and opacity.
+  GradientWithAlpha(Gradient, Array[Double])
 }
 
 ///|

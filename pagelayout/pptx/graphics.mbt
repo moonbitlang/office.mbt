@@ -130,10 +130,8 @@ fn fill_color(
   match fill {
     NoFill => None
     SolidFill(source) => Some(color(context, source))
-    // A gradient or pattern is approximated by one of its own colors, so a
-    // dark background keeps its light text readable. The most opaque stop
-    // wins, so a fade from transparent still paints its visible end; a
-    // pattern is mostly its background color.
+    // For text and unsupported path gradients, keep a fade's most opaque
+    // stop in previews. This keeps light text on dark backgrounds readable.
     GradientFill(gradient) => {
       approximate(context, "gradient fill in \{context.part}")
       let mut best : (@pagelayout.Color, Double)? = None
@@ -166,24 +164,21 @@ fn is_finite(v : Double) -> Bool {
 fn paint_path(
   context : SlideContext,
   ops : Array[@pagelayout.GraphicOp],
+  box : PaintBox,
   segments : Array[@pagelayout.PathSegment],
   fill : @oxml.Fill?,
   stroke : @oxml.Stroke?,
 ) -> Unit raise {
   guard !segments.is_empty() else { return }
   let fill = match fill {
-    Some(fill) => fill_color(context, fill)
+    Some(fill) => path_paint(context, box, fill)
     None => None
   }
-  let stroke_color = match stroke {
-    Some(stroke) =>
-      match stroke.fill {
-        Some(fill) => fill_color(context, fill)
-        None => None
-      }
+  let stroke_paint = match stroke.bind(line => line.fill) {
+    Some(fill) => path_paint(context, box, fill)
     None => None
   }
-  if fill is None && stroke_color is None {
+  if fill is None && stroke_paint is None {
     return
   }
   let raw_width = stroke.bind(stroke => stroke.width).map(emu).unwrap_or(1.0)
@@ -250,14 +245,14 @@ fn paint_path(
   ops.push(
     Alpha(
       fill.map(pair => pair.1).unwrap_or(1.0),
-      stroke_color.map(pair => pair.1).unwrap_or(1.0),
+      stroke_paint.map(pair => pair.1).unwrap_or(1.0),
     ),
   )
   ops.push(
     Path({
       segments,
-      fill: fill.map(pair => Solid(pair.0)),
-      stroke: stroke_color.map(pair => Solid(pair.0)),
+      fill: fill.map(pair => pair.0),
+      stroke: stroke_paint.map(pair => pair.0),
       stroke_style: {
         width: stroke_width,
         cap,
@@ -272,24 +267,10 @@ fn paint_path(
 }
 
 ///|
-fn paint_rectangle(
-  context : SlideContext,
-  ops : Array[@pagelayout.GraphicOp],
-  x : Double,
-  y : Double,
-  width : Double,
-  height : Double,
-  fill : @oxml.Fill,
-  stroke : @oxml.Stroke?,
-) -> Unit raise {
-  paint_path(context, ops, [Rectangle(x, y, width, height)], Some(fill), stroke)
-}
-
-///|
 fn begin_transform(
   ops : Array[@pagelayout.GraphicOp],
   transform : @slide.Transform,
-) -> (Double, Double) {
+) -> PaintBox {
   let x = emu(transform.offset.x)
   let y = emu(transform.offset.y)
   let width = emu(transform.extent.cx)
@@ -312,7 +293,7 @@ fn begin_transform(
       f: y + height / 2.0 - sin * sx * width / 2.0 - cos * sy * height / 2.0,
     }),
   )
-  (width, height)
+  { width, height, rotated: radians != 0.0, }
 }
 
 ///|
@@ -1027,7 +1008,8 @@ fn draw_shape_content(
       guard shape.transform is Some(transform) else {
         raise InvalidPresentation("shape \{shape.id} has no position")
       }
-      let (width, height) = begin_transform(ops, transform)
+      let box = begin_transform(ops, transform)
+      let { width, height, .. } = box
       let subpaths : Array[
         (Array[@pagelayout.PathSegment], @slide.PathFillMode, Bool),
       ] = match shape.geometry {
@@ -1120,6 +1102,7 @@ fn draw_shape_content(
         paint_path(
           context,
           ops,
+          box,
           segments,
           effective_fill,
           if stroke_enabled {
@@ -1145,7 +1128,8 @@ fn draw_shape_content(
       guard picture.transform is Some(transform) else {
         raise InvalidPresentation("picture has no position")
       }
-      let (width, height) = begin_transform(ops, transform)
+      let box = begin_transform(ops, transform)
+      let { width, height, .. } = box
       let clip_segments : Array[@pagelayout.PathSegment] = match
         picture.geometry {
         None | Some(Preset(Rect, _)) => [Rectangle(0.0, 0.0, width, height)]
@@ -1206,14 +1190,14 @@ fn draw_shape_content(
         }),
       )
       ops.push(Restore)
-      paint_path(context, ops, clip_segments, None, picture.stroke)
+      paint_path(context, ops, box, clip_segments, None, picture.stroke)
       ops.push(Restore)
     }
     Group(group) => {
       guard group.transform is Some(transform) else {
         raise InvalidPresentation("group has no position")
       }
-      let (width, height) = begin_transform(ops, transform)
+      let { width, height, .. } = begin_transform(ops, transform)
       let origin = group.child_offset.unwrap_or({ x: Emu(0L), y: Emu(0L), })
       let extent = group.child_extent.unwrap_or(transform.extent)
       let sx = if emu(extent.cx) != 0 { width / emu(extent.cx) } else { 1.0 }
@@ -1251,7 +1235,8 @@ fn draw_shape_content(
       guard connector.transform is Some(transform) else {
         raise InvalidPresentation("connector \{connector.id} has no position")
       }
-      let (width, height) = begin_transform(ops, transform)
+      let box = begin_transform(ops, transform)
+      let { width, height, .. } = box
       let stroke = resolve_connector_stroke(context, connector)
       let subpaths = connector_subpaths(
         context,
@@ -1263,7 +1248,7 @@ fn draw_shape_content(
       for subpath in subpaths {
         let (segments, _, stroke_enabled) = subpath
         if stroke_enabled {
-          paint_path(context, ops, segments, None, stroke)
+          paint_path(context, ops, box, segments, None, stroke)
         }
       }
       ops.push(Restore)

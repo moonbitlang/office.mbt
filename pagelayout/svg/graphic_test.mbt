@@ -655,3 +655,41 @@ test "a gradient is written at its size, however small a part of it" {
   assert_eq(attribute(svg, "cx"), 50)
   assert_eq(attribute(svg, "r"), 1.0e-7)
 }
+
+///|
+test "stop opacity distinguishes gradients and multiplies path opacity" {
+  let gradient = @pagelayout.Gradient::{
+    ..degenerate_gradients[0],
+    shape: Linear(x1=0, y1=0, x2=10, y2=0),
+  }
+  let paint = @pagelayout.PathItem::{
+    segments: [Rectangle(0, 0, 10, 10)],
+    fill: Some(GradientWithAlpha(gradient, [0.0, 0.25, 1.0])),
+    fill_rule: NonZero,
+    stroke: Some(GradientWithAlpha(gradient, [1.0, 0.75, 0.0])),
+    stroke_style: @pagelayout.StrokeStyle::default(),
+  }
+  let model = text_graphic(_ => {
+    [
+      Alpha(0.5, 0.25),
+      Path(paint),
+      Path(paint),
+      Path({
+        ..paint,
+        fill: Some(GradientWithAlpha(degenerate_gradients[0], [1.0, 1.0, 0.25])),
+        stroke: Some(
+          GradientWithAlpha(degenerate_gradients[0], [1.0, 1.0, 0.75]),
+        ),
+      }),
+    ]
+  })
+  assert_true(model.validate().is_empty())
+  let svg = @svg.render_page(model, 0)
+  assert_eq(svg.split("<linearGradient").count() - 1, 2)
+  assert_true(svg.contains("stop-color=\"#ff0000\" stop-opacity=\"0.25\""))
+  assert_true(svg.contains("stop-color=\"#ff0000\" stop-opacity=\"0.75\""))
+  assert_true(svg.contains("fill-opacity=\"0.5\""))
+  assert_true(svg.contains("stroke-opacity=\"0.25\""))
+  assert_true(svg.contains("fill=\"#0000ff\" fill-opacity=\"0.125\""))
+  assert_true(svg.contains("stroke-opacity=\"0.1875\""))
+}

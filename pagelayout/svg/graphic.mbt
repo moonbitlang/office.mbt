@@ -488,8 +488,10 @@ fn paint_attr(
 ) -> String {
   match paint {
     Solid(color) => color.to_hex()
-    GradientPaint(g) if g.degenerate_color() is Some(color) => color.to_hex()
-    GradientPaint(g) => {
+    GradientPaint(g) | GradientWithAlpha(g, _) => {
+      if g.degenerate_color() is Some(color) {
+        return color.to_hex()
+      }
       // the definition after its id
       let def = StringBuilder()
       let transform = matrix_attr(g.transform)
@@ -521,8 +523,14 @@ fn paint_attr(
           continue
         }
         def.write_string(
-          "    <stop offset=\"\{num(stop.offset)}\" stop-color=\"\{stop.color.to_hex()}\"/>\n",
+          "    <stop offset=\"\{num(stop.offset)}\" stop-color=\"\{stop.color.to_hex()}\"",
         )
+        if paint is GradientWithAlpha(_, alphas) &&
+          alphas.get(i) is Some(a) &&
+          a != 1.0 {
+          def.write_string(" stop-opacity=\"\{num(a)}\"")
+        }
+        def.write_string("/>\n")
       }
       def.write_string("  </\{element}>\n")
       let def = def.to_string()
@@ -583,6 +591,17 @@ fn write_stroke_style(
 }
 
 ///|
+/// A gradient without extent has no SVG stops to carry its opacity.
+fn path_alpha(paint : @pagelayout.Paint?, alpha : Double) -> Double {
+  if paint is Some(GradientWithAlpha(g, alphas)) &&
+    g.degenerate_color() is Some(_) {
+    alpha * alphas.get(g.stops.length() - 1).unwrap_or(1.0)
+  } else {
+    alpha
+  }
+}
+
+///|
 /// A path as `<path>`, its fill and stroke `fill_alpha` and `stroke_alpha`
 /// opaque.
 fn emit_path(
@@ -592,6 +611,8 @@ fn emit_path(
   fill_alpha : Double,
   stroke_alpha : Double,
 ) -> Unit {
+  let fill_alpha = path_alpha(path.fill, fill_alpha)
+  let stroke_alpha = path_alpha(path.stroke, stroke_alpha)
   let fill = match path.fill {
     Some(paint) => paint_attr(sb, paint, defs)
     None => "none"
