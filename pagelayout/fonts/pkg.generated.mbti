@@ -62,6 +62,7 @@ pub fn FaceMetrics::has_char(Self, Int32) -> Bool
 pub fn FaceMetrics::kerning_pt(Self, Int32, Int32, Double) -> Double
 pub fn FaceMetrics::line_height_pt(Self, Double) -> Double
 pub fn FaceMetrics::new(family~ : String, bold? : Bool, italic? : Bool, units_per_em~ : Int32, ascender~ : Int32, descender~ : Int32, line_gap~ : Int32, advances~ : Array[Int32], cmap~ : Map[Int32, Int32]) -> Self raise FaceMetricsError
+pub fn FaceMetrics::strikeout_metrics_pt(Self, Double) -> (Double, Double)
 pub fn FaceMetrics::typographic_descent_pt(Self, Double) -> Double
 pub fn FaceMetrics::typographic_line_height_pt(Self, Double) -> Double
 pub fn FaceMetrics::underline_offset_pt(Self, Double) -> Double
