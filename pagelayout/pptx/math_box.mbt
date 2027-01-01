@@ -86,7 +86,18 @@ fn MathBox::draw(
     let x = left + dx
     let y = baseline + dy
     match piece {
-      Glyphs(run) => draw_measured_run(context, ops, run, x, y)
+      // A fallback without native math variants fits fences, large
+      // operators and nested scripts by scaling the glyphs to their boxes.
+      // Only native math variants use the print em like ordinary text.
+      Glyphs(run) =>
+        draw_measured_run(
+          context,
+          ops,
+          run,
+          x,
+          y,
+          preserve_size=run.style.math_role == Ordinary,
+        )
       Rule((color, alpha), width, thickness) => {
         ops.push(Alpha(alpha, alpha))
         ops.push(

@@ -5,6 +5,12 @@ shared `PageModel`. It preserves slide order and leaves the input archive
 unchanged. Pass the returned `fonts` catalog to the SVG and PDF renderers to
 draw the faces used for measurement.
 
+For PowerPoint-style PDF output, set `pdf_text_sizes=true`. The CLI sets
+this option when exporting a PPTX to PDF. It rounds the painted text size to
+whole points after measuring the lines, preserving advances, line breaks and
+decorations. Fallback equation glyphs keep the size of their computed boxes.
+Preview and standalone SVG output keep fractional sizes.
+
 ## Font selection
 
 Register local fonts before layout. Embedded EOT (uncompressed, XOR-obfuscated
@@ -75,7 +81,9 @@ Shapes, strokes and backgrounds support linear gradients and circular
 gradients with a point focus. SVG and PDF retain each stop's colour and
 opacity. Custom paths on the same shape share a gradient coordinate system.
 Common horizontal, vertical, diagonal and crossed hatches render as clipped
-vector strokes.
+vector strokes. Light diagonal fills use a shared square grid. SVG repeats
+crisp cells, and PDF uses an interpolated tile for opaque, page-aligned
+patterns. Translucent or transformed patterns retain the PDF vector strokes.
 
 An internal `asvg:svgBlip` can supply a static vector picture. The reader
 fits the viewBox to the intrinsic viewport before applying the picture's

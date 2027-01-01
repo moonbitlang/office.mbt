@@ -170,6 +170,14 @@ test "PPTX Typst double integral keeps nested scripts and hidden limits" {
   debug_inspect(layout.model.validate(), content="[]")
   let runs = text_runs(layout.model, 0)
   inspect(runs.map(r => r.text).join(""), content="∬ℝ2e−(x2)")
+  // These cuts include a stretched fence and a second script level.
+  // Their measured extents must survive the PDF body-text size policy.
+  let pdf = layout_presentation(
+    equation_deck(expression),
+    allow_bundled_fallbacks=true,
+    pdf_text_sizes=true,
+  )
+  assert_eq(text_runs(pdf.model, 0), runs)
   guard runs is [op, domain, dim, base, _, _, x, power, _] else {
     fail("missing double integral or nested superscripts")
   }

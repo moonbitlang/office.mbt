@@ -16,6 +16,7 @@ async fn office_pptx_layout(
   source : OfficeReadPackage,
   matches : @argparse.Matches,
   preview~ : Bool = false,
+  pdf_text_sizes~ : Bool = false,
 ) -> OfficePptxLayout {
   let fonts = @layout_fonts.FontRegistry::new()
   let fallback : Map[String, Array[String]] = Map([])
@@ -98,6 +99,7 @@ async fn office_pptx_layout(
     font_fallbacks=fallback,
     allow_bundled_fallbacks=true,
     skip_unsupported=preview,
+    pdf_text_sizes~,
   ) catch {
     error =>
       raise CliFailure(

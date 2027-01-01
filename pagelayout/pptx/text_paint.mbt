@@ -6,12 +6,21 @@ fn draw_measured_run(
   run : MeasuredRun,
   x : Double,
   baseline : Double,
+  preserve_size~ : Bool = false,
 ) -> Unit raise {
   let style = run.style
   let source = style.source
+  // PowerPoint's PDF text matrix uses a whole point em. Snap only the
+  // displayed size, after line breaks, script offsets and advances are
+  // known. A sub-point size must never round to an invisible glyph.
+  let size_pt = if context.pdf_text_sizes && !preserve_size && style.size >= 1 {
+    style.size.round()
+  } else {
+    style.size
+  }
   let glyphs = @pagelayout.GlyphRun::{
     font: context.model.add_font(style.font),
-    size_pt: style.size,
+    size_pt,
     x_pt: x,
     baseline_pt: baseline,
     text: run.text,

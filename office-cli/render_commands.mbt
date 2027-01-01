@@ -519,7 +519,10 @@ async fn run_render(matches : @argparse.Matches) -> Unit {
   // rendering a blank page, and beats a generic parse failure that reads like
   // the workbook is broken.
   let presentation = match source.format {
-    Pptx => Some(office_pptx_layout(source, matches))
+    Pptx =>
+      Some(
+        office_pptx_layout(source, matches, pdf_text_sizes=backend is RenderPdf),
+      )
     Docx => None
     Xlsx =>
       raise CliFailure(

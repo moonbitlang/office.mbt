@@ -338,3 +338,32 @@ test "a supplied symbol face contributes the marker advance without enlarging th
   assert_eq(runs[3].width_pt(), 13.5)
   assert_eq((runs[1].baseline_pt, runs[2].baseline_pt), (17.0, 38.0))
 }
+
+///|
+test "PowerPoint PDF rounds the painted em without moving the measured text or its rules" {
+  let body =
+    #|<p:txBody><a:bodyPr/><a:p>
+    #|<a:r><a:rPr sz="1520" u="sng" strike="sngStrike" spc="-30"><a:latin typeface="Probe"/></a:rPr>
+    #|<a:t>ABA</a:t></a:r>
+    #|<a:r><a:rPr sz="1060"><a:latin typeface="Probe"/></a:rPr><a:t>BA</a:t></a:r></a:p></p:txBody>
+  let screen = text_feature_slide(body)
+  let print = layout_presentation(
+    source_package([source_slide(source_shape(body))], [0]),
+    fonts=probe_fonts(),
+    allow_bundled_fallbacks=true,
+    pdf_text_sizes=true,
+  )
+  let before = text_runs(screen.model, 0)
+  let after = text_runs(print.model, 0)
+  assert_eq(before.map(r => r.size_pt), [15.2, 10.6])
+  assert_eq(after.map(r => r.size_pt), [15.0, 11.0])
+  for i, run in after {
+    assert_eq({ ..run, size_pt: before[i].size_pt, }, before[i])
+  }
+  let paths = fn(model : @pagelayout.PageModel) {
+    graphic_ops(model, 0).filter(op => op is Path(_))
+  }
+  let decoration = paths(screen.model)
+  assert_true(decoration.length() >= 2)
+  assert_eq(paths(print.model), decoration)
+}
