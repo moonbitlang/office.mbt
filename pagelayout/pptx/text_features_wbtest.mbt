@@ -157,6 +157,21 @@ test "Gothic letters and an unsupported geometric marker use drawable fallback f
 }
 
 ///|
+test "Gothic fallback keeps the historic advance grid between narrow and wide letters" {
+  let body =
+    #|<p:txBody><a:bodyPr wrap="none"/><a:p>
+    #|<a:r><a:rPr sz="1000"><a:latin typeface="Probe"/></a:rPr><a:t>𐌲𐌿𐍄𐌹𐍃𐌺</a:t></a:r></a:p></p:txBody>
+  let result = text_feature_slide(body)
+  guard text_runs(result.model, 0) is [run] else { fail("split Gothic word") }
+  // The low surrogate must not advance the cursor a second time.
+  assert_eq(run.advances_pt, [
+    5.75, 0, 6.875, 0, 5.875, 0, 2.5, 0, 5.125, 0, 6.0, 0,
+  ])
+  let svg = @svg.render_page(result.model, 0, fonts=result.fonts)
+  assert_true(svg.contains("src:local('SegoeUIHistoric'),url(data:font/"))
+}
+
+///|
 test "slide field uses the authored firstSlideNum even when the cached value is stale" {
   let body =
     #|<p:txBody><a:bodyPr/><a:p><a:fld id="{B8A9874E-D38D-4C11-A58E-8754A059218E}" type="slidenum"><a:rPr/><a:t>1</a:t></a:fld></a:p></p:txBody>

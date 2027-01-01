@@ -12,6 +12,7 @@ All sources are SIL OFL 1.1. See pagelayout/fonts/LICENSES/.
 
 import hashlib
 import io
+import math
 import sys
 from pathlib import Path
 
@@ -48,8 +49,70 @@ def trim(font: TTFont, points: list[int]) -> None:
     sub.subset(font)
 
 
+def lighten_gothic(glyph, narrow_join: bool) -> None:
+    """Restore the stroke contrast lost when fitting the Gothic capitals."""
+    # Offsets are in thousandths of the em of the pinned Noto face. Its
+    # control polygons wind clockwise outside, counterclockwise in holes.
+    # Inset toward the filled side and limit miters at acute corners.
+    def normal(p, q):
+        dx, dy = q[0] - p[0], q[1] - p[1]
+        length = math.hypot(dx, dy)
+        return dy / length, -dx / length
+
+    xcut, ycut = (4, 5) if narrow_join else (9, 16)
+    start = 0
+    coords = glyph.coordinates
+    for end in glyph.endPtsOfContours:
+        points = coords[start:end + 1]
+        for i, p in enumerate(points):
+            ax, ay = normal(points[i - 1], p)
+            bx, by = normal(p, points[(i + 1) % len(points)])
+            scale = 1 / max(0.6, 1 + ax * bx + ay * by)
+            coords[start + i] = (p[0] + xcut * (ax + bx) * scale,
+                                 p[1] + ycut * (ay + by) * scale)
+        start = end + 1
+    coords.translate((0, -ycut))
+    coords.scale((1, 700 / (700 - 2 * ycut)))
+
+
 def gothic_face(directory: Path) -> None:
     font = source(directory, "NotoSansGothic-Regular")
+    # Gothic is usually a script fallback on a Latin run. Match the
+    # historic face's advance classes on Office's 10 pt, 1/8 pt grid.
+    # One cell is 1/80 em. Keep the outlines and ascenders from Noto.
+    assert font["head"].unitsPerEm == 1000
+    cmap = font.getBestCmap()
+    classes = {
+        20: "𐌹", 41: "𐍃", 44: "𐍆", 46: "𐌱𐌲", 47: "𐍄𐍊", 48: "𐌺𐍂",
+        50: "𐌰𐌶𐌻", 53: "𐍅", 54: "𐌳𐍇", 55: "𐌴𐌵𐌷𐌾𐌿𐍀𐍁",
+        56: "𐌼𐌽", 62: "𐍈𐍉", 64: "𐌸",
+    }
+    assert sorted(map(ord, "".join(classes.values()))) == list(range(0x10330, 0x1034B))
+    for cells, letters in classes.items():
+        advance = round(cells * 1000 / 80)
+        for ch in letters:
+            name = cmap[ord(ch)]
+            glyph = font["glyf"][name]
+            assert not glyph.isComposite()
+            # Retain the diagonal overhangs and keep thin stems from being
+            # stretched disproportionately in their new cells.
+            width = glyph.xMax - glyph.xMin
+            bearing = 25 if ch in "𐌰𐌳𐌶𐌺𐌻𐍂𐍅" else 40
+            sx = min(1.2, (advance - 2 * bearing) / width)
+            x = (advance - width * sx) / 2
+            if ch in "𐌰𐌳𐌺𐌻𐍂":
+                x += 16
+            sy = 1 if glyph.yMax > 800 else 700 / 646
+            glyph.coordinates.translate((-glyph.xMin, 0))
+            glyph.coordinates.scale((sx, sy))
+            glyph.coordinates.translate((x, 0))
+            # The gap at the diagonal join of these three letters only
+            # allows a small inset without crossing the opposite contour.
+            lighten_gothic(glyph, narrow_join=ch in "𐌰𐌺𐍂")
+            glyph.coordinates.toInt()
+            glyph.recalcBounds(font["glyf"])
+            font["hmtx"][name] = (advance, glyph.xMin)
+    font["OS/2"].sCapHeight = 700
     trim(font, [0x20, *range(0x10330, 0x10350)])
     emit(font, "gothic", "Pagelayout Gothic", "Regular")
 

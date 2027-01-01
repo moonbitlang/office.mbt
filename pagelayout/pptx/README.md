@@ -26,7 +26,9 @@ A registered face keeps its own proportions. An explicit fallback chain
 takes precedence.
 For the built-in Georgia substitution, SVG also tries the installed
 Georgia face of the right weight and slant before the embedded Gelasio subset.
-The computed glyph positions and line breaks stay fixed.
+For missing Gothic letters, SVG tries Segoe UI Historic before the bundled
+Noto Sans Gothic subset. The subset uses a matching advance grid and cap
+height. The computed glyph positions and line breaks stay fixed.
 
 For a registered `Cambria Math` TrueType face supporting subsetting, the
 renderer reads OpenType MATH for display integrals, variable-height fences,

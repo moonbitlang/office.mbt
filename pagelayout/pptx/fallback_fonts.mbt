@@ -111,7 +111,8 @@ fn PresentationFonts::supplement(
   // A CSS local() source is face-specific. Keep the supplement embedded
   // for browsers without the installed face and for offline PDF output.
   let (chunks, local_name) = match (family, bold, italic) {
-    (GothicSymbols, false, false) => (gothic_outline_armoured(), None)
+    (GothicSymbols, false, false) =>
+      (gothic_outline_armoured(), Some("SegoeUIHistoric"))
     (TextMarkers, false, false) =>
       (markers_outline_armoured(), Some("SegoeUISymbol"))
     (MathSymbols, false, false) => (math_outline_armoured(), None)
