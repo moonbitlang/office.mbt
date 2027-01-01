@@ -30,6 +30,13 @@ families over Noto Sans SC. PDF and browsers supporting CSS cap-height
 adjustment also match the Calibri capital height when substituting Carlito.
 A registered face keeps its own proportions. An explicit fallback chain
 takes precedence.
+
+For Klee text, a registered [Klee One](https://github.com/fontworks-fonts/Klee)
+face is preferred over Noto Sans SC when standard replacements are enabled.
+Register it under its own family name, `Klee One`, or supply it in the CLI
+font manifest. SVG can also use an installed Klee One when Klee is absent.
+The renderer does not download fonts.
+
 For the built-in Georgia substitution, SVG also tries the installed
 Georgia face of the right weight and slant before the embedded Gelasio subset.
 For missing Gothic letters, SVG tries Segoe UI Historic before the bundled

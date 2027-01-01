@@ -437,7 +437,11 @@ test "local CJK families can precede the bundled face but never override an expl
     let bytes = source_package([source_slide(source_shape(body))], [0])
     let implicit = layout_presentation(bytes, allow_bundled_fallbacks=true)
     let svg = @svg.render_page(implicit.model, 0, fonts=implicit.fonts)
-    let names = if family == "簡宋" { "簡宋, SimSong" } else { family }
+    let names = match family {
+      "簡宋" => "簡宋, SimSong"
+      "Klee" => "Klee, Klee One"
+      _ => family
+    }
     assert_true(svg.contains("font-family=\"\{names}, Noto Sans SC\""))
     assert_eq(
       implicit.model.fonts[text_runs(implicit.model, 0)[0].font].family,
@@ -550,4 +554,33 @@ test "the Calibri cap-height adjustment leaves a supplied face at its authored s
   let svg = @svg.render_page(result.model, 0, fonts=result.fonts)
   assert_true(svg.contains("font-size=\"20\""))
   assert_false(svg.contains("font-size-adjust"))
+}
+
+///|
+test "Klee can use registered Klee One after an exact face and user fallbacks" {
+  let body =
+    #|<p:txBody><a:bodyPr/><a:p><a:r><a:rPr><a:ea typeface="Klee"/></a:rPr>
+    #|<a:t>中</a:t></a:r></a:p></p:txBody>
+  let bytes = source_package([source_slide(source_shape(body))], [0])
+  fn selected(
+    exact : Bool,
+    chain : Map[String, Array[String]],
+  ) -> String raise {
+    let fonts = @fonts.FontRegistry::new()
+    fonts.register("Klee One", @testfonts.probe_ttf()) |> ignore
+    fonts.register("Custom", @testfonts.probe_ttf()) |> ignore
+    if exact {
+      fonts.register("Klee", @testfonts.probe_ttf()) |> ignore
+    }
+    let result = layout_presentation(
+      bytes,
+      fonts~,
+      font_fallbacks=chain,
+      allow_bundled_fallbacks=true,
+    )
+    result.model.fonts[text_runs(result.model, 0)[0].font].family
+  }
+  assert_eq(selected(false, {}), "Klee One")
+  assert_eq(selected(false, { "Klee": ["Custom"] }), "Custom")
+  assert_eq(selected(true, { "Klee": ["Custom"] }), "Klee")
 }

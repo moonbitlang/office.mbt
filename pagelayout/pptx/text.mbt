@@ -226,6 +226,12 @@ fn text_style(
       })
     primary_family = match fallback {
       Some(family) => family
+      // Fontworks' Klee One retains Klee's full-width ideographs. Use an
+      // available program for both measurement and embedding, with the
+      // same glyph fallback checks as any caller-selected family.
+      None if context.allow_bundled_fallbacks &&
+        family.to_lower() == "klee" &&
+        fonts.is_registered("Klee One") => "Klee One"
       None if context.allow_bundled_fallbacks => {
         substitute_math = role != Ordinary &&
           family.to_lower().has_suffix("math")

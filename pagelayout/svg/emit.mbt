@@ -142,6 +142,8 @@ fn emit_text(
     // browsers expose only its English name in the CSS font list.
     if font.family == "簡宋" {
       sb.write_string(", SimSong")
+    } else if !supplied && font.family.to_lower() == "klee" {
+      sb.write_string(", Klee One")
     }
     sb.write_string(", " + fallback)
   }
