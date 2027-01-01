@@ -72,11 +72,14 @@ fn measure_label(
   ink~ : @pagelayout.Color = @pagelayout.black,
   family~ : String = "+mn-lt",
   bold~ : Bool = false,
+  outline? : @oxml.Stroke,
+  kern~ : Bool = false,
 ) -> VectorLabel raise {
   let props = @slide.RunProperties::default()
     .with_font(family)
     .with_font_size(Pt(size))
     .with_color(@units.RgbColor::new(ink.r, ink.g, ink.b))
+  let props = { ..props, outline, }
   let runs = measure_runs(
     context,
     if bold {
@@ -85,6 +88,7 @@ fn measure_label(
       props
     },
     text,
+    kern~,
   )
   let mut width = 0.0
   for run in runs {

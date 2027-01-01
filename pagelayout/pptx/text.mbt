@@ -444,9 +444,7 @@ fn append_text(
         previous_style.size == style.size &&
         style.kerning_enabled() &&
         previous_style.kerning_enabled() {
-        let adjustment = (style.face.kerning_pt(previous, code, style.size) *
-          100).round() /
-          100
+        let adjustment = style.pair_adjustment(previous, code)
         advances[previous_index] += adjustment
         let previous_end = previous_index +
           (if previous > 0xffff { 1 } else { 0 })
@@ -1165,6 +1163,7 @@ fn measure_runs(
   source : @slide.RunProperties,
   text : String,
   role~ : TextRole = Ordinary,
+  kern~ : Bool = false,
 ) -> Array[MeasuredRun] raise {
   let runs : Array[MeasuredRun] = []
   let mut active_style : TextStyle? = None
@@ -1182,6 +1181,7 @@ fn measure_runs(
     active_text = StringBuilder()
     active_advances = []
   }
+  let mut previous = 0
   let mut i = 0
   while i < text.length() {
     let ch = text.get_char(i).unwrap()
@@ -1220,6 +1220,12 @@ fn measure_runs(
         resolved
       }
     }
+    if kern && style.kerning_enabled() && !active_advances.is_empty() {
+      let index = active_advances.length() -
+        (if previous > 0xffff { 2 } else { 1 })
+      active_advances[index] += style.pair_adjustment(previous, code)
+    }
+    previous = code
     active_text.write_char(ch)
     let raw_advance = style.face.advance_pt(code, style.size)
     let measured = if missing && is_wide_missing_symbol(code) {
@@ -1289,6 +1295,15 @@ fn pptx_break_at(
     apply_default_kinsoku=language.has_prefix("ja") || language.has_prefix("zh"),
   ) ||
   dash_break
+}
+
+///|
+fn TextStyle::pair_adjustment(
+  self : TextStyle,
+  previous : Int32,
+  code : Int32,
+) -> Double {
+  (self.face.kerning_pt(previous, code, self.size) * 100).round() / 100
 }
 
 ///|

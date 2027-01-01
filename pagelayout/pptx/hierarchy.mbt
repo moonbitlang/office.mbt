@@ -3,11 +3,112 @@
 /// Transition and presentation points in a diagram are not employees.
 priv struct HierarchyNode {
   text : String
-  fill : @pagelayout.Color
-  ink : @pagelayout.Color
+  shape : @xml.XmlElement?
+  props : @xml.XmlElement?
   children : Array[(Int32, String)]
   mut center : Double
   mut level : Int32
+}
+
+///|
+priv struct HierarchyStyle {
+  fill : @oxml.Fill
+  line : @oxml.Stroke?
+  ink : @pagelayout.Color
+  outline : @oxml.Stroke?
+}
+
+///|
+fn hierarchy_style(
+  context : SlideContext,
+  colors : @xml.XmlElement?,
+  quick : @xml.XmlElement?,
+  name : String,
+) -> HierarchyStyle raise {
+  fn label(part : @xml.XmlElement?) -> @xml.XmlElement? {
+    part.bind(xml => {
+      element_children(xml)
+      .iter()
+      .find_first(el => {
+        el.name.local_name == "styleLbl" && attribute(el, "name") == Some(name)
+      })
+    })
+  }
+  let scheme = label(colors)
+  fn first(list : String) -> @oxml.Color? raise {
+    let entry = scheme
+      .bind(el => child(el, list))
+      .bind(el => element_children(el).get(0))
+    match entry {
+      Some(c) => Some(read_style_color(c))
+      None => None
+    }
+  }
+  let bg = first("fillClrLst").unwrap_or(
+    if context.theme is Some(_) {
+      @oxml.Color::scheme(Accent1)
+    } else {
+      @oxml.Color::srgb(@units.RgbColor::new(91, 155, 213))
+    },
+  )
+  let fg = drawing_color(context, scheme.bind(s => child(s, "txFillClrLst")), {
+    r: 255,
+    g: 255,
+    b: 255,
+  })
+  // The quick style selects a theme line, the color style supplies phClr.
+  // The glyph outline has its own color list, independent of the box.
+  let border = first("linClrLst")
+  let reference = label(quick)
+    .bind(el => child(el, "style"))
+    .bind(el => child(el, "lnRef"))
+  let fallback = border.map(c => solid_line(c, 12700L))
+  let line = if reference is Some(entry) {
+    if read_style_reference(entry) is Some((index, placeholder)) {
+      let style = try
+        theme_style(
+          context,
+          "lnStyleLst",
+          index,
+          merge_option(border, placeholder),
+        )
+      catch {
+        InvalidPresentation(_) => None
+        error => raise error
+      } noraise {
+        el => Some(el)
+      }
+      match style {
+        Some(el) => Some(read_style_line(el))
+        None => fallback
+      }
+    } else {
+      None
+    }
+  } else {
+    fallback
+  }
+  {
+    fill: SolidFill(bg),
+    ink: fg,
+    line,
+    outline: first("txLinClrLst").map(c => solid_line(c, 12700L)),
+  }
+}
+
+///|
+fn hierarchy_line(
+  props : @xml.XmlElement?,
+  inherited : @oxml.Stroke?,
+) -> @oxml.Stroke? raise {
+  guard props.bind(el => child(el, "ln")) is Some(line) else {
+    return inherited
+  }
+  let own = read_style_line(line)
+  match inherited {
+    Some(base) => Some(merge_stroke(Some(own), base))
+    None => Some(own)
+  }
 }
 
 ///|
@@ -30,28 +131,16 @@ fn draw_hierarchy(
     layout.has_suffix("/layout/orgChart1") else {
     return false
   }
-  let scheme = attribute(ids, "cs")
+  let colors = attribute(ids, "cs")
     .bind(id => preview_xml(context, context.part, id, @opc.rt_diagram_colors))
-    .bind(pair => {
-      element_children(pair.1)
-      .iter()
-      .find_first(el => attribute(el, "name") == Some("node0"))
+    .map(pair => pair.1)
+  let quick = attribute(ids, "qs")
+    .bind(id => {
+      preview_xml(context, context.part, id, @opc.rt_diagram_quick_style)
     })
-  let default_bg = if context.theme is Some(_) {
-    color(context, @oxml.Color::scheme(Accent1)).0
-  } else {
-    { r: 91, g: 155, b: 213, }
-  }
-  let bg = drawing_color(
-    context,
-    scheme.bind(s => child(s, "fillClrLst")),
-    default_bg,
-  )
-  let fg = drawing_color(context, scheme.bind(s => child(s, "txFillClrLst")), {
-    r: 255,
-    g: 255,
-    b: 255,
-  })
+    .map(pair => pair.1)
+  let root_style = hierarchy_style(context, colors, quick, "node0")
+  let child_style = hierarchy_style(context, colors, quick, "node1")
   let nodes : Map[String, HierarchyNode] = Map([])
   for pt in element_children(points) {
     let kind = attribute(pt, "type").unwrap_or("node")
@@ -69,19 +158,13 @@ fn draw_hierarchy(
     }
     let text = child(pt, "t")
     let label = text.map(el => drawing_text(el)).unwrap_or("")
-    let text_fill = text
-      .bind(t => child(t, "p"))
-      .bind(p => child(p, "r"))
-      .bind(r => child(r, "rPr"))
-      .bind(p => child(p, "solidFill"))
     nodes[id] = {
       text: label,
-      fill: drawing_color(
-        context,
-        child(pt, "spPr").bind(p => child(p, "solidFill")),
-        bg,
-      ),
-      ink: drawing_color(context, text_fill, fg),
+      shape: child(pt, "spPr"),
+      props: text
+      .bind(t => child(t, "p"))
+      .bind(p => child(p, "r"))
+      .bind(r => child(r, "rPr")),
       children: [],
       center: 0,
       level: 0,
@@ -157,7 +240,6 @@ fn draw_hierarchy(
   fn y(node : HierarchyNode) -> Double {
     top + node.level.to_double() * (h + gap)
   }
-  let line = @pagelayout.Color::{ r: 105, g: 105, b: 105, }
   for _, parent in nodes {
     if parent.children.is_empty() {
       continue
@@ -173,27 +255,51 @@ fn draw_hierarchy(
       paths.push(LineTo(x(node), bend))
       paths.push(LineTo(x(node), y(node)))
     }
-    vector_path(ops, paths, stroke=line, thickness=1.5)
+    vector_path(ops, paths, stroke=@pagelayout.black)
   }
   let outline = round_rect_segments(context, w, h, [], 0)
+  let node_box = PaintBox::{ width: w, height: h, rotated: false, }
   for _, node in nodes {
     ops.push(Save)
     ops.push(
       Transform({ ..@pagelayout.identity, e: x(node) - w / 2, f: y(node), }),
     )
-    vector_path(ops, outline, fill=node.fill)
-    let size = @cmp.minimum(
-      44.0,
-      h * (if node.level == 0 { 0.375 } else { 0.45 }),
-    )
-    vector_label(
+    let style = if node.level == 0 { root_style } else { child_style }
+    let fill = if node.shape.bind(el => child(el, "solidFill")) is Some(solid) {
+      read_style_fill(solid)
+    } else if node.shape.bind(el => child(el, "noFill")) is Some(_) {
+      NoFill
+    } else {
+      style.fill
+    }
+    paint_path(
       context,
       ops,
-      node.text,
+      node_box,
+      outline,
+      Some(fill),
+      hierarchy_line(node.shape, style.line),
+    )
+    let ink = drawing_color(
+      context,
+      node.props.bind(p => child(p, "solidFill")),
+      style.ink,
+    )
+    let fitted = h * (if node.level == 0 { 0.375 } else { 0.45 })
+    let size = @cmp.minimum(
+      44.0,
+      if fitted >= 1 {
+        fitted.round()
+      } else {
+        fitted
+      },
+    )
+    let outline = hierarchy_line(node.props, style.outline)
+    measure_label(context, node.text, size, ink~, outline?, kern=true).draw(
+      context,
+      ops,
       w / 2,
-      h / 2 + size * 0.31,
-      size,
-      node.ink,
+      h / 2 + size * 0.29,
       anchor=0.5,
       max_width=w * 0.94,
     )
