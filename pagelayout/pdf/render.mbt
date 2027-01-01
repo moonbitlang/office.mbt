@@ -326,7 +326,6 @@ fn emit_rect(
 fn pdf_face(spec : @pagelayout.FontSpec, options : RenderOptions) -> PdfFace {
   let fonts = options.fonts
   let family = fonts.resolve_family(spec.family)
-  let mut height_scale = 1.0
   let (metrics, program, cff, standard) = match
     fonts.registered_face(family, bold=spec.bold, italic=spec.italic) {
     Some(registered) => {
@@ -349,19 +348,20 @@ fn pdf_face(spec : @pagelayout.FontSpec, options : RenderOptions) -> PdfFace {
         bold=metrics.bold,
         italic=metrics.italic,
       )
-      // A single text matrix scales the outlines at their baseline. Do
-      // this only for a bundled substitute, never for a registered face.
-      if metrics.family == "Carlito" &&
-        @fontmatch.cap_height(spec) is Some(target) &&
-        program is Some(sfnt) &&
-        os2_int16(sfnt, 88, version=2) is Some(cap) &&
-        cap > 0 {
-        height_scale = target *
-          metrics.units_per_em.to_double() /
-          cap.to_double()
-      }
       (metrics, program, None, None)
     }
+  }
+  // The CLI also registers the bundled program for offline output. Use
+  // the resolved family to recognise a substitution in either path. A
+  // program registered under the authored name keeps its own proportions.
+  let height_scale = if metrics.family == "Carlito" &&
+    @fontmatch.cap_height(spec) is Some(target) &&
+    program is Some(sfnt) &&
+    os2_int16(sfnt, 88, version=2) is Some(cap) &&
+    cap > 0 {
+    target * metrics.units_per_em.to_double() / cap.to_double()
+  } else {
+    1.0
   }
   {
     spec,

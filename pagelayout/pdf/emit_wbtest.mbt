@@ -155,3 +155,48 @@ test "Calibri substitution matches cap height without changing origins or horizo
     }
   }
 }
+
+///|
+test "offline presentation PDFs distinguish a preloaded substitute from an authored face" {
+  guard @fontoutlines.browser_sfnt("Carlito", codepoints=[65]) is Some(program) else {
+    fail("missing offline font")
+  }
+  let model = @pagelayout.PageModel::new()
+  let font = model.add_font({ family: "Calibri", bold: false, italic: false, })
+  model.pages.push({
+    width_pt: 100,
+    height_pt: 100,
+    items: [
+      Text({
+        font,
+        text: "A",
+        size_pt: 12,
+        advances_pt: [8],
+        x_pt: 13,
+        baseline_pt: 21,
+        color: @pagelayout.black,
+      }),
+    ],
+  })
+  // pptx_offline_fonts registers a bundled program under its physical
+  // family. Loading the same bytes under the authored name is an override.
+  for (family, ratio) in [("Carlito", 1294.0 / 1314), ("Calibri", 1.0)] {
+    let fonts = @fonts.FontRegistry::new()
+    fonts.register(family, program) |> ignore
+    let data = render_pdf(model, options=RenderOptions::new(fonts~))
+    let doc = @pdflite.pdf_read_document_from_bytes(data)
+    let page = doc.pages_of_pagetree()[0]
+    let ops = doc.parse_content_ops(page.content)
+    let mut count = 0
+    for op in ops {
+      if op is Op_Tm(matrix) {
+        count += 1
+        assert_eq(matrix.a, 1)
+        assert_eq(matrix.e, 13)
+        assert_eq(matrix.f, 79)
+        assert_true((matrix.d - ratio).abs() < 0.0001)
+      }
+    }
+    assert_eq(count, 1)
+  }
+}
