@@ -95,6 +95,7 @@ priv struct PreviewCounts {
 
 ///|
 priv struct SlideContext {
+  pattern_offset : (Double, Double)
   pkg : @opc.Package
   part : String
   fonts : PresentationFonts
@@ -453,6 +454,7 @@ pub fn layout_presentation(
         }
     }
     let context = SlideContext::{
+      pattern_offset: (0, 0),
       pkg,
       part,
       fonts,

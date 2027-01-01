@@ -49,7 +49,7 @@ fn draw_measured_run(
     ops.push(ClipText(glyphs))
     ops.push(Transform({ ..@pagelayout.identity, e: x, f: baseline - ascent, }))
     paint_path(
-      context,
+      context.translated(x, baseline - ascent),
       ops,
       box,
       [Rectangle(-pad, -pad, box.width + pad * 2, height + pad * 2)],

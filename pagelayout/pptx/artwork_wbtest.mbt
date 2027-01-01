@@ -218,3 +218,56 @@ test "a glow uses one selectable run, its own opacity and the original colour" {
   )
   assert_eq(svg.split(">AB</text>").count(), 2)
 }
+
+///|
+test "light diagonals keep their slide grid across fractional shape offsets" {
+  fn pattern(id : Int32, preset : String, x : Int32, y : Int32) -> String {
+    let fill =
+      $|<a:pattFill prst="\{preset}"><a:fgClr><a:srgbClr val="00FFFF"><a:alpha val="75000"/></a:srgbClr></a:fgClr>
+      $|<a:bgClr><a:srgbClr val="0000FF"><a:alpha val="25000"/></a:srgbClr></a:bgClr></a:pattFill>
+    source_shape("", id~, fill~).replace(
+      old="<a:off x=\"0\" y=\"0\"",
+      new="<a:off x=\"\{x}\" y=\"\{y}\"",
+    )
+  }
+  let shapes = pattern(1, "ltDnDiag", 0, 0) +
+    pattern(2, "ltDnDiag", 19050, 28575) +
+    pattern(3, "ltUpDiag", 19050, 28575)
+  let layout = layout_presentation(source_package([source_slide(shapes)], [0]))
+  let ops = graphic_ops(layout.model, 0)
+  assert_true(balanced(ops) && layout.model.validate().is_empty())
+  assert_eq(ops.filter(op => op is Alpha(0.25, 0.75)).length(), 3)
+  let tiles = ops.filter_map(op => {
+    match op {
+      Path({ stroke: Some(Solid(c)), segments, stroke_style, .. }) if c.to_hex() ==
+        "#00ffff" => Some((segments, stroke_style))
+      _ => None
+    }
+  })
+  assert_eq(tiles.length(), 3)
+  for i, tile in tiles {
+    let (segments, style) = tile
+    assert_eq(style.dash, [1.0, 3.0])
+    assert_true(style.width is Width(1))
+    let (x, y) = if i == 0 { (0.0, 0.0) } else { (1.5, 2.25) }
+    let mut rows = 0
+    for j in 0..<(segments.length() / 2) {
+      guard segments[j * 2] is MoveTo(left, yc) &&
+        segments[j * 2 + 1] is LineTo(right, end_y) else {
+        fail("each row must be one horizontal line")
+      }
+      assert_true(yc == end_y && left <= 0 && right >= 100)
+      let row = yc + y - 0.5
+      if row >= 3 && row < 100 {
+        assert_eq(row, row.floor())
+        let phase = if i == 2 { -1.0 - row } else { row }
+        let period = (left + x - phase) / 4
+        assert_eq(period, period.floor())
+        rows += 1
+      }
+    }
+    assert_eq(rows, 97)
+  }
+  let (tall, _) = light_diagonal_rows((0, 0), 10, 100000, false)
+  assert_true(tall.length() <= 2 * (4096 + 17))
+}

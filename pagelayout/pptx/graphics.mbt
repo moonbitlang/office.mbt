@@ -1013,6 +1013,10 @@ fn draw_shape_content(
         raise InvalidPresentation("shape \{shape.id} has no position")
       }
       let box = begin_transform(ops, transform)
+      let context = context.translated(
+        emu(transform.offset.x),
+        emu(transform.offset.y),
+      )
       let { width, height, .. } = box
       let subpaths : Array[
         (Array[@pagelayout.PathSegment], @slide.PathFillMode, Bool),
@@ -1145,7 +1149,13 @@ fn draw_shape_content(
         if inset > 0 {
           ops.push(Transform({ a: 1, b: 0, c: 0, d: 1, e: inset, f: inset, }))
         }
-        draw_text(context, body, width - 2 * inset, height - 2 * inset, ops)
+        draw_text(
+          context.translated(inset, inset),
+          body,
+          width - 2 * inset,
+          height - 2 * inset,
+          ops,
+        )
       }
       ops.push(Restore)
     }
@@ -1279,6 +1289,22 @@ fn draw_shape_content(
           f: -emu(origin.y) * sy,
         }),
       )
+      let (x, y) = context.pattern_offset
+      let context = {
+        ..context,
+        pattern_offset: (
+          if sx != 0 {
+            (x + emu(transform.offset.x)) / sx - emu(origin.x)
+          } else {
+            0.0
+          },
+          if sy != 0 {
+            (y + emu(transform.offset.y)) / sy - emu(origin.y)
+          } else {
+            0.0
+          },
+        ),
+      }
       for shape in group.children {
         draw_shape(context, shape, ops, depth=depth + 1)
       }

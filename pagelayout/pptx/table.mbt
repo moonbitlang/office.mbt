@@ -141,6 +141,10 @@ fn draw_table(
     raise InvalidPresentation("table \{frame.id} has no position")
   }
   let box = begin_transform(ops, transform)
+  let context = context.translated(
+    emu(transform.offset.x),
+    emu(transform.offset.y),
+  )
   guard box.width > 0 && box.height > 0 else {
     raise InvalidPresentation("table \{frame.id} has no extent")
   }
@@ -262,6 +266,7 @@ fn draw_table(
       let cell_box = PaintBox::{ width: w, height: h, rotated: box.rotated, }
       ops.push(Save)
       ops.push(Transform({ a: 1, b: 0, c: 0, d: 1, e: x(l), f: ys[r], }))
+      let context = context.translated(x(l), ys[r])
       paint_path(context, ops, cell_box, rect, fill, None)
       if pr is Some(p) {
         if p.border_tl_to_br is Some(_) {
