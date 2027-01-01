@@ -720,6 +720,33 @@ fn emit_graphic(
         ops.push(cm_op(m))
         state.ctm = state.ctm.after(m)
       }
+      ClipText(run) => {
+        // Mode 7 intersects the clip when the text object ends. The normal
+        // text writer may start a fresh object for a repositioned segment.
+        // Keep those Tm operations in one object so the glyphs form a union.
+        let mark = ops.length()
+        text(run)
+        let body = ops[mark:].to_owned()
+        ops.truncate(mark)
+        if body.is_empty() {
+          ops.push(Op_re(0, 0, 0, 0))
+          ops.push(Op_W)
+          ops.push(Op_n)
+        } else {
+          ops.push(cm_op(upright))
+          ops.push(Op_BT)
+          ops.push(Op_Tr(7))
+          for item in body {
+            match item {
+              Op_BT | Op_ET | Op_rg(_, _, _) => ()
+              _ => ops.push(item)
+            }
+          }
+          ops.push(Op_ET)
+          ops.push(Op_Tr(0))
+          ops.push(cm_op(upright))
+        }
+      }
       Clip(segments, rule) => {
         emit_segments(ops, segments)
         ops.push(
@@ -740,6 +767,49 @@ fn emit_graphic(
       Text(run) => {
         ops.push(Op_q)
         ops.push(cm_op(upright))
+        text(run)
+        ops.push(Op_Q)
+      }
+      GlowingText(run, ink, radius) => {
+        // Approximate the falloff with concentric vector strokes. The
+        // effect is decorative, so expose only the final run to readers.
+        ops.push(Op_q)
+        ops.push(cm_op(upright))
+        // Use a Span so extractors reading the raw content stream also
+        // honour the empty replacement text for all of the strokes.
+        ops.push(
+          Op_BDC(
+            name("/Span"),
+            PdfDictionary([(name("/ActualText"), PdfString(text_string("")))]),
+          ),
+        )
+        ops.push(Op_q)
+        let (r, g, b) = colour_of(ink)
+        ops.push(Op_RG(r, g, b))
+        ops.push(Op_Tr(1))
+        set_stroke_style(ops, PaintState::unknown(state.ctm), {
+          ..@pagelayout.StrokeStyle::default(),
+          width: Width(radius),
+          join: RoundJoin,
+        })
+        let mut previous = 0.0
+        for
+          (width, coverage) in [
+            (1.4, 0.07),
+            (1.15, 0.28),
+            (0.95, 0.60),
+            (0.8, 0.96),
+          ] {
+          let target = state.alpha.1 * coverage
+          let number = resources.gstate(0, (target - previous) / (1 - previous))
+          page.gstates[number] = ()
+          ops.push(Op_gs(gstate_resource_name(number)))
+          ops.push(Op_w(width * radius))
+          text(run)
+          previous = target
+        }
+        ops.push(Op_Q)
+        ops.push(Op_EMC)
         text(run)
         ops.push(Op_Q)
       }

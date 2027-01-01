@@ -198,3 +198,67 @@ test "a PDF image whose page tree never ends is skipped and reported" {
     ("PDF this backend cannot read", 1),
   ])
 }
+
+///|
+/// Red over blue. Each one-pixel 24-bit row has one padding byte.
+/// The 32-bit version uses a reserved byte and a negative height.
+fn poster_bitmap(top_down : Bool) -> Bytes {
+  let data : FixedArray[Byte] = FixedArray::make(62, 0)
+  data.blit_from_bytes(0, b"BM", 0, 2)
+  data[2] = 62
+  data[10] = 54
+  data[14] = 40
+  data[18] = 1
+  data[26] = 1
+  if top_down {
+    data.blit_from_bytes(22, b"\xfe\xff\xff\xff", 0, 4)
+    data[28] = 32
+    data.blit_from_bytes(54, b"\x00\x00\xff\x01\xff\x00\x00\x02", 0, 8)
+  } else {
+    data[22] = 2
+    data[28] = 24
+    data.blit_from_bytes(54, b"\xff\x00\x00\x03\x00\x00\xff\x04", 0, 8)
+  }
+  Bytes::from_array(data)
+}
+
+///|
+test "bitmap posters reach the PDF as packed RGB in display order" {
+  for (mime, top_down) in [("image/bmp", false), ("image/x-ms-bmp", true)] {
+    let image = pdf_image_item(poster_bitmap(top_down), mime)
+    let model = pdf_image_model([image, image])
+    assert_true(@pdf.unembeddable_images(model).is_empty())
+    let pdf = @pdf.render_pdf(model)
+    let objects = pdf_image_forms(pdf)
+    assert_eq(objects.length(), 1)
+    assert_true(
+      @pdflite.pdf_decode_stream(objects[0]).stream_bytes() ==
+      b"\xff\x00\x00\x00\x00\xff",
+    )
+    assert_eq(occurrences(as_decoded_text(pdf), " Do"), 2)
+  }
+}
+
+///|
+test "invalid bitmap offsets, dimensions and formats stay in the image report" {
+  for
+    (offset, value) in [
+      (0, 0),
+      (10, 48),
+      (10, 55),
+      (21, 127),
+      (25, 128),
+      (26, 2),
+      (28, 8),
+      (30, 1),
+    ] {
+    let data = poster_bitmap(false).to_array()
+    data[offset] = value.to_byte()
+    let image = pdf_image_item(Bytes::from_array(data), "image/bmp")
+    let model = pdf_image_model([image, image])
+    assert_eq(@pdf.unembeddable_images(model), [
+      ("BMP this backend cannot read", 2),
+    ])
+    assert_true(pdf_image_forms(@pdf.render_pdf(model)).is_empty())
+  }
+}

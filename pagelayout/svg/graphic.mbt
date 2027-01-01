@@ -672,6 +672,13 @@ fn emit_graphic(
         sb.write_string("  <g transform=\"\{matrix_attr(m)}\">\n")
         open += 1
       }
+      ClipText(run) => {
+        let id = defs.next("c")
+        sb.write_string("  <clipPath id=\"\{id}\">")
+        emit_text(sb, model, run, num~)
+        sb.write_string("</clipPath>\n  <g clip-path=\"url(#\{id})\">\n")
+        open += 1
+      }
       Clip(segments, rule) => {
         let id = defs.next("c")
         let clip_rule = match rule {
@@ -719,6 +726,24 @@ fn emit_graphic(
         )
       }
       Path(path) => emit_path(sb, path, defs, fill_alpha, stroke_alpha)
+      GlowingText(run, ink, radius) => {
+        // Build a soft, saturated mask from the glyphs. Merge the visible
+        // face last so selection and accessibility see a single text node.
+        let id = defs.next("glow")
+        let filter =
+          $|  <filter id="\{id}" x="-50%" y="-100%" width="200%" height="300%" color-interpolation-filters="sRGB">
+          $|    <feGaussianBlur in="SourceAlpha" stdDeviation="\{num(radius * 0.28)}"/>
+          $|    <feComponentTransfer result="mask"><feFuncA type="linear" slope="10"/></feComponentTransfer>
+          $|    <feFlood flood-color="\{ink.to_hex()}" flood-opacity="\{num(stroke_alpha)}"/>
+          $|    <feComposite in2="mask" operator="in" result="halo"/>
+          $|    <feComponentTransfer in="SourceGraphic" result="face"><feFuncA type="linear" slope="\{num(fill_alpha)}"/></feComponentTransfer>
+          $|    <feMerge><feMergeNode in="halo"/><feMergeNode in="face"/></feMerge>
+          $|  </filter>
+          $|
+        sb.write_string(filter)
+        let paint = " filter=\"url(#\{id})\" fill=\"\{run.color.to_hex()}\""
+        emit_text(sb, model, run, paint~, num~)
+      }
       Text(run) | PaintedText(run, _) => {
         // the paint goes on the text itself: its fill in the run's colour
         // (or none), its outline, each with its own opacity

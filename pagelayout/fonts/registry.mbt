@@ -98,8 +98,8 @@ pub struct RegisteredFace {
   sfnt : Bytes?
   /// The complete sfnt to embed, or None when the bytes carry no TrueType
   /// outlines (no `glyf`/`loca`, as in a metrics-only sfnt or a CFF-flavoured
-  /// OpenType font). A face without a program is declared in a PDF by name
-  /// and drawn by whatever the viewer substitutes.
+  /// OpenType font). The PDF writer takes CFF outlines from the sfnt above.
+  /// A metrics-only face is declared by name and the viewer substitutes.
   program : Bytes?
   /// The PDF standard font the face is, when it is one: one of the twelve
   /// Latin faces of `standard_fonts` (`Helvetica`, `Times-Bold`, ...),
@@ -141,9 +141,9 @@ pub impl Default for FontRegistry with fn default() {
 }
 
 ///|
-/// Register a face from a complete, uncompressed sfnt (a `.ttf` file's
-/// bytes) and return its metrics. Metrics and program are registered
-/// together, from the same bytes.
+/// Register a standalone sfnt or a face in a TrueType/OpenType collection.
+/// For a collection, face_index is zero-based. Omit it to choose the closest
+/// weight and slant. Metrics and program always use the same selected face.
 ///
 /// A registered family resolves to itself (matched exactly, case and all)
 /// and shadows a bundled family of the same name — Noto Sans SC, the CJK
@@ -154,6 +154,7 @@ pub fn FontRegistry::register(
   self : FontRegistry,
   family : String,
   sfnt : Bytes,
+  face_index? : Int32,
   bold~ : Bool = false,
   italic~ : Bool = false,
 ) -> FaceMetrics raise {
@@ -164,6 +165,7 @@ pub fn FontRegistry::register(
   if self.faces.contains(key) {
     raise FontRegistryError::Duplicate(key)
   }
+  let sfnt = collection_face(sfnt, face_index, bold, italic)
   let metrics = parse_sfnt(family, bold, italic, sfnt)
   let program = if @pdflite.pdf_truetype_table(sfnt, "glyf") is Some(_) &&
     @pdflite.pdf_truetype_table(sfnt, "loca") is Some(_) {

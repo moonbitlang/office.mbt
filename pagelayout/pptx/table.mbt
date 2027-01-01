@@ -147,7 +147,16 @@ fn draw_table(
   let props = table.properties.unwrap_or(@slide.TableProperties::default())
   let styles = table_regions(context, props)
   let xs = table_axis(table.grid.map(emu), box.width)
-  let ys = table_axis(table.rows.map(row => emu(row.height)), box.height)
+  // The frame's cy may be stale after a row resize. Fixed rows carry
+  // their own heights. Only automatic rows need the residual frame extent.
+  let heights = table.rows.map(row => emu(row.height))
+  let actual = if heights.contains(0) {
+    box.height
+  } else {
+    heights.fold(init=0.0, (total, value) => total + value)
+  }
+  let ys = table_axis(heights, actual)
+  let box = { ..box, height: actual, }
   let rtl = props.rtl == Some(true)
   fn x(index : Int32) -> Double {
     if rtl {
@@ -173,9 +182,28 @@ fn draw_table(
     start : Int32,
     end : Int32,
     edge : TableEdge?,
+    continuation : (Int32) -> @oxml.Stroke?,
   ) {
-    guard edge is Some(edge) else { return }
     for i in start..<end {
+      // A merged cell carries its outline along an exposed perimeter.
+      // On a shared grid line the adjacent cell owns each remaining
+      // segment unless the continuation explicitly overrides it. Never
+      // reintroduce a border explicitly suppressed by the merged cell.
+      let segment = if i == start {
+        edge
+      } else if continuation(i) is Some(line) {
+        let line = match edge {
+          Some(base) => merge_stroke(Some(line), base.line)
+          None => line
+        }
+        Some({ priority: Direct, line, })
+      } else if edge is Some({ priority: Direct, line, }) &&
+        !(line.fill is Some(NoFill)) {
+        Some({ priority: Continued, line, })
+      } else {
+        edge
+      }
+      guard segment is Some(edge) else { continue }
       let key = (horizontal, band, i)
       if edges.get(key) is Some(prev) {
         if prev.priority > edge.priority ||
@@ -190,13 +218,15 @@ fn draw_table(
       edges[key] = edge
     }
   }
-  let covered = Array::make(cols, 0)
   for r, row in table.rows {
     guard row.cells.length() == cols else {
       raise InvalidPresentation(
         "table \{frame.id} row \{r} does not match its grid",
       )
     }
+  }
+  let covered = Array::make(cols, 0)
+  for r, row in table.rows {
     for c, cell in row.cells {
       if covered[c] > r {
         continue
@@ -275,6 +305,12 @@ fn draw_table(
             None
           },
         ),
+        i => {
+          table.rows[i].cells[if rtl { end_col - 1 } else { c }].properties.bind(p => {
+              p.border_left
+            },
+          )
+        },
       )
       border(
         false,
@@ -291,6 +327,12 @@ fn draw_table(
             None
           },
         ),
+        i => {
+          table.rows[i].cells[if rtl { c } else { end_col - 1 }].properties.bind(p => {
+              p.border_right
+            },
+          )
+        },
       )
       border(
         true,
@@ -307,6 +349,7 @@ fn draw_table(
             None
           },
         ),
+        i => row.cells[i].properties.bind(p => p.border_top),
       )
       border(
         true,
@@ -323,6 +366,9 @@ fn draw_table(
             None
           },
         ),
+        i => {
+          table.rows[end_row - 1].cells[i].properties.bind(p => p.border_bottom)
+        },
       )
     }
   }

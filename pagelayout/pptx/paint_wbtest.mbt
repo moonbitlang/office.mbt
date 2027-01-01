@@ -200,7 +200,7 @@ test "scaled background gradients use the slide diagonal and pad sharp stops in 
 }
 
 ///|
-test "a text outline still reports its approximation alongside a supported highlight" {
+test "a text outline uses its own stroke alongside a supported highlight" {
   let body = probe_body("A").replace(
     old="<a:latin",
     new="<a:ln w=\"12700\"><a:solidFill><a:srgbClr val=\"FF0000\"/></a:solidFill></a:ln><a:highlight><a:srgbClr val=\"FFFF00\"/></a:highlight><a:latin",
@@ -210,9 +210,20 @@ test "a text outline still reports its approximation alongside a supported highl
     fonts=probe_fonts(),
     skip_unsupported=true,
   )
-  assert_eq(findings(layout), [
-    "slide 1, approximated: text outline in /ppt/slides/slide0.xml",
-  ])
+  assert_true(findings(layout).is_empty())
+  assert_true(
+    graphic_ops(layout.model, 0).any(op => {
+      op
+      is PaintedText(
+        { text: "A", .. },
+        {
+          fill: true,
+          stroke: Some({ r: 255, g: 0, b: 0, }),
+          stroke_style: { width: Width(1.0), .. },
+        },
+      )
+    }),
+  )
   assert_eq(path_fills(graphic_ops(layout.model, 0)), ["255,255,0"])
 }
 

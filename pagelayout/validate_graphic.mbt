@@ -190,8 +190,17 @@ fn PageModel::check_graphic(
           None => ()
         }
       }
-      Text(run) | PaintedText(run, _) => {
+      Text(run)
+      | PaintedText(run, _)
+      | ClipText(run)
+      | GlowingText(run, _, _) => {
         match op {
+          GlowingText(_, color, radius) => {
+            check_color(violations, at, color)
+            if !finite(radius) || radius <= 0 {
+              violations.push("\{at}: invalid text glow radius")
+            }
+          }
           PaintedText(_, paint) =>
             match paint.stroke {
               Some(color) => {
@@ -323,9 +332,12 @@ fn op_numbers(op : GraphicOp) -> Array[Double] {
         None => ()
       }
     }
-    Text(run) | PaintedText(run, _) => {
+    Text(run) | PaintedText(run, _) | ClipText(run) | GlowingText(run, _, _) => {
       numbers.push_iter([run.size_pt, run.x_pt, run.baseline_pt].iter())
       numbers.push_iter(run.advances_pt.iter())
+      if op is GlowingText(_, _, radius) {
+        numbers.push(radius)
+      }
       if op is PaintedText(_, { stroke: Some(_), stroke_style, .. }) {
         stroke(stroke_style)
       }

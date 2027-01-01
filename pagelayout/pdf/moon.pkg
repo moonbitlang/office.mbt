@@ -18,6 +18,7 @@ import {
 import {
   "moonbitlang/pagelayout",
   "moonbitlang/pagelayout/docx",
+  "moonbitlang/pagelayout/internal/testfonts",
   "moonbitlang/pagelayout/fontoutlines",
   "moonbitlang/pagelayout/fonts",
   "moonbitlang/pagelayout/paginate",

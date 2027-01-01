@@ -6,6 +6,7 @@ fn layout_equation(
   context : SlideContext,
   math : @slide.MathZone,
   paragraph : @slide.Paragraph,
+  fit : Double,
 ) -> MathBox raise {
   let mut properties = paragraph.end_run_properties.unwrap_or(
     math.fallback.properties,
@@ -18,11 +19,17 @@ fn layout_equation(
   let style = MathStyle::{
     properties,
     scale: 1,
+    fit,
     display: math.omml.name.local_name == "oMathPara",
   }
   let box = math_node(context, math.omml, style)
   if box.pieces.is_empty() && !math.fallback.text.is_empty() {
     return math_glyphs(context, style, math.fallback.text)
+  }
+  // Extra leading enters above the display baseline. The bottom of the
+  // equation already determines where the following paragraph starts.
+  if style.display && box.ascent > style.em() {
+    box.ascent += style.em() / 9
   }
   box
 }
@@ -117,8 +124,9 @@ fn math_node(
         stacked~,
         upper_shift~,
         lower_shift=correction,
+        display_integral~,
       )
-      result.width += 0.12 * control.em()
+      result.width += control.em() / 6
       result.append(argument("e", style))
       return result
     }

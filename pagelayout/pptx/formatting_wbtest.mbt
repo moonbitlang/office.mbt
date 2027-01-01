@@ -47,7 +47,7 @@ test "a recognized unsupported effect aborts instead of returning an incomplete 
 ///|
 test "negative tracking after a line cannot make another glyph fit" {
   let fonts = @fonts.FontRegistry::new()
-  fonts.register("Probe", probe_ttf()) |> ignore
+  fonts.register("Probe", @testfonts.probe_ttf()) |> ignore
   let body =
     #|<p:txBody><a:bodyPr lIns="0" rIns="0" tIns="0" bIns="0"/><a:lstStyle/><a:p><a:pPr algn="r"/><a:r><a:rPr lang="en-US" sz="1200" spc="-100"><a:latin typeface="Probe"/><a:ea typeface="Probe"/></a:rPr><a:t>中中中</a:t></a:r></a:p></p:txBody>
   let shape = source_shape(body).replace(

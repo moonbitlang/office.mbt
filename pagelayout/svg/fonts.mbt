@@ -54,6 +54,11 @@ fn escape_css_string(text : String) -> String {
 }
 
 ///|
+fn local_cjk_family(family : String) -> Bool {
+  family != "Noto Sans SC" && @fonts.resolve_family(family) == "Noto Sans SC"
+}
+
+///|
 fn emit_fonts(
   sb : StringBuilder,
   model : @pagelayout.PageModel,
@@ -70,7 +75,10 @@ fn emit_fonts(
       Graphic(graphic) =>
         for op in graphic.ops {
           match op {
-            Text(run) | PaintedText(run, _) => record(run)
+            Text(run)
+            | PaintedText(run, _)
+            | ClipText(run)
+            | GlowingText(run, _, _) => record(run)
             _ => ()
           }
         }
@@ -80,7 +88,12 @@ fn emit_fonts(
   let faces : Map[String, @fonts.RegisteredFace] = Map([])
   for font_id, _ in used {
     let font = model.fonts[font_id]
-    guard fonts.registered_face(font.family, bold=font.bold, italic=font.italic)
+    let family = if local_cjk_family(font.family) {
+      fonts.resolve_family(font.family)
+    } else {
+      font.family
+    }
+    guard fonts.registered_face(family, bold=font.bold, italic=font.italic)
       is Some(face) &&
       face.sfnt is Some(_) else {
       continue

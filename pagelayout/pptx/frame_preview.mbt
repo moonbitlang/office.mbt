@@ -156,9 +156,13 @@ fn diagram_shapes(root : @xml.XmlElement) -> Array[@slide.Shape] raise {
   }
   let shapes : Array[@xml.XmlNode] = []
   for el in element_children(tree) {
-    if el.name.uri == @oxml.diagram_drawing_ns &&
-      el.name.local_name is ("sp" | "cxnSp" | "pic") {
-      shapes.push(Element(convert(el, 0)))
+    if el.name.uri != @oxml.diagram_drawing_ns {
+      return []
+    }
+    match el.name.local_name {
+      "sp" | "cxnSp" | "pic" | "grpSp" => shapes.push(Element(convert(el, 0)))
+      "nvGrpSpPr" | "grpSpPr" | "extLst" => ()
+      _ => return []
     }
   }
   fn wrap(name : String, children : Array[@xml.XmlNode]) -> @xml.XmlElement {
@@ -172,6 +176,39 @@ fn diagram_shapes(root : @xml.XmlElement) -> Array[@slide.Shape] raise {
     Element(wrap("cSld", [Element(wrap("spTree", shapes))])),
   ])
   @slide.Slide::parse(xml_bytes(slide)).shapes
+}
+
+///|
+/// A cache can predate a label edit. Match whole text bodies and consume
+/// one occurrence per node so that a substring or repeated name cannot
+/// mask a missing label.
+fn cache_has_labels(points : @xml.XmlElement, root : @xml.XmlElement) -> Bool {
+  let labels : Map[String, Int32] = Map([])
+  fn visit(element : @xml.XmlElement, depth : Int32) -> Unit {
+    guard depth < MAX_SHAPE_NESTING_DEPTH else { return }
+    if element.name.local_name == "txBody" {
+      let label = drawing_text(element)
+      labels[label] = labels.get(label).unwrap_or(0) + 1
+    } else {
+      for child in element_children(element) {
+        visit(child, depth + 1)
+      }
+    }
+  }
+  visit(root, 0)
+  for point in element_children(points) {
+    guard attribute(point, "type").unwrap_or("node") is ("node" | "asst") &&
+      child(point, "t") is Some(text) else {
+      continue
+    }
+    let label = drawing_text(text)
+    if label.is_empty() {
+      continue
+    }
+    guard labels.get(label) is Some(n) && n > 0 else { return false }
+    labels[label] = n - 1
+  }
+  true
 }
 
 ///|
@@ -197,13 +234,26 @@ fn draw_diagram_cache(
         is Some((drawing, root)) else {
         continue
       }
+      // Reject a stale cache which has lost a data node's text in strict
+      // mode. A preview can still use its geometry with an explicit notice.
+      if !context.skip_unsupported &&
+        child(data, "ptLst") is Some(points) &&
+        !cache_has_labels(points, root) {
+        continue
+      }
       let shapes = diagram_shapes(root) catch { _ => continue }
       let start = ops.length()
       for shape in shapes {
         draw_shape({ ..context, part: drawing, }, shape, ops, depth=depth + 1)
       }
       for i in start..<ops.length() {
-        if ops[i] is (Path(_) | Image(_) | Text(_) | PaintedText(_, _)) {
+        if ops[i]
+          is (Path(_)
+          | Image(_)
+          | Text(_)
+          | PaintedText(_, _)
+          | ClipText(_)
+          | GlowingText(_, _, _)) {
           return true
         }
       }
@@ -229,7 +279,7 @@ fn draw_frame_preview(
     TableContent(_) => "table"
   }
   let detail = "\{kind} in \{context.part}, object \{frame.id}"
-  guard context.skip_unsupported && kind is ("chart" | "SmartArt diagram") else {
+  guard kind is ("chart" | "SmartArt diagram") else {
     raise Unsupported("unimplemented \{detail}")
   }
   guard frame.transform is Some(transform) else {
@@ -245,15 +295,26 @@ fn draw_frame_preview(
   let labels = []
   match frame.content {
     OtherGraphic(_, graphic) =>
-      if child(graphic, "relIds").bind(ids => attribute(ids, "dm")) is Some(id) &&
+      if child(graphic, "relIds") is Some(ids) &&
+        attribute(ids, "dm") is Some(id) &&
         preview_xml(context, context.part, id, @opc.rt_diagram_data)
         is Some((part, data)) {
-        if draw_diagram_cache(context, part, data, ops, depth) {
-          record_unsupported(
-            context,
-            Approximated,
-            "cached drawing for \{detail}",
-          )
+        if try_artwork(context, ops, step => {
+            draw_hierarchy(step, ids, data, box, ops)
+          }) {
+          ops.push(Restore)
+          return
+        }
+        if try_artwork(context, ops, step => {
+            draw_diagram_cache(step, part, data, ops, depth)
+          }) {
+          if context.skip_unsupported {
+            record_unsupported(
+              context,
+              Approximated,
+              "cached drawing for \{detail}",
+            )
+          }
           ops.push(Restore)
           return
         }
@@ -277,12 +338,25 @@ fn draw_frame_preview(
       } else {
         @opc.rt_chart
       }
-      if preview_xml(context, context.part, id, rel_type) is Some((_, root)) {
+      if preview_xml(context, context.part, id, rel_type) is Some((part, root)) {
+        if frame.content is ChartContent(_) {
+          if try_artwork(context, ops, step => draw_chart(step, ops, part, box)) {
+            context.counts.charts_rendered += 1
+            ops.push(Restore)
+            return
+          }
+        }
         title = chart_type(root)
         labels.append(chart_labels(root))
       }
     }
     _ => ()
+  }
+  guard context.skip_unsupported else {
+    raise Unsupported("unimplemented \{detail}")
+  }
+  if kind == "chart" {
+    context.counts.chart_placeholders += 1
   }
   record_unsupported(context, Approximated, "placeholder for \{detail}")
   paint_path(

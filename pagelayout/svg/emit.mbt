@@ -123,6 +123,12 @@ fn emit_text(
   sb.write_string(num(run.baseline_pt))
   sb.write_string("\" font-family=\"")
   sb.write_string(escape_xml(font.family))
+  // A presentation can preserve an authored CJK face for local display
+  // while laying out against its metric fallback. Glyph positions are
+  // explicit so using the installed face cannot reflow the line.
+  if local_cjk_family(font.family) {
+    sb.write_string(", Noto Sans SC")
+  }
   sb.write_string("\" font-size=\"")
   sb.write_string(num(run.size_pt))
   sb.write_string("\"")

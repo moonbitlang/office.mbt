@@ -4,6 +4,7 @@ priv struct OfficePptxLayout {
   fonts : @layout_fonts.FontRegistry
   font_substitutions : Array[String]
   unsupported : Array[@pagelayout_pptx.PresentationFinding]
+  charts_rendered : Int32
   chart_placeholders : Int32
   images_omitted : Int32
 }
@@ -45,6 +46,18 @@ async fn office_pptx_layout(
           ),
         )
       }
+      let face_index = match entry {
+        { "face_index": Number(n, ..), .. } if n >= 0 &&
+          n <= 2147483647 &&
+          n == n.floor() => Some(n.to_int())
+        { "face_index": _, .. } =>
+          raise CliFailure(
+            @lib.protocol_error(
+              "office.invalid_arguments", "font face_index must be a non-negative integer",
+            ),
+          )
+        _ => None
+      }
       let input = @afs.open(font_path, mode=ReadOnly)
       defer input.close()
       guard input.size() <= office_read_max_package_bytes.to_int64() else {
@@ -57,6 +70,7 @@ async fn office_pptx_layout(
       fonts.register(
         family,
         input.read_all(),
+        face_index?,
         bold=bold is True,
         italic=italic is True,
       )
@@ -98,6 +112,7 @@ async fn office_pptx_layout(
     fonts: pptx_offline_fonts(layout.model, layout.fonts),
     font_substitutions: layout.font_substitutions,
     unsupported: layout.unsupported,
+    charts_rendered: layout.charts_rendered,
     chart_placeholders: layout.chart_placeholders,
     images_omitted: layout.images_omitted,
   }
@@ -113,11 +128,12 @@ fn pptx_offline_fonts(
 ) -> @layout_fonts.FontRegistry raise {
   let faces : Map[(String, Bool, Bool), Map[Int32, Unit]] = Map([])
   let characters = model.fonts.map(font => {
-    if fonts.registered_face(font.family, bold=font.bold, italic=font.italic)
+    let family = fonts.resolve_family(font.family)
+    if fonts.registered_face(family, bold=font.bold, italic=font.italic)
       is Some(_) {
       return None
     }
-    let face = fonts.face(font.family, bold=font.bold, italic=font.italic)
+    let face = fonts.face(family, bold=font.bold, italic=font.italic)
     let key = (face.family, face.bold, face.italic)
     if !faces.contains(key) {
       faces[key] = Map([])
@@ -137,7 +153,10 @@ fn pptx_offline_fonts(
         Graphic(graphic) =>
           for op in graphic.ops {
             match op {
-              Text(run) | PaintedText(run, _) => record(run)
+              Text(run)
+              | PaintedText(run, _)
+              | ClipText(run)
+              | GlowingText(run, _, _) => record(run)
               _ => ()
             }
           }
@@ -247,7 +266,7 @@ async fn office_preview_render_pptx(
   (
     html.to_string(),
     {
-      charts_rendered: 0,
+      charts_rendered: layout.charts_rendered,
       charts_placeholder: layout.chart_placeholders,
       truncated_sheets: [],
       images_embedded: images,

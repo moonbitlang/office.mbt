@@ -4,13 +4,15 @@
 priv struct MathStyle {
   properties : @slide.RunProperties
   scale : Double
+  fit : Double
   display : Bool
 }
 
 ///|
 fn MathStyle::em(self : MathStyle) -> Double {
   self.properties.font_size.map(size => size.value()).unwrap_or(18.0) *
-  self.scale
+  self.scale *
+  self.fit
 }
 
 ///|

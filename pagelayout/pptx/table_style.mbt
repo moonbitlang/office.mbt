@@ -137,6 +137,11 @@ fn table_regions(
       accent_index = Some(index)
     }
   }
+  // A default style ID with no definition describes the preset for
+  // new tables. Do not inject it into an unstyled imported plain grid.
+  if props.table_style_id is None {
+    accent_index = None
+  }
   if accent_index is Some(index) && context.theme is Some(_) {
     let accent = @oxml.Color::scheme(
       @units.ThemeColor::from_xml("accent\{index + 1}"),
@@ -170,7 +175,8 @@ fn table_regions(
       text: @slide.RunProperties::default().with_bold(),
       borders: { "top": solid_line(white, 38100L) },
     }
-  } else if id is Some(name) &&
+  } else if props.table_style_id is Some(_) &&
+    id is Some(name) &&
     name != @slide.TableStylePreset::NoStyleTableGrid.guid() {
     approximate(context, "table style \{name} in \{context.part}")
   }
@@ -184,6 +190,7 @@ fn table_regions(
 ///|
 #derive(Eq, Compare)
 priv enum BorderSource {
+  Continued
   WholeTable
   RowBand
   ColumnBand

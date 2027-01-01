@@ -25,9 +25,18 @@ async fn run() -> Unit {
       } else {
       fail("font entry needs family, path, bold and italic")
     }
+    let face_index = match entry {
+      { "face_index": Number(n, ..), .. } if n >= 0 &&
+        n <= 2147483647 &&
+        n == n.floor() => Some(n.to_int())
+      { "face_index": _, .. } =>
+        fail("font face_index must be a non-negative integer")
+      _ => None
+    }
     registry.register(
       family,
       @fs.read_binary(path),
+      face_index?,
       bold=bold is True,
       italic=italic is True,
     )

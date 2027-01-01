@@ -204,3 +204,35 @@ test "PPTX right margin narrows wrapping and alignment, with an explicit zero ov
     ("A B A", 2.0),
   ])
 }
+
+///|
+test "condensed CJK justification keeps a uniform grid across punctuation and run boundaries" {
+  let fonts = @fonts.FontRegistry::new()
+  let face = @fonts.FaceMetrics::new(
+    family="Probe",
+    units_per_em=1000,
+    ascender=800,
+    descender=-200,
+    line_gap=0,
+    advances=[600, 600],
+    cmap=Map([(0x4e2d, 1), (0xff0c, 1)]),
+  )
+  fonts.register_standard("Probe", face, standard="Helvetica") |> ignore
+  let body =
+    #|<p:txBody><a:bodyPr lIns="0" rIns="0"/><a:lstStyle>
+    #|<a:lvl1pPr algn="just"><a:defRPr sz="1000" lang="zh-CN" spc="-100"><a:ea typeface="Probe"/></a:defRPr></a:lvl1pPr>
+    #|</a:lstStyle><a:p><a:r><a:t>中，</a:t></a:r><a:r><a:t>中中中</a:t></a:r></a:p></p:txBody>
+  let runs = text_runs(layout_text_box(body, 22, fonts).model, 0)
+  guard runs is [first, second, last] else { fail("lost a tracked run") }
+  assert_eq((first.text, second.text, last.text), ("中，", "中中", "中"))
+  for
+    advance in [
+      first.advances_pt[0],
+      first.advances_pt[1],
+      second.advances_pt[0],
+    ] {
+    assert_true((advance - 17.0 / 3).abs() < 0.0001)
+  }
+  assert_true((second.x_pt + second.width_pt() - 22).abs() < 0.0001)
+  assert_eq(last.width_pt(), 6.0)
+}

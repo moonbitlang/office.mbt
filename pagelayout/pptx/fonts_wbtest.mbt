@@ -1,6 +1,6 @@
 ///|
 test "TrueType and CFF programs travel from the catalog into standalone SVG" {
-  for program in [probe_ttf(), probe_cff()] {
+  for program in [@testfonts.probe_ttf(), @testfonts.probe_cff()] {
     let fonts = @fonts.FontRegistry::new()
     let face = fonts.register("Probe", program)
     inspect(face.ascent_pt(10), content="8")
@@ -33,7 +33,7 @@ test "TrueType and CFF programs travel from the catalog into standalone SVG" {
 ///|
 test "kerning crosses rich text runs and honors the run's size threshold" {
   let fonts = @fonts.FontRegistry::new()
-  fonts.register("Probe", probe_ttf()) |> ignore
+  fonts.register("Probe", @testfonts.probe_ttf()) |> ignore
   fn render(threshold : String) -> Array[@pagelayout.GlyphRun] raise {
     let body = "<p:txBody><a:bodyPr lIns=\"0\" tIns=\"0\"/><a:lstStyle/><a:p>" +
       "<a:r><a:rPr sz=\"1200\" kern=\"\{threshold}\"><a:latin typeface=\"Probe\"/></a:rPr><a:t>A</a:t></a:r>" +
@@ -70,7 +70,7 @@ test "kerning crosses rich text runs and honors the run's size threshold" {
 ///|
 test "absent kerning threshold disables pair adjustments" {
   let fonts = @fonts.FontRegistry::new()
-  fonts.register("Probe", probe_ttf()) |> ignore
+  fonts.register("Probe", @testfonts.probe_ttf()) |> ignore
   let body =
     #|<p:txBody><a:bodyPr lIns="0" tIns="0"/><a:lstStyle/><a:p><a:r><a:rPr sz="1000"><a:latin typeface="Probe"/></a:rPr><a:t>AB</a:t></a:r></a:p></p:txBody>
   let runs = text_runs(
@@ -94,7 +94,7 @@ test "PPTX uses the run language for default kinsoku and respects an explicit ov
     )
     let bytes = source_package([source_slide(shape)], [0])
     let fonts = @fonts.FontRegistry::new()
-    fonts.register("Probe", probe_ttf()) |> ignore
+    fonts.register("Probe", @testfonts.probe_ttf()) |> ignore
     let bytes = if custom {
       let archive = @zip.read_all(bytes)
       let source = @utf8.decode(archive.get("ppt/presentation.xml").unwrap())
@@ -143,7 +143,7 @@ test "PPTX uses the run language for default kinsoku and respects an explicit ov
 ///|
 test "a supplied face takes precedence before decoding an unsupported embedded container" {
   let fonts = @fonts.FontRegistry::new()
-  fonts.register("Probe", probe_ttf()) |> ignore
+  fonts.register("Probe", @testfonts.probe_ttf()) |> ignore
   let source =
     #|<p:presentation xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><p:embeddedFontLst><p:embeddedFont><p:font typeface="Probe"/><p:regular r:id="unneeded"/></p:embeddedFont></p:embeddedFontLst></p:presentation>
   register_embedded_fonts(
@@ -153,7 +153,10 @@ test "a supplied face takes precedence before decoding an unsupported embedded c
     fonts,
   )
   assert_false(fonts.is_sealed())
-  assert_eq(fonts.registered_face("Probe").unwrap().sfnt, Some(probe_ttf()))
+  assert_eq(
+    fonts.registered_face("Probe").unwrap().sfnt,
+    Some(@testfonts.probe_ttf()),
+  )
 }
 
 ///|
@@ -345,7 +348,7 @@ test "Georgia advance substitution respects caller fonts, fallback lists and sty
   let body = probe_body("AB").replace(old="Probe", new="Georgia")
   let bytes = source_package([source_slide(source_shape(body))], [0])
   let fonts = @fonts.FontRegistry::new()
-  fonts.register("Georgia", probe_ttf()) |> ignore
+  fonts.register("Georgia", @testfonts.probe_ttf()) |> ignore
   let specified = layout_presentation(
     bytes,
     fonts~,
@@ -372,5 +375,35 @@ test "Georgia advance substitution respects caller fonts, fallback lists and sty
       assert_true(face.has_char(0x201c) && face.has_char(0x00e9))
       assert_true(face.kerning_pt(84, 111, 16) < 0)
     }
+  }
+}
+
+///|
+test "local CJK families can precede the bundled face but never override an explicit chain" {
+  for family in ["Klee", "SimSong"] {
+    let body =
+      $|<p:txBody><a:bodyPr/><a:p><a:r><a:rPr><a:ea typeface="\{family}"/></a:rPr>
+      $|<a:t>中</a:t></a:r></a:p></p:txBody>
+    let bytes = source_package([source_slide(source_shape(body))], [0])
+    let implicit = layout_presentation(bytes, allow_bundled_fallbacks=true)
+    let svg = @svg.render_page(implicit.model, 0, fonts=implicit.fonts)
+    assert_true(svg.contains("font-family=\"\{family}, Noto Sans SC\""))
+    assert_eq(
+      implicit.model.fonts[text_runs(implicit.model, 0)[0].font].family,
+      family,
+    )
+    let fonts = @fonts.FontRegistry::new()
+    fonts.register("Probe", @testfonts.probe_ttf()) |> ignore
+    let chain : Map[String, Array[String]] = Map([])
+    chain[family] = ["Probe"]
+    let explicit = layout_presentation(
+      bytes,
+      fonts~,
+      font_fallbacks=chain,
+      allow_bundled_fallbacks=true,
+    )
+    let svg = @svg.render_page(explicit.model, 0, fonts=explicit.fonts)
+    assert_true(svg.contains("font-family=\"Probe\""))
+    assert_false(svg.contains(family + ", Noto Sans SC"))
   }
 }

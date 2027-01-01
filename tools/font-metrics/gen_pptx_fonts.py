@@ -3,11 +3,12 @@
 
 python tools/font-metrics/gen_pptx_fonts.py <source-dir>
 Use the LiberationSerif-*.ttf files from Liberation Fonts 2.1.5 and
-Gelasio[wght].ttf, Gelasio-Italic[wght].ttf and STIXTwoMath-Regular.ttf
-from Google Fonts.
+Gelasio[wght].ttf, Gelasio-Italic[wght].ttf, STIXTwoMath-Regular.ttf and
+NotoSansGothic-Regular.ttf from Google Fonts.
 https://github.com/liberationfonts/liberation-fonts/releases/tag/2.1.5
 https://github.com/google/fonts/tree/main/ofl/gelasio
 https://github.com/google/fonts/tree/main/ofl/stixtwomath
+https://github.com/google/fonts/tree/main/ofl/notosansgothic
 All sources are SIL OFL 1.1. See pagelayout/fonts/LICENSES/.
 """
 
@@ -24,6 +25,7 @@ from fontTools.varLib.instancer import instantiateVariableFont
 from gen_font_outlines import emit_face
 
 SOURCES = {
+    "NotoSansGothic-Regular": "5a1b3946cc98fd9ccd8d3b32777cdaa82ae7f0278469d18272e1d9fcf2f6ff87",
     "STIXTwoMath-Regular": "562551b15b836e6e01d1b7350909baf3c8c8d83260c1190fbf4544333e6936de",
     "Gelasio[wght]": "4daecea457258c9ebeb8bc99ed3fd24353618bfad3ea4b93fa0b5d0468fc04e4",
     "Gelasio-Italic[wght]": "52559e845a4d33514e5f93bb9ae7dbeae1894a53f2c565a15f18af40cd337c09",
@@ -53,6 +55,12 @@ def trim(font: TTFont, points: list[int]) -> None:
     sub.subset(font)
 
 
+def gothic_face(directory: Path) -> None:
+    font = source(directory, "NotoSansGothic-Regular")
+    trim(font, [0x20, *range(0x10330, 0x10350)])
+    emit(font, "gothic", "Pagelayout Gothic", "Regular")
+
+
 def math_face(directory: Path, *, display: bool) -> None:
     font = source(directory, "STIXTwoMath-Regular")
     family = "Pagelayout Math"
@@ -60,7 +68,7 @@ def math_face(directory: Path, *, display: bool) -> None:
     points = [
         *range(0x20, 0x7F), 0xB1, 0xD7, 0xF7, *range(0x370, 0x400),
         *range(0x2000, 0x200B), *range(0x2100, 0x2300),
-        *range(0x27C0, 0x2800), *range(0x2A00, 0x2B00),
+        *range(0x25A0, 0x2600), *range(0x27C0, 0x2800), *range(0x2A00, 0x2B00),
     ]
     if display:
         # PDF and SVG address glyphs by character, not OpenType variant.
@@ -155,6 +163,7 @@ def emit(font: TTFont, ident: str, family: str, style: str) -> None:
 
 if __name__ == "__main__":
     root = Path(sys.argv[1])
+    gothic_face(root)
     math_face(root, display=False)
     math_face(root, display=True)
     math_variables(root)

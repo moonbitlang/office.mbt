@@ -177,3 +177,85 @@ test "positionless table and chart frames can use a shape placeholder" {
   assert_eq(b.transform.unwrap().extent.cy, Emu(1270000L))
   assert_eq(b.transform.unwrap().offset.x, Emu(12700L))
 }
+
+///|
+test "title slide slots specialise master title and body, own insets still win" {
+  for
+    (slot, master_type) in [
+      ("ctrTitle", "title"),
+      ("subTitle", "body"),
+      ("obj", "body"),
+    ] {
+    fn slot_shape(kind : String, body : String) -> String {
+      source_shape(body).replace(
+        old="<p:nvPr/>",
+        new="<p:nvPr><p:ph type=\"\{kind}\" idx=\"1\"/></p:nvPr>",
+      )
+    }
+    fn root(shape : String) -> @xml.XmlElement raise {
+      parse_root(@utf8.encode(source_slide(shape)).to_fixedarray())
+    }
+    let master = root(
+      slot_shape(
+        master_type, "<p:txBody><a:bodyPr lIns=\"12700\" tIns=\"25400\"/><a:p/></p:txBody>",
+      ),
+    )
+    let layout = root(slot_shape(slot, ""))
+    let slide = root(
+      slot_shape(
+        slot, "<p:txBody><a:bodyPr lIns=\"0\"/><a:p><a:r><a:t>A</a:t></a:r></a:p></p:txBody>",
+      ),
+    )
+    let resolved = resolved_slide(slide, Some(layout), Some(master), None)
+    guard resolved.shapes[0] is AutoShape({ text_body: Some(body), .. }) &&
+      body.body_properties is Some(properties) else {
+      fail("missing child text")
+    }
+    assert_eq(properties.left_inset, Some(Emu(0L)))
+    assert_eq(properties.top_inset, Some(Emu(25400L)))
+  }
+}
+
+///|
+test "layout slots with geometry alone keep the default Office face and wrap" {
+  let slot = "<p:nvPr><p:ph type=\"body\" idx=\"1\"/></p:nvPr>"
+  let shape =
+    $|<p:sp><p:nvSpPr><p:cNvPr id="2" name="body"/><p:cNvSpPr/>\{slot}</p:nvSpPr>
+    $|<p:spPr/><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr/>
+    $|<a:t>Accessing a placeholder the layout lacks is a compile error, not a runtime check</a:t>
+    $|</a:r></a:p></p:txBody></p:sp>
+  let layout = source_slide(
+    source_shape("")
+    .replace(old="<p:nvPr/>", new=slot)
+    .replace(old="cx=\"1270000\"", new="cx=\"7467600\""),
+  )
+  let slide = source_slide(shape)
+  let resolved = resolved_slide(
+    parse_root(@utf8.encode(slide).to_fixedarray()),
+    Some(parse_root(@utf8.encode(layout).to_fixedarray())),
+    None,
+    None,
+  )
+  guard resolved.shapes[0] is AutoShape({ text_body: Some(body), .. }) &&
+    body.paragraphs[0].content[0] is RunContent(run) else {
+    fail("missing run")
+  }
+  assert_eq(run.properties.latin, Some(@slide.TextFont::new("Arial")))
+  let archive = @zip.read_all(source_package([slide], [0]))
+  archive.insert(
+    "ppt/slides/_rels/slide0.xml.rels",
+    preview_rels(
+      "<Relationship Id=\"layout\" Type=\"\{@opc.rt_slide_layout}\" Target=\"../slideLayouts/layout.xml\"/>",
+    ),
+  )
+  archive.insert("ppt/slideLayouts/layout.xml", @utf8.encode(layout))
+  let result = layout_presentation(
+    @zip.write(archive),
+    allow_bundled_fallbacks=true,
+  )
+  guard text_runs(result.model, 0) is [first, second] else {
+    fail("expected two lines")
+  }
+  assert_eq(second.text, "runtime check")
+  assert_true((second.baseline_pt - first.baseline_pt - 20.88).abs() < 0.01)
+}

@@ -140,3 +140,53 @@ test "PPTX built-in table styles use the theme when a style definition is absent
   let plain = layout_presentation(styled_deck(none))
   assert_false(graphic_ops(plain.model, 0).any(op => op is Path(_)))
 }
+
+///|
+test "fixed row heights override a taller frame and light tints mix in linear light" {
+  let rows =
+    #|<a:tr h="457200"><a:tc><a:tcPr><a:solidFill><a:srgbClr val="5B9BD5">
+    #|<a:tint val="40000"/></a:srgbClr></a:solidFill></a:tcPr></a:tc><a:tc/></a:tr>
+    #|<a:tr h="457200"><a:tc><a:tcPr><a:solidFill><a:srgbClr val="5B9BD5">
+    #|<a:tint val="20000"/></a:srgbClr></a:solidFill></a:tcPr></a:tc><a:tc/></a:tr>
+  let layout = layout_presentation(table_deck(rows))
+  let ops = graphic_ops(layout.model, 0)
+  assert_eq(path_fills(ops), ["210,222,239", "234,239,247"])
+  assert_true(
+    ops.any(op => op is Path({ segments: [MoveTo(_, 72), LineTo(_, 72)], .. })),
+  )
+  assert_false(
+    ops.any(op => op is Path({ segments: [MoveTo(_, 100), LineTo(_, 100)], .. })),
+  )
+}
+
+///|
+test "merged borders extend along the perimeter and resolve shared segments individually" {
+  let rows =
+    #|<a:tr h="0"><a:tc gridSpan="2"><a:tcPr>
+    #|<a:lnT w="19050"><a:solidFill><a:srgbClr val="C0392B"/></a:solidFill></a:lnT>
+    #|<a:lnB w="19050"><a:solidFill><a:srgbClr val="C0392B"/></a:solidFill></a:lnB>
+    #|</a:tcPr></a:tc><a:tc hMerge="1"/></a:tr>
+    #|<a:tr h="0"><a:tc/><a:tc/></a:tr>
+  fn edge_colors(source : String) -> Array[String] raise {
+    let layout = layout_presentation(table_deck(source))
+    graphic_ops(layout.model, 0).filter_map(op => {
+      match op {
+        Path(
+          {
+            segments: [MoveTo(_, y), LineTo(_, end)],
+            stroke: Some(Solid(ink)),
+            ..
+          },
+        ) if y == end && y <= 50 => Some(ink.to_hex())
+        _ => None
+      }
+    })
+  }
+  assert_eq(edge_colors(rows), ["#c0392b", "#c0392b", "#c0392b", "#000000"])
+  let custom =
+    #|<a:tc hMerge="1"><a:tcPr><a:lnB><a:solidFill><a:srgbClr val="336699"/></a:solidFill></a:lnB></a:tcPr></a:tc>
+  assert_eq(
+    edge_colors(rows.replace(old="<a:tc hMerge=\"1\"/>", new=custom))[3],
+    "#336699",
+  )
+}

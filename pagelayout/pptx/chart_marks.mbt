@@ -1,0 +1,259 @@
+///|
+fn marker_path(
+  ops : Array[@pagelayout.GraphicOp],
+  index : Int32,
+  x : Double,
+  y : Double,
+  r : Double,
+  ink : @pagelayout.Color,
+) -> Unit {
+  match index % 5 {
+    0 =>
+      vector_path(
+        ops,
+        [
+          MoveTo(x - r, y),
+          LineTo(x, y - r),
+          LineTo(x + r, y),
+          LineTo(x, y + r),
+          Close,
+        ],
+        fill=ink,
+      )
+    1 => vector_path(ops, [Rectangle(x - r, y - r, r * 2, r * 2)], fill=ink)
+    2 =>
+      vector_path(
+        ops,
+        [MoveTo(x - r, y + r), LineTo(x, y - r), LineTo(x + r, y + r), Close],
+        fill=ink,
+      )
+    3 =>
+      vector_path(
+        ops,
+        [
+          MoveTo(x - r, y - r),
+          LineTo(x + r, y + r),
+          MoveTo(x - r, y + r),
+          LineTo(x + r, y - r),
+        ],
+        stroke=ink,
+      )
+    _ => vector_ellipse(ops, x, y, r, r, fill=ink)
+  }
+}
+
+///|
+fn chart_label(
+  context : SlideContext,
+  ops : Array[@pagelayout.GraphicOp],
+  plot : PlotData,
+  series : Series,
+  index : Int32,
+  ink : @pagelayout.Color,
+  x : Double,
+  y : Double,
+  width : Double,
+  size : Double,
+  total~ : Double = 0,
+) -> Unit raise {
+  guard plot.labels is Some(labels) else { return }
+  let parts : Array[String] = []
+  let value = series.values[index]
+  if labels.show_ser_name.unwrap_or(true) && series.label != "" {
+    parts.push(series.label)
+  }
+  if labels.show_cat_name.unwrap_or(true) {
+    parts.push(
+      if series.xs.is_empty() {
+        series.categories[index]
+      } else {
+        tick_text(series.xs[index])
+      },
+    )
+  }
+  if labels.show_val.unwrap_or(true) {
+    parts.push(tick_text(value))
+  }
+  if labels.show_percent == Some(true) && total > 0 {
+    parts.push(tick_text((value / total * 100).round()) + "%")
+  }
+  if labels.show_bubble_size == Some(true) && series.sizes.get(index) is Some(n) {
+    parts.push(tick_text(n))
+  }
+  guard !parts.is_empty() else { return }
+  let text = parts.join(labels.separator.unwrap_or(", "))
+  let by = match labels.d_lbl_pos {
+    Some(DLblTop | DLblOutEnd) => y - size * 0.5
+    Some(DLblBottom | DLblInEnd) => y + size * 1.5
+    _ => y + size * 0.35
+  }
+  let key = labels.show_legend_key.unwrap_or(true)
+  let offset = if key { size * 0.6 } else { 0.0 }
+  if key {
+    let label_width = @cmp.minimum(
+      width - offset * 2,
+      text.length().to_double() * size * 0.43,
+    )
+    marker_path(ops, 1, x - label_width / 2, by - size * 0.34, size * 0.31, ink)
+  }
+  vector_label(
+    context,
+    ops,
+    text,
+    x + offset,
+    by,
+    size,
+    @pagelayout.black,
+    anchor=0.5,
+    max_width=@cmp.maximum(size, width - offset * 2),
+  )
+}
+
+///|
+fn draw_series(
+  context : SlideContext,
+  ops : Array[@pagelayout.GraphicOp],
+  plot : PlotData,
+  box : PlotBox,
+  axis : PlotScale,
+  horizontal : PlotScale?,
+) -> Unit raise {
+  let scale = box.size / 10.0
+  let bottom = box.y(axis, @cmp.minimum(axis.high, @cmp.maximum(0.0, axis.low)))
+  let mut largest = 0.0
+  for series in plot.series {
+    for n in series.sizes {
+      largest = @cmp.maximum(largest, n)
+    }
+  }
+  if plot.kind is Stock {
+    let lines = []
+    for i, high in plot.series[0].values {
+      let low = plot.series[1].values[i]
+      let x = box.x(i, plot.series[0].values.length())
+      lines.push(@pagelayout.PathSegment::MoveTo(x, box.y(axis, high)))
+      lines.push(LineTo(x, box.y(axis, low)))
+    }
+    vector_path(ops, lines, stroke=@pagelayout.black, thickness=0.8)
+  }
+  for k, series in plot.series {
+    let count = series.values.length()
+    let slot = box.width / count.to_double()
+    let points = series.values.mapi((i, v) => {
+      let x = match horizontal {
+        Some(xs) => box.left + xs.unit(series.xs[i]) * box.width
+        None => box.x(i, count)
+      }
+      (x, box.y(axis, v))
+    })
+    if plot.kind is Area {
+      let path : Array[@pagelayout.PathSegment] = [MoveTo(points[0].0, bottom)]
+      for (x, y) in points {
+        path.push(LineTo(x, y))
+      }
+      path.push(LineTo(points[count - 1].0, bottom))
+      path.push(Close)
+      vector_path(ops, path, fill=series.color)
+    }
+    for i, (x, y) in points {
+      let ink = if plot.vary && !(plot.kind is Area) {
+        chart_color(context, i)
+      } else {
+        series.color
+      }
+      let mut lx = x
+      let mut ly = y
+      match plot.kind {
+        Columns(gap~, ..) => {
+          // OOXML gapWidth is a percentage of one bar, not of the cluster.
+          let w = slot / (plot.series.length().to_double() + gap)
+          let group = w * plot.series.length().to_double()
+          lx = x - group / 2 + (k.to_double() + 0.5) * w
+          ly = @cmp.maximum(box.top, @cmp.minimum(box.bottom(), y))
+          chart_bar(ops, box, lx, bottom, w, bottom - ly, ink)
+          if plot.labels.bind(l => l.d_lbl_pos).unwrap_or(DLblCenter) ==
+            DLblCenter {
+            ly = (bottom + ly) / 2
+          }
+        }
+        Bubbles(scale~, diameter~) if largest > 0 && series.sizes[i] > 0 => {
+          let ratio = series.sizes[i] / largest
+          let r = @cmp.minimum(box.width, box.height) *
+            0.125 *
+            scale *
+            (if diameter { ratio } else { ratio.sqrt() })
+          vector_ellipse(ops, x, y, r, r, fill=ink)
+        }
+        Line(..) | Scatter(_) | Stock => {
+          let (line, marker, curve) = match plot.kind {
+            Line(markers~, smooth~) => (true, markers, smooth)
+            Scatter(style) =>
+              (
+                style != None_,
+                style is (LineMarker | Marker | SmoothMarker),
+                style is (Smooth | SmoothMarker | Marker),
+              )
+            _ => (true, true, true)
+          }
+          if i > 0 && line {
+            let (px, py) = points[i - 1]
+            let end : @pagelayout.PathSegment = if series.smooth.unwrap_or(
+                curve,
+              ) {
+              let (ax, ay) = points[@cmp.maximum(0, i - 2)]
+              let (bx, by) = points[@cmp.minimum(count - 1, i + 1)]
+              // Interior tangents use the two adjacent intervals.
+              // Only one interval contributes at the ends of a series.
+              let left = if i == 1 { 3.0 } else { 6.0 }
+              let right = if i == count - 1 { 3.0 } else { 6.0 }
+              CurveTo(
+                px + (x - ax) / left,
+                py + (y - ay) / left,
+                x - (bx - px) / right,
+                y - (by - py) / right,
+                x,
+                y,
+              )
+            } else {
+              LineTo(x, y)
+            }
+            vector_path(
+              ops,
+              [MoveTo(px, py), end],
+              stroke=ink,
+              thickness=scale * 1.2,
+            )
+          }
+          if marker {
+            marker_path(
+              ops,
+              if plot.vary {
+                i
+              } else {
+                series.order
+              },
+              x,
+              y,
+              scale * 3,
+              ink,
+            )
+          }
+        }
+        _ => ()
+      }
+      let (label_x, label_y) = box.position(lx, ly)
+      chart_label(
+        context,
+        ops,
+        plot,
+        series,
+        i,
+        ink,
+        label_x,
+        label_y,
+        slot,
+        box.size,
+      )
+    }
+  }
+}

@@ -59,7 +59,7 @@ fn MathBox::draw(
   ops : Array[@pagelayout.GraphicOp],
   left : Double,
   baseline : Double,
-) -> Unit {
+) -> Unit raise {
   for (dx, dy, piece) in self.pieces {
     let x = left + dx
     let y = baseline + dy
@@ -141,6 +141,7 @@ fn math_scripts(
   stacked~ : Bool = false,
   upper_shift~ : Double = 0.0,
   lower_shift~ : Double = 0.0,
+  display_integral~ : Bool = false,
 ) -> MathBox {
   let result = MathBox::empty()
   if stacked {
@@ -159,8 +160,18 @@ fn math_scripts(
   } else {
     result.append(base)
     let x = base.width + 0.04 * em
-    let rise = @cmp.maximum(0.43 * em, base.ascent - 0.45 * em)
-    let drop = @cmp.maximum(0.25 * em, base.descent)
+    // Side limits on a display integral sit alongside the two hooks,
+    // while ordinary powers rise by roughly the lowercase x-height.
+    let rise = if display_integral {
+      base.ascent - 0.30 * em
+    } else {
+      @cmp.maximum(0.36 * em, base.ascent - 0.45 * em)
+    }
+    let drop = if display_integral {
+      base.descent + 0.03 * em
+    } else {
+      @cmp.maximum(0.25 * em, base.descent)
+    }
     let extra = if !lower.pieces.is_empty() && !upper.pieces.is_empty() {
       @cmp.maximum(0.0, lower.ascent + upper.descent + 0.08 * em - rise - drop) /
       2
@@ -168,9 +179,18 @@ fn math_scripts(
       0.0
     }
     result.place(lower, x - lower_shift, drop + extra)
+    // A side limit shares the integral's lower hook. A simple limit's
+    // font descent belongs to its own line box, not to a second row.
+    // Preserve the extra depth of nested subscripts and fractions.
+    if display_integral && lower.first_style() is Some(style) {
+      let line_descent = -style.face.typographic_descent_pt(style.size)
+      result.descent = base.descent +
+        extra +
+        @cmp.maximum(0.0, lower.descent - line_descent)
+    }
     result.place(upper, x + upper_shift, -rise - extra)
     if !lower.pieces.is_empty() || !upper.pieces.is_empty() {
-      result.width += 0.04 * em
+      result.width += em / 18
     }
   }
   result

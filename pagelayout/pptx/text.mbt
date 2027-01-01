@@ -101,12 +101,30 @@ fn resolve_bundled_family(family : String, font : @slide.TextFont?) -> String {
 }
 
 ///|
+fn is_link(properties : @slide.RunProperties) -> Bool {
+  properties.hyperlink_click is Some(_) ||
+  properties.hyperlink_action is Some(_) ||
+  properties.hyperlink_target is Some(_)
+}
+
+///|
 fn text_paint(
   context : SlideContext,
   properties : @slide.RunProperties,
 ) -> (@pagelayout.Color, Double) raise {
+  if is_link(properties) && properties.hyperlink_color != Some(HlinkColorText) {
+    if context.theme is Some(_) {
+      return color(context, @oxml.Color::scheme(Hlink))
+    }
+    return ({ r: 0, g: 0, b: 255, }, 1.0)
+  }
   match properties.fill {
     Some(NoFill) => (@pagelayout.black, 0.0)
+    // The run colour is also used for decorations. Its actual fill is
+    // painted in glyph space once placement and advances are known.
+    Some(PatternFill(pattern)) => color(context, pattern.fg)
+    Some(GradientFill(gradient)) if gradient.stops.get(0) is Some(stop) =>
+      color(context, stop.color)
     // An approximated fill without a usable color keeps the text visible.
     Some(fill) => fill_color(context, fill).unwrap_or((@pagelayout.black, 1.0))
     None => (@pagelayout.black, 1.0)
@@ -132,18 +150,13 @@ fn text_style(
   if properties.underline is Some(kind) && kind != UlNone && kind != UlSingle {
     approximate(context, "underline style in \{context.part}")
   }
-  if properties.caps is Some(kind) && kind != CapsNone {
-    approximate(context, "capitalisation transform in \{context.part}")
-  }
-  if properties.baseline is Some(value) && value.value() != 0 {
-    approximate(context, "superscript or subscript in \{context.part}")
-  }
   if properties.text_effects is Some(effects) &&
-    effects != @oxml.EffectList::empty() {
+    effects !=
+    (match effects.glow {
+      Some(glow) => @oxml.EffectList::empty().with_glow(glow)
+      None => @oxml.EffectList::empty()
+    }) {
     approximate(context, "text effects in \{context.part}")
-  }
-  if properties.outline is Some(_) {
-    approximate(context, "text outline in \{context.part}")
   }
   let source_font = if cjk {
     match properties.east_asian {
@@ -156,7 +169,9 @@ fn text_style(
       None => properties.east_asian
     }
   }
-  let raw_family = source_font.map(font => font.typeface).unwrap_or("Arial")
+  let raw_family = source_font
+    .map(font => font.typeface)
+    .unwrap_or(if context.theme is Some(_) { "+mn-lt" } else { "Arial" })
   let hint_font = if raw_family.has_prefix("+") { None } else { source_font }
   let family = if raw_family.has_prefix("+") {
     context.theme
@@ -257,26 +272,57 @@ fn text_style(
           break
         }
       }
+      if !face.has_char(codepoint) {
+        let symbols = match codepoint {
+          0x10330..<=0x1034f => Some(GothicSymbols)
+          0x25a0..<=0x25ff => Some(MathSymbols)
+          _ => None
+        }
+        if symbols is Some(family) {
+          let extra = context.fonts.supplement(family)
+          if extra.has_char(codepoint) {
+            face = extra
+          }
+        }
+      }
     }
   }
   if face.family != family {
     context.font_substitutions[family + " → " + face.family] = ()
   }
   let (color, alpha) = text_paint(context, properties)
+  // CJK ideographs occupy their authored grid even when only the bundled
+  // fallback is installed. Retain the preferred family for local SVG
+  // viewers. Explicit face/chain choices always take priority.
+  let prefer_local = cjk &&
+    face.family == "Noto Sans SC" &&
+    family != face.family &&
+    @fonts.resolve_family(family) == face.family &&
+    !fonts.is_registered(family) &&
+    !fonts.is_registered(face.family) &&
+    !context.font_fallbacks.contains(family)
   {
-    font: if face.family is (MathSymbols | MathDisplay) {
+    font: if face.family is (MathSymbols | MathDisplay | GothicSymbols) {
       { family: face.family, bold: face.bold, italic: face.italic, }
     } else {
-      { family: face.family, bold, italic, }
+      { family: if prefer_local { family } else { face.family }, bold, italic, }
     },
     face,
-    size: properties.font_size.map(size => size.value()).unwrap_or(18.0),
+    size: properties.font_size.map(size => size.value()).unwrap_or(18.0) *
+    (if properties.baseline is Some(shift) && shift.value() != 0 {
+      0.65
+    } else {
+      1.0
+    }),
     spacing: properties.character_spacing
     .map(spacing => spacing.value())
     .unwrap_or(0.0),
     color,
     alpha,
-    underline: properties.underline is Some(kind) && kind != UlNone,
+    underline: match properties.underline {
+      Some(kind) => kind != UlNone
+      None => is_link(properties)
+    },
     language: properties.lang,
     source: properties,
   }
@@ -293,6 +339,12 @@ fn append_text(
   properties : @slide.RunProperties,
   kerning : KerningState,
 ) -> Unit raise {
+  let small_caps = properties.caps == Some(CapsSmall)
+  let text = if properties.caps == Some(CapsAll) {
+    text.to_upper()
+  } else {
+    text
+  }
   // Tab stops are not laid out; a tab is approximated by one space.
   let text = if text.contains("\t") {
     approximate(context, "text tab stops in \{context.part}")
@@ -300,7 +352,6 @@ fn append_text(
   } else {
     text
   }
-  let mut i = 0
   let mut active_style : TextStyle? = None
   let mut active_cjk = false
   let mut active_offset = advances.length()
@@ -315,19 +366,21 @@ fn append_text(
     }
     active_offset = advances.length()
   }
-  while i < text.length() {
-    let ch = text.get_char(i).unwrap()
+  fn append_glyph(ch : Char, small : Bool) -> Unit raise {
     let code = ch.to_int()
-    let step = if code > 0xffff { 2 } else { 1 }
     let is_cjk = @linebreak.is_cjk(code)
     let resolved = text_style(context, properties, is_cjk, codepoint=code)
+    let resolved = if small {
+      { ..resolved, size: resolved.size * 0.8, }
+    } else {
+      resolved
+    }
     let missing = code != 10 && !resolved.face.has_char(code)
     if missing && is_zero_width_format(code) && context.skip_unsupported {
       // Omit unmapped zero-width format controls so they neither inject extra
       // SVG `x` coordinates / span breaks nor overlay `.notdef` boxes in PDF.
       kerning.previous = None
-      i += step
-      continue
+      return
     }
     if missing {
       if context.skip_unsupported {
@@ -342,8 +395,9 @@ fn append_text(
       }
     }
     let style = match active_style {
-      Some(current) if current.font == resolved.font && active_cjk == is_cjk =>
-        current
+      Some(current) if current.font == resolved.font &&
+        current.size == resolved.size &&
+        active_cjk == is_cjk => current
       _ => {
         flush_span()
         active_style = Some(resolved)
@@ -391,9 +445,70 @@ fn append_text(
     } else {
       end_adjustments.push(if code == 10 { 0.0 } else { style.spacing })
     }
-    i += step
+  }
+  for ch in text {
+    if small_caps {
+      let original = ch.to_string()
+      let upper = original.to_upper()
+      for mapped in upper {
+        append_glyph(mapped, upper != original)
+      }
+    } else {
+      append_glyph(ch, false)
+    }
   }
   flush_span()
+}
+
+///|
+priv struct LineMetrics {
+  ascent : Double
+  descent : Double
+  leading : Double
+  nominal : Bool
+}
+
+///|
+/// The bundled substitutes cover much larger character sets than the
+/// requested Office faces. Their extreme ink extents should not enlarge
+/// highlights or displace adjacent Latin text.
+fn TextStyle::line_metrics(
+  self : TextStyle,
+  ink~ : Bool = false,
+  fitted~ : Bool = false,
+) -> LineMetrics {
+  let size = if !ink &&
+    (
+      (self.source.baseline is Some(offset) && offset.value() != 0) ||
+      self.source.caps == Some(CapsSmall)
+    ) {
+    self.source.font_size.map(size => size.value()).unwrap_or(18)
+  } else {
+    self.size
+  }
+  // Fitted Office lines use a point grid for leading. Keep the fractional
+  // size for glyph widths and for custom faces with their own metrics.
+  let em = if fitted && size >= 1 { size.round() } else { size }
+  let (ascent, descent, leading) = match self.face.family {
+    "Noto Sans SC" | "Klee" | "Klee One" | "簡宋" | "SimSong" =>
+      (0.92 * em, 0.2 * em, 1.2 * em)
+    "Carlito" | GothicSymbols =>
+      (
+        @cmp.minimum(self.face.ascent_pt(em), 0.94 * em),
+        -self.face.typographic_descent_pt(em),
+        1.2 * em,
+      )
+    "Liberation Sans" | "Arial" => (em, 0.2 * em, 1.16 * em)
+    SerifSubstitute | "Georgia" => (0.91 * em, 0.26 * em, 1.2 * em)
+    _ =>
+      return {
+        ascent: self.face.ascent_pt(size),
+        descent: -self.face.typographic_descent_pt(size),
+        leading: self.face.typographic_line_height_pt(size),
+        nominal: false,
+      }
+  }
+  { ascent, descent, leading, nominal: true, }
 }
 
 ///|
@@ -440,13 +555,28 @@ fn draw_text(
   if properties.vertical_text is Some(kind) && kind != VertHorz {
     raise Unsupported("vertical text in \{context.part}")
   }
-  match properties.auto_fit {
-    Some(NormAutoFit(scale, reduction)) if scale.value() != 100 ||
-      reduction.value() != 0 =>
-      approximate(context, "text auto-fit in \{context.part}")
-    Some(SpAutoFit) => approximate(context, "shape auto-fit in \{context.part}")
-    _ => ()
+  // normAutofit stores the result of fitting, not a target font size.
+  // spAutoFit keeps the authored size and lets the text exceed the frame.
+  let (scale, reduction) = match properties.auto_fit {
+    Some(NormAutoFit(scale, reduction)) => {
+      let factor = scale.value() / 100.0
+      let shrink = reduction.value() / 100.0
+      guard factor > 0 && factor <= 1 && shrink >= 0 && shrink <= 1 else {
+        raise InvalidPresentation("invalid text auto-fit in \{context.part}")
+      }
+      (factor, shrink)
+    }
+    _ => (1.0, 0.0)
   }
+  fn scaled(source : @slide.RunProperties) -> @slide.RunProperties {
+    if scale == 1 {
+      return source
+    }
+    source.with_font_size(
+      Pt(scale * source.font_size.map(size => size.value()).unwrap_or(18)),
+    )
+  }
+  let counter = ListCounter::{ levels: Array::make(9, None), }
   let left = properties.left_inset.map(emu).unwrap_or(7.2)
   let right = properties.right_inset.map(emu).unwrap_or(7.2)
   let top = properties.top_inset.map(emu).unwrap_or(3.6)
@@ -454,7 +584,7 @@ fn draw_text(
   let mut y = 0.0
   let placed : Array[TextLine] = []
   let mut has_highlights = false
-  for paragraph in body.paragraphs {
+  for paragraph_index, paragraph in body.paragraphs {
     let builder = StringBuilder()
     let spans : Array[TextSpan] = []
     let advances : Array[Double] = []
@@ -471,7 +601,7 @@ fn draw_text(
             advances,
             end_adjustments,
             run.text,
-            run.properties,
+            scaled(run.properties),
             kerning,
           )
         FieldContent(field) =>
@@ -481,12 +611,12 @@ fn draw_text(
             spans,
             advances,
             end_adjustments,
-            field.text,
-            field.properties,
+            context.fields.text(context.slide, field),
+            scaled(field.properties),
             kerning,
           )
         MathContent(math) => {
-          let equation = layout_equation(context, math, paragraph)
+          let equation = layout_equation(context, math, paragraph, scale)
           guard equation.first_style() is Some(style) else { continue }
           // One object replacement character gives the line breaker a single
           // measured advance. Only the equation's glyphs reach the page.
@@ -500,7 +630,13 @@ fn draw_text(
         }
         Break(properties) =>
           append_text(
-            context, builder, spans, advances, end_adjustments, "\n", properties,
+            context,
+            builder,
+            spans,
+            advances,
+            end_adjustments,
+            "\n",
+            scaled(properties),
             kerning,
           )
       }
@@ -510,7 +646,7 @@ fn draw_text(
       continue
     }
     let end_style = match paragraph.end_run_properties {
-      Some(properties) => text_style(context, properties, false)
+      Some(properties) => text_style(context, scaled(properties), false)
       None if has_equations =>
         spans
         .iter()
@@ -518,45 +654,8 @@ fn draw_text(
         .unwrap_or(spans[0]).style
       None => spans[spans.length() - 1].style
     }
-    let mut ascent = end_style.face.ascent_pt(end_style.size)
-    let mut descent = -end_style.face.typographic_descent_pt(end_style.size)
-    let mut natural_height = end_style.face.typographic_line_height_pt(
-      end_style.size,
-    )
-    let mut size = 18.0
-    if spans.is_empty() {
-      let style = text_style(
-        context,
-        paragraph.end_run_properties.unwrap_or(@slide.RunProperties::default()),
-        false,
-      )
-      ascent = style.face.ascent_pt(style.size)
-      descent = -style.face.typographic_descent_pt(style.size)
-      size = style.size
-    } else {
-      size = 0.0
-      for span in spans {
-        if span.equation is Some(_) {
-          size = @cmp.maximum(size, end_style.size)
-          continue
-        }
-        if span.style.source.highlight is Some(_) {
-          has_highlights = true
-        }
-        ascent = @cmp.maximum(
-          ascent,
-          span.style.face.ascent_pt(span.style.size),
-        )
-        descent = @cmp.maximum(
-          descent,
-          -span.style.face.typographic_descent_pt(span.style.size),
-        )
-        natural_height = @cmp.maximum(
-          natural_height,
-          span.style.face.typographic_line_height_pt(span.style.size),
-        )
-        size = @cmp.maximum(size, span.style.size)
-      }
+    if spans.iter().any(s => s.style.source.highlight is Some(_)) {
+      has_highlights = true
     }
     let p = paragraph.properties
     if p.rtl is Some(true) {
@@ -566,16 +665,6 @@ fn draw_text(
       None | Some(AlignLeft | AlignCenter | AlignRight | AlignJustify) => ()
       _ => approximate(context, "paragraph justification in \{context.part}")
     }
-    let line_height = spacing_value(
-      p.line_spacing,
-      natural_height,
-      natural_height,
-    )
-    let baseline_offset = match p.line_spacing {
-      Some(Points(_)) => line_height - descent
-      _ => ascent + (line_height - natural_height) / 2.0
-    }
-    y += spacing_value(p.space_before, size, 0.0)
     let margin = p.margin_left.map(emu).unwrap_or(0.0)
     let indent = p.indent.map(emu).unwrap_or(0.0)
     let available = width -
@@ -584,7 +673,32 @@ fn draw_text(
       margin -
       p.margin_right.map(emu).unwrap_or(0.0)
     let has_bullet = p.bullet is Some(Char(_) | AutoNum(_, _) | Picture(_))
-    let text_indent = if has_bullet { 0.0 } else { indent }
+    let bullet = match (counter.marker(context, p), spans.get(0)) {
+      (Some(marker), Some(span)) => {
+        let runs = bullet_runs(context, p, span.style.source, marker)
+        if runs.is_empty() {
+          None
+        } else {
+          Some((runs, left + margin + indent))
+        }
+      }
+      _ => None
+    }
+    // A hanging indent usually reserves the marker's entire width. Producers
+    // can also omit the indent altogether, so account for any overhang.
+    let text_indent = match bullet {
+      Some((runs, _)) => {
+        let mut marker_width = 0.0
+        for run in runs {
+          for advance in run.advances {
+            marker_width += advance
+          }
+        }
+        @cmp.maximum(0.0, indent + marker_width)
+      }
+      None if has_bullet => 0.0
+      None => indent
+    }
     let lines = if properties.wrap is Some(WrapNone) {
       @linebreak.break_lines(text, advances, 1.0e15, 1.0e15, line_end_adjustment=end => {
         end_adjustments.get(end - 1).unwrap_or(0.0)
@@ -601,7 +715,81 @@ fn draw_text(
         },
       )
     }
+    // A terminal break starts a final empty line. The shared line breaker
+    // consumes separators and intentionally leaves that decision to callers.
+    if text.has_suffix("\n") {
+      lines.push({ start: text.length(), end: text.length(), width_pt: 0.0, })
+    }
+    let mut next_span = 0
     for index, range in lines {
+      // Use only visible runs to size this line. endParaRPr formats the
+      // paragraph mark and empty lines, not every line of a mixed-size run.
+      while next_span < spans.length() && spans[next_span].end <= range.start {
+        next_span += 1
+      }
+      let mut ascent = 0.0
+      let mut descent = 0.0
+      let mut natural_height = 0.0
+      for i in next_span..<spans.length() {
+        let span = spans[i]
+        if span.start >= range.end {
+          break
+        }
+        if span.equation is Some(_) {
+          continue
+        }
+        let metrics = span.style.line_metrics(fitted=scale < 1)
+        descent = @cmp.maximum(descent, metrics.descent)
+        ascent = @cmp.maximum(ascent, metrics.ascent)
+        natural_height = @cmp.maximum(natural_height, metrics.leading)
+      }
+      if natural_height <= 0 {
+        // An equation owns its own ascent/descent. Its first glyph can
+        // be a display-size integral with a separate font line gap.
+        let mark = if range.start < text.length() &&
+          next_span < spans.length() &&
+          spans[next_span].equation is None {
+          spans[next_span].style
+        } else {
+          end_style
+        }
+        let metrics = mark.line_metrics(fitted=scale < 1)
+        descent = metrics.descent
+        ascent = metrics.ascent
+        natural_height = metrics.leading
+      }
+      let requested = spacing_value(
+        p.line_spacing,
+        natural_height,
+        natural_height,
+      )
+      let (line_height, baseline_offset) = match p.line_spacing {
+        Some(Points(_)) => {
+          let exact = requested * scale
+          // Exact boxes include the paragraph mark's descent. A fallback
+          // face can have an unrelated descender, so preserve the ascent
+          // fraction of the nominal box when stretching those lines.
+          let end_metrics = end_style.line_metrics(fitted=scale < 1)
+          let offset = if end_metrics.nominal && natural_height > 0 {
+            exact * @cmp.minimum(1.0, ascent / natural_height)
+          } else {
+            exact - @cmp.maximum(descent, end_metrics.descent)
+          }
+          (exact, offset)
+        }
+        _ => {
+          let height = @cmp.maximum(0.0, requested - reduction * natural_height)
+          let top = if natural_height > 0 {
+            requested * ascent / natural_height
+          } else {
+            ascent
+          }
+          (height, top + height - requested)
+        }
+      }
+      if index == 0 && paragraph_index > 0 {
+        y += spacing_value(p.space_before, natural_height, 0.0)
+      }
       let first_indent = if index == 0 { text_indent } else { 0.0 }
       let slack = available - first_indent - range.width_pt
       let align_offset = match p.alignment {
@@ -610,24 +798,7 @@ fn draw_text(
         _ => 0.0
       }
       let x = left + margin + first_indent + align_offset
-      let bullet = match p.bullet {
-        Some(Char(bullet)) if index == 0 && spans.get(0) is Some(span) => {
-          let runs = bullet_runs(context, p, span.style.source, bullet)
-          if runs.is_empty() {
-            None
-          } else {
-            Some((runs, left + margin + indent))
-          }
-        }
-        Some(AutoNum(_, _) | Picture(_)) if index == 0 => {
-          approximate(
-            context,
-            "automatic or picture bullets in \{context.part}",
-          )
-          None
-        }
-        _ => None
-      }
+      let bullet = if index == 0 { bullet } else { None }
       let mut visible_end = range.end
       while visible_end > range.start && text[visible_end - 1] == ' ' {
         visible_end -= 1
@@ -643,6 +814,7 @@ fn draw_text(
           text,
           spans,
           advances,
+          end_adjustments,
           range.start,
           visible_end,
           slack,
@@ -678,8 +850,11 @@ fn draw_text(
         bullet,
       })
       y += above + line_height + below
+      if index + 1 == lines.length() &&
+        paragraph_index + 1 < body.paragraphs.length() {
+        y += spacing_value(p.space_after, natural_height, 0.0)
+      }
     }
-    y += spacing_value(p.space_after, size, 0.0)
   }
   let anchor_offset = match properties.anchor {
     Some(AnchorCenter) => (height - top - bottom - y) / 2.0
@@ -734,6 +909,14 @@ fn draw_text(
         advances[lead - start] -= line.end_adjustments[tail]
       }
       let style = span.style
+      let baseline = baseline -
+        style.source.baseline
+        .map(offset => {
+          offset.value() *
+          style.source.font_size.map(size => size.value()).unwrap_or(18) /
+          100.0
+        })
+        .unwrap_or(0.0)
       // A justified line fills the box before its hanging spaces. Elsewhere
       // underlines can deliberately extend through trailing spaces.
       let run_x = x
@@ -757,7 +940,7 @@ fn draw_text(
         baseline,
       )
       let width = if line.justified { visible_width } else { x - run_x }
-      draw_decorations(foreground, style, run_x, baseline, width)
+      draw_decorations(context, foreground, style, run_x, baseline, width)
     }
   }
   if has_highlights {
@@ -783,39 +966,16 @@ fn draw_highlight(
     }
     error => raise error
   }
-  let ascent = style.face.ascent_pt(style.size)
-  let height = ascent - style.face.typographic_descent_pt(style.size)
+  let metrics = style.line_metrics(ink=true)
+  let height = metrics.ascent + metrics.descent
   ops.push(Alpha(alpha, 1.0))
   ops.push(
     Path({
-      segments: [Rectangle(x, baseline - ascent, width, height)],
+      segments: [Rectangle(x, baseline - metrics.ascent, width, height)],
       fill: Some(Solid(background)),
       fill_rule: NonZero,
       stroke: None,
       stroke_style: @pagelayout.StrokeStyle::default(),
-    }),
-  )
-}
-
-///|
-fn draw_measured_run(
-  context : SlideContext,
-  ops : Array[@pagelayout.GraphicOp],
-  run : MeasuredRun,
-  x : Double,
-  baseline : Double,
-) -> Unit {
-  let style = run.style
-  ops.push(Alpha(style.alpha, style.alpha))
-  ops.push(
-    Text({
-      font: context.model.add_font(style.font),
-      size_pt: style.size,
-      x_pt: x,
-      baseline_pt: baseline,
-      text: run.text,
-      advances_pt: run.advances,
-      color: style.color,
     }),
   )
 }
@@ -909,8 +1069,9 @@ fn measure_runs(
       }
     }
     let style = match active_style {
-      Some(current) if current.font == resolved.font && active_cjk == is_cjk =>
-        current
+      Some(current) if current.font == resolved.font &&
+        current.size == resolved.size &&
+        active_cjk == is_cjk => current
       _ => {
         flush_run()
         active_style = Some(resolved)

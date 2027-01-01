@@ -36,13 +36,13 @@ fn chart_deck(external~ : Bool = false) -> Bytes raise {
 }
 
 ///|
-test "chart preview shows only cached labels and distinguishes it from strict rendering" {
+test "a chart missing its axes keeps only cached labels in preview" {
   let bytes = chart_deck()
   try layout_presentation(bytes) catch {
     Unsupported(detail) => assert_true(detail.contains("unimplemented chart"))
     error => raise error
   } noraise {
-    _ => fail("strict rendering must not claim to have drawn a chart")
+    _ => fail("strict rendering accepted incomplete chart data")
   }
   let layout = layout_presentation(bytes, skip_unsupported=true)
   debug_inspect(
@@ -126,4 +126,97 @@ test "SmartArt uses only the linked cache on the data part or slide, with a text
   } noraise {
     _ => fail("strict rendering must not substitute a SmartArt placeholder")
   }
+}
+
+///|
+fn org_deck(bad~ : Bool = false) -> Bytes raise {
+  let archive = @zip.read_all(diagram_deck(None))
+  let parent = if bad { "child" } else { "root" }
+  let data =
+    $|<d:dataModel xmlns:d="\{@oxml.diagram_ns}" xmlns:a="\{@oxml.drawing_ns}"><d:ptLst>
+    $|<d:pt type="doc" modelId="doc"><d:prSet loTypeId="urn:example/layout/orgChart1"/></d:pt>
+    $|<d:pt modelId="child"><d:spPr><a:solidFill><a:srgbClr val="00AABB"/></a:solidFill></d:spPr>
+    $|<d:t><a:p><a:r><a:t>Staff</a:t></a:r></a:p></d:t></d:pt>
+    $|<d:pt modelId="root"><d:t><a:p><a:r><a:t>CEO</a:t></a:r></a:p></d:t></d:pt>
+    $|</d:ptLst><d:cxnLst><d:cxn srcId="doc" destId="root" type="parOf"/>
+    $|<d:cxn srcId="\{parent}" destId="child" type="parOf"/></d:cxnLst></d:dataModel>
+  assert_true(archive.replace("ppt/diagrams/data.xml", @utf8.encode(data)))
+  @zip.write(archive)
+}
+
+///|
+test "organisation nodes follow their parent edges even when a child occurs first" {
+  let layout = layout_presentation(org_deck(), allow_bundled_fallbacks=true)
+  let ops = graphic_ops(layout.model, 0)
+  assert_true(balanced(ops))
+  assert_true(layout.unsupported.is_empty())
+  let runs = text_runs(layout.model, 0)
+  assert_true(runs.map(r => r.text).contains("CEO"))
+  assert_true(runs.map(r => r.text).contains("Staff"))
+  assert_true(
+    runs.iter().all(r => r.color.to_hex() == "#ffffff" && r.size_pt > 10),
+  )
+  assert_true(path_fills(ops).contains("0,170,187"))
+  assert_true(
+    ops.any(op => {
+      op
+      is Path(
+        {
+          segments: [
+            MoveTo(x, y),
+            LineTo(u, v),
+            MoveTo(_, _),
+            LineTo(_, _),
+            LineTo(a, b),
+          ],
+          ..
+        },
+      ) &&
+      x == u &&
+      x == a &&
+      y < v &&
+      v < b
+    }),
+  )
+  let broken = layout_presentation(org_deck(bad=true), skip_unsupported=true)
+  assert_true(
+    broken.unsupported is [{ detail, .. }] && detail.contains("placeholder"),
+  )
+  assert_false(path_fills(graphic_ops(broken.model, 0)).contains("0,170,187"))
+}
+
+///|
+test "a strict SmartArt cache cannot silently drop a data label" {
+  try layout_presentation(diagram_deck(Some("data"))) catch {
+    Unsupported(detail) => assert_true(detail.contains("SmartArt"))
+    error => raise error
+  } noraise {
+    _ => fail("the shape-only cache omitted Root")
+  }
+  let archive = @zip.read_all(diagram_deck(Some("slide")))
+  let part = "ppt/diagrams/data.xml"
+  let text = @utf8.decode(archive.get(part).unwrap()).replace(
+    old="Root",
+    new="",
+  )
+  assert_true(archive.replace(part, @utf8.encode(text)))
+  let layout = layout_presentation(@zip.write(archive))
+  assert_eq(path_fills(graphic_ops(layout.model, 0)), ["18,52,86"])
+}
+
+///|
+test "cached SmartArt bodies match entire labels and preserve their multiplicity" {
+  fn xml(content : String) -> @xml.XmlElement raise {
+    parse_root(
+      @utf8.encode("<root xmlns:a=\"\{@oxml.drawing_ns}\">\{content}</root>").to_fixedarray(),
+    )
+  }
+  let point = "<pt><t><a:p><a:r><a:t>Dev</a:t></a:r></a:p></t></pt>"
+  let body = "<txBody><a:p><a:r><a:t>D</a:t></a:r><a:r><a:t>ev</a:t></a:r></a:p></txBody>"
+  assert_true(cache_has_labels(xml(point), xml(body)))
+  assert_false(cache_has_labels(xml(point + point), xml(body)))
+  assert_true(cache_has_labels(xml(point + point), xml(body + body)))
+  assert_false(
+    cache_has_labels(xml(point), xml(body.replace(old="ev", new="evelopment"))),
+  )
 }

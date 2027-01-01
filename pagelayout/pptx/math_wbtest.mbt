@@ -6,12 +6,14 @@ fn equation_deck(
   before~ : String = "",
   after~ : String = "",
   wrap~ : String = "none",
+  fit~ : String = "",
+  next_paragraph~ : String = "",
   end_properties~ : String = "<a:endParaRPr sz=\"1600\"><a:latin typeface=\"Liberation Serif\"/></a:endParaRPr>",
 ) -> Bytes raise {
   let body =
-    $|<p:txBody><a:bodyPr wrap="\{wrap}" lIns="0" tIns="0" rIns="0" bIns="0"/>
+    $|<p:txBody><a:bodyPr wrap="\{wrap}" lIns="0" tIns="0" rIns="0" bIns="0">\{fit}</a:bodyPr>
     $|<a:p>\{before}<a14:m xmlns:m="\{@oxml.math_ns}">\{expression}</a14:m>\{after}
-    $|\{end_properties}</a:p></p:txBody>
+    $|\{end_properties}</a:p>\{next_paragraph}</p:txBody>
   let choice = source_shape(body)
   let fallback = source_shape(probe_body("fallback"))
   let shapes =
@@ -406,4 +408,66 @@ test "PPTX can add math after a text-only page without modifying caller fonts" {
   assert_eq(layout.model.fonts[real.font].family, MathSymbols)
   let svg = @svg.render_page(layout.model, 1, fonts=layout.fonts)
   assert_true(svg.contains("@font-face") && svg.contains("ℝ"))
+}
+
+///|
+test "autofit scales the displayed integral, limits and nested scripts exactly once" {
+  let expression =
+    #|<m:oMathPara><m:oMath><m:nary><m:naryPr><m:chr m:val="∫"/>
+    #|<m:limLoc m:val="subSup"/><m:ctrlPr><a:rPr sz="1600"><a:latin typeface="Cambria Math"/></a:rPr></m:ctrlPr>
+    #|</m:naryPr><m:sub><m:r><a:rPr sz="1600"/><m:t>0</m:t></m:r></m:sub>
+    #|<m:sup><m:r><a:rPr sz="1600"/><m:t>1</m:t></m:r></m:sup>
+    #|<m:e><m:sSup><m:e><m:r><a:rPr sz="1600"/><m:t>x</m:t></m:r></m:e>
+    #|<m:sup><m:r><a:rPr sz="1600"/><m:t>2</m:t></m:r></m:sup></m:sSup></m:e>
+    #|</m:nary><m:r><m:t>=</m:t></m:r></m:oMath></m:oMathPara>
+  fn layout(fit : String) -> Array[@pagelayout.GlyphRun] raise {
+    let bytes = equation_deck(expression, fit~)
+    let result = layout_presentation(bytes, allow_bundled_fallbacks=true)
+    text_runs(result.model, 0)
+  }
+  let full = layout("")
+  let half = layout("<a:normAutofit fontScale=\"50000\"/>")
+  guard full is [op, lower, upper, x, sq, eq] && full.length() == half.length() else {
+    fail("missing equation runs")
+  }
+  assert_eq(op.baseline_pt, eq.baseline_pt)
+  assert_true(
+    lower.baseline_pt > x.baseline_pt && upper.baseline_pt < sq.baseline_pt,
+  )
+  assert_true(lower.x_pt < upper.x_pt && upper.x_pt < x.x_pt)
+  for i, run in full {
+    let scaled = half[i]
+    assert_eq(run.text, scaled.text)
+    assert_true((run.size_pt - 2 * scaled.size_pt).abs() < 0.001)
+    let dy = run.baseline_pt - op.baseline_pt
+    assert_true(
+      (dy - 2 * (scaled.baseline_pt - half[0].baseline_pt)).abs() < 0.05,
+    )
+  }
+}
+
+///|
+test "the paragraph after a display equation starts below the hook with its own space-before" {
+  let expression =
+    #|<m:oMathPara><m:oMath><m:nary><m:naryPr><m:chr m:val="∫"/>
+    #|<m:limLoc m:val="subSup"/><m:ctrlPr><a:rPr sz="1520"><a:latin typeface="Cambria Math"/></a:rPr></m:ctrlPr>
+    #|</m:naryPr><m:sub><m:r><m:t>0</m:t></m:r></m:sub>
+    #|<m:sup><m:r><m:t>∞</m:t></m:r></m:sup>
+    #|<m:e><m:r><m:t>x</m:t></m:r></m:e></m:nary></m:oMath></m:oMathPara>
+  let next_paragraph =
+    #|<a:p><a:pPr><a:lnSpc><a:spcPts val="2400"/></a:lnSpc><a:spcBef><a:spcPts val="1300"/></a:spcBef></a:pPr>
+    #|<a:r><a:rPr sz="1520"><a:latin typeface="Georgia"/></a:rPr><a:t>Next</a:t></a:r></a:p>
+  let result = layout_presentation(
+    equation_deck(expression, next_paragraph~),
+    allow_bundled_fallbacks=true,
+  )
+  guard text_runs(result.model, 0) is [op, _, _, _, next] else {
+    fail("lost following paragraph")
+  }
+  let hook = -result.fonts.face(MathDisplay).typographic_descent_pt(op.size_pt)
+  let offset = next.baseline_pt - op.baseline_pt - hook
+  assert_true(
+    (offset - 13 - 18.2).abs() < 0.05,
+    msg="expected space-before plus text ascent, got \{offset}",
+  )
 }
