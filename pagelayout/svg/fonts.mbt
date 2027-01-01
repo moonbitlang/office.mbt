@@ -54,6 +54,30 @@ fn escape_css_string(text : String) -> String {
 }
 
 ///|
+/// SVG presentation attributes parse a family as a CSS value. An unquoted
+/// numeric word (for instance a script level) invalidates the entire name.
+/// Preserve simple identifiers and quote literal families where needed.
+fn svg_family(name : String) -> String {
+  let mut start = true
+  for c in name {
+    if c == ' ' {
+      if start {
+        return "'" + escape_xml(escape_css_string(name)) + "'"
+      }
+      start = true
+      continue
+    }
+    if c.to_int() < 128 &&
+      !(c is ('a'..<='z' | 'A'..<='Z' | '_') ||
+      (!start && c is ('0'..<='9' | '-'))) {
+      return "'" + escape_xml(escape_css_string(name)) + "'"
+    }
+    start = false
+  }
+  escape_xml(name)
+}
+
+///|
 fn local_cjk_family(family : String) -> Bool {
   family != "Noto Sans SC" && @fonts.resolve_family(family) == "Noto Sans SC"
 }

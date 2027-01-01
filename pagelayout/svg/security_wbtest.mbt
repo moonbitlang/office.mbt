@@ -65,3 +65,11 @@ test "dashed hairline falls back cleanly on pathological micro-dash patterns" {
   )
   assert_true(large_phase.length() > 0)
 }
+
+///|
+test "SVG font references keep numeric words and literal quotes within one family" {
+  assert_eq(svg_family("Math Script 2"), "'Math Script 2'")
+  assert_eq(svg_family("O'Neil 2"), "'O\\27 Neil 2'")
+  assert_eq(svg_family("A, B"), "'A, B'")
+  assert_eq(svg_family("Noto Sans SC"), "Noto Sans SC")
+}
