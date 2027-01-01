@@ -55,6 +55,11 @@ With the bundled math fonts, superscripts and subscripts share STIX's
 first script alternate. Nested digits use the second alternate, with a
 separate tabular width and cap height. Both paths preserve the original
 characters and apply italic spacing independently of OMML run boundaries.
+For an unavailable Cambria Math face, the renderer uses compatible advances
+for lowercase Latin and Greek identifiers, including their script cuts.
+It measures italic correction, superscript kerning and integral limit
+spacing separately from the ordinary character grid. The substitute
+outlines retain the design of STIX Two Math.
 
 SVG embeds registered faces with outline programs. In a single HTML document,
 use `render_inline_pages` to share font definitions across slides. Large
@@ -163,10 +168,11 @@ include clustered columns, box-shaped 3D columns, standard lines and areas,
 pie, doughnut, pie-of-pie, radar, scatter, bubble, high-low-close stock and
 compatible combinations with up to two value axes. The layout uses axis
 IDs, ranges, tick intervals, source order and theme colours. Clustered 3D
-columns project the series tick onto the rear corner. High-low lines span
+columns project the series tick onto the rear corner. Front and rear
+edges have different weights and ticks keep their own stroke width. Radar
+spokes leave room for the measured category names. High-low lines span
 the visible series and honour the line style supplied in the chart.
-Label placement,
-automatic scales and camera projection are estimates. Stacked plots, sparse
+Label placement, automatic scales and camera projection are estimates. Stacked plots, sparse
 caches, logarithmic scales, error bars, trend lines and ChartEx fall back as a
 unit. A placeholder never retains part of a rejected plot.
 

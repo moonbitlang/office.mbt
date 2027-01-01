@@ -37,9 +37,10 @@ fn layout_equation(
       context.fonts.cambria is Some(info) &&
       info.leading(em) is Some(leading) {
       leading / 2
-    } else if box.first_style()
-      is Some({ font: { family: MathDisplay, .. }, .. }) {
-      // Half Cambria Math's MathLeading, shared with the display line.
+    } else if box.first_style() is Some(first) &&
+      (first.face.family == MathDisplay || first.uses_math_substitute()) {
+      // Half the reference MathLeading applies to tall powers as well
+      // as operators. A font change must not shift a whole display.
       em * 150 / 2048
     } else {
       em / 11
@@ -128,7 +129,9 @@ fn math_node(
       // hooks. Contour integrals retain the original STIX display cut.
       let correction = if display_integral &&
         glyph.registered_atom(context) is Some((info, glyph_id)) {
-        info.italic_correction(glyph_id, control.em())
+        math_adjustment(info.italic_correction(glyph_id, control.em()))
+      } else if display_integral && glyph.substitute_integral() is Some(_) {
+        math_adjustment(control.em() * 755 / 2048)
       } else if display_integral {
         (match symbol {
           "∫" => 0.37
@@ -162,7 +165,7 @@ fn math_node(
         stacked ||
         (lower.pieces.is_empty() && upper.pieces.is_empty()) ||
         body.is_display_integral() {
-        result.width += control.em() / 6
+        result.width += math_adjustment(control.em() / 6)
       }
       result.append(body)
       return result
@@ -280,10 +283,16 @@ fn math_delimited(
       }
     }
     if grow {
-      math_center_on_axis(
-        math_glyphs(context, control.scaled(height / em), text),
-        em,
-      )
+      let scaled = math_glyphs(context, control.scaled(height / em), text)
+      if scaled.single_glyph() is Some((run, '(' | ')')) &&
+        run.style.face.family == MathSymbols &&
+        run.style.uses_math_substitute() {
+        // The scaled outline is a fence, even inside a script. Retain
+        // fractional bearings just as for a registered MATH variant.
+        scaled.width = math_adjustment(0.366 * height)
+        run.advances[0] = scaled.width
+      }
+      math_center_on_axis(scaled, em)
     } else {
       math_glyphs(context, control, text)
     }

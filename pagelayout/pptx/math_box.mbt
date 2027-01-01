@@ -185,71 +185,6 @@ fn math_text(
 }
 
 ///|
-/// Map the bundled STIX text cut to Cambria's wider number cells. Keep
-/// differential d and punctuation aligned across italic/upright changes.
-/// Script figures have separate advances in the generated script face.
-fn math_text_advances(run : MeasuredRun, script~ : Bool) -> Unit {
-  let size = run.style.size
-  let mut i = 0
-  for ch in run.text {
-    match ch {
-      '=' | '+' | '−' | '×' | '÷' | '±' =>
-        run.advances[i] = pptx_advance(0.73 * size)
-      'ℝ' => run.advances[i] = pptx_advance(0.745 * size)
-      '(' | ')' if script => run.advances[i] = pptx_advance(0.365 * size)
-      _ if script => ()
-      '0'..<='9' | 'd' => run.advances[i] = pptx_advance(0.55 * size)
-      ',' => run.advances[i] = pptx_advance(0.20 * size)
-      '→' | '←' => run.advances[i] = pptx_advance(15 * size / 18)
-      '(' | ')' => run.advances[i] = pptx_advance(7.5 * size / 18)
-      _ => ()
-    }
-    i += if ch.to_int() > 0xffff { 2 } else { 1 }
-  }
-}
-
-///|
-/// OMML formatting boundaries do not change a variable's right bearing
-/// or the width of a thin space. Store the advance on the first UTF-16
-/// unit of each scalar, matching measure_runs.
-fn math_spacing(context : SlideContext, run : MeasuredRun) -> Unit {
-  let face = run.style.face
-  let size = run.style.size
-  let registered = run.style.math_role != Ordinary
-  let bundled = face.family is (MathSymbols | MathScript)
-  if !bundled && !registered {
-    return
-  }
-  let mut i = 0
-  for ch in run.text {
-    let cp = ch.to_int()
-    if ch == '\u2009' {
-      // Three math units, or a sixth of the surrounding em.
-      run.advances[i] = if registered {
-        pptx_advance(size / 6)
-      } else {
-        size / 6
-      }
-    } else if run.style.math_role is (DisplayIntegral | EquationFence(_)) {
-      run.advances[i] = face.advance_pt(cp, size)
-    } else if bundled && face.italic {
-      let target = size * 10 / 18
-      let limit = if face.family == MathScript { size / 18 } else { size / 12 }
-      run.advances[i] += @cmp.maximum(
-        0.0,
-        @cmp.minimum(target - run.advances[i], limit),
-      )
-    } else if registered &&
-      face.italic &&
-      context.fonts.cambria is Some(info) &&
-      face.glyph_id(cp) is Some(id) {
-      run.advances[i] += info.italic_correction(id, size)
-    }
-    i += if cp > 0xffff { 2 } else { 1 }
-  }
-}
-
-///|
 fn math_glyphs(
   context : SlideContext,
   style : MathStyle,
@@ -262,7 +197,7 @@ fn math_glyphs(
   let gap = if style.script_depth == 0 &&
     text.length() == 1 &&
     text.get_char(0) is Some(ch) {
-    style.em() * math_operator_space(ch) / 18
+    math_adjustment(style.em() * math_operator_space(ch) / 18)
   } else {
     0.0
   }
@@ -281,7 +216,7 @@ fn math_glyphs(
     let size = run.style.size
     if face.family == MathSymbols &&
       !face.italic &&
-      properties.latin is Some({ typeface: "Cambria Math", .. }) {
+      run.style.uses_math_substitute() {
       math_text_advances(run, script=style.script_depth != 0)
     }
     math_spacing(context, run)
@@ -323,6 +258,10 @@ fn math_glyphs(
     }
   }
   box.width += gap
+  if display_integral && box.substitute_integral() is Some((run, width)) {
+    box.width = width
+    run.advances[0] = width
+  }
   box
 }
 
@@ -385,6 +324,12 @@ fn math_scripts(
       atom is Some((info, glyph)) &&
       base.first_style() is Some(actual) {
       info.superscript(glyph, actual.size, cramped~)
+    } else if !display_integral &&
+      base.single_glyph() is Some((run, ch)) &&
+      math_variable_metrics(run.style, ch) is Some((_, normal, compact)) {
+      let kern = if cramped { compact } else { normal }
+      let scale = run.style.size / 2048
+      Some(((if cramped { 615.0 } else { 750.0 }) * scale, kern, 85 * scale))
     } else {
       None
     }
@@ -454,10 +399,15 @@ fn math_scripts(
         extra +
         @cmp.maximum(0.0, lower.descent - line_descent)
     }
-    let kern = if script is Some((_, dx, _)) { dx } else { 0.0 }
+    let kern = if script is Some((_, dx, _)) {
+      math_adjustment(dx)
+    } else {
+      0.0
+    }
     result.place(upper, x + upper_shift + kern, -rise - extra)
     if display_integral &&
       atom is None &&
+      base.substitute_integral() is None &&
       !upper.pieces.is_empty() &&
       upper.pieces.iter().all(p => p.1 == 0 && p.2 is Glyphs(_)) {
       // Allow half a math unit of optical overlap at the right bearing of
@@ -472,12 +422,15 @@ fn math_scripts(
     if !display_integral &&
       (!lower.pieces.is_empty() || !upper.pieces.is_empty()) {
       result.width += if script is Some((_, _, after)) {
-        after
+        math_adjustment(after)
       } else if base.first_style() is Some(s) &&
-        s.face.family is (MathSymbols | MathScript | MathNestedDigits) {
+        (
+          s.face.family is (MathSymbols | MathScript | MathNestedDigits) ||
+          s.math_role is (Equation | EquationScript(_))
+        ) {
         // Reserve the Office space after a script (about 0.042 em).
         // Repeated powers otherwise accumulate a visible advance error.
-        em / 24
+        math_adjustment(s.size * 85 / 2048)
       } else if cramped {
         0.04 * em
       } else {

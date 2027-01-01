@@ -669,3 +669,81 @@ test "registered math uses display and script glyphs without changing the origin
   assert_true(svg.contains(">∫</text>"))
   assert_true(svg.contains(">A</text>"))
 }
+
+///|
+test "Cambria substitute keeps the display hooks and script advances in separate grids" {
+  let expression =
+    #|<m:oMathPara><m:oMath>
+    #|  <m:nary><m:naryPr><m:chr m:val="∬"/><m:supHide m:val="1"/></m:naryPr>
+    #|    <m:sub><m:sSup><m:e><m:r><m:t>ℝ</m:t></m:r></m:e>
+    #|      <m:sup><m:r><m:t>2</m:t></m:r></m:sup></m:sSup></m:sub>
+    #|    <m:e><m:sSup><m:e><m:r><m:t>e</m:t></m:r></m:e>
+    #|      <m:sup><m:r><m:t>−</m:t></m:r><m:d><m:e>
+    #|        <m:sSup><m:e><m:r><m:t>x</m:t></m:r></m:e>
+    #|          <m:sup><m:r><m:t>2</m:t></m:r></m:sup></m:sSup>
+    #|      </m:e></m:d></m:sup>
+    #|    </m:sSup></m:e>
+    #|  </m:nary>
+    #|</m:oMath></m:oMathPara>
+  let end_properties =
+    #|<a:endParaRPr sz="1520" i="1"><a:latin typeface="Cambria Math"/></a:endParaRPr>
+  let layout = layout_presentation(
+    equation_deck(expression, end_properties~),
+    allow_bundled_fallbacks=true,
+  )
+  let runs = text_runs(layout.model, 0)
+  guard runs is [op, domain, dim, base, minus, left, x, power, right] else {
+    fail("incomplete script group")
+  }
+  // Relative to the display operator in the reference PDF. This also
+  // checks that the second-level exponent receives the script cut's kern.
+  for
+    (run, dx) in [
+      (domain, 12.695),
+      (dim, 20.945),
+      (base, 26.78),
+      (minus, 35.095),
+      (left, 43.22),
+      (x, 48.205),
+      (power, 55.215),
+      (right, 61.05),
+    ] {
+    assert_true((run.x_pt - op.x_pt - dx).abs() < 0.01)
+  }
+}
+
+///|
+test "italic measurements follow the letter and script depth across OMML run breaks" {
+  fn layout(content : String) -> Array[@pagelayout.GlyphRun] raise {
+    let end_properties =
+      #|<a:endParaRPr sz="2100" i="1"><a:latin typeface="Cambria Math"/></a:endParaRPr>
+    let math =
+      $|<m:oMathPara><m:oMath><m:sSup>
+      $|<m:e><m:r><m:t>\{content}</m:t></m:r></m:e>
+      $|<m:sup><m:r><m:t>\{content}</m:t></m:r></m:sup>
+      $|</m:sSup><m:r><m:t>z</m:t></m:r></m:oMath></m:oMathPara>
+    text_runs(
+      layout_presentation(
+        equation_deck(math, end_properties~),
+        allow_bundled_fallbacks=true,
+      ).model,
+      0,
+    )
+  }
+  let joined = layout("aλ")
+  let split = layout("a</m:t></m:r><m:r><m:t>λ")
+  guard joined is [base, exponent, tail] &&
+    split is [a, lambda, small_a, small_lambda, other_tail] else {
+    fail("missing italic text or script")
+  }
+  assert_eq(base.advances_pt, [a.advances_pt[0], lambda.advances_pt[0]])
+  assert_eq(exponent.advances_pt, [
+    small_a.advances_pt[0],
+    small_lambda.advances_pt[0],
+  ])
+  assert_true((tail.x_pt - other_tail.x_pt).abs() < 0.001)
+  assert_true((exponent.x_pt - small_a.x_pt).abs() < 0.001)
+  assert_true((base.baseline_pt - 20).abs() < 0.001)
+  assert_true((base.advances_pt[0] - 12.265).abs() < 0.001)
+  assert_true((exponent.advances_pt[0] - 10.0).abs() < 0.001)
+}
