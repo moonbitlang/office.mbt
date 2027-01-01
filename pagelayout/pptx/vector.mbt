@@ -107,6 +107,7 @@ fn VectorLabel::draw(
   x : Double,
   baseline : Double,
   anchor~ : Double = 0,
+  height_scale~ : Double = 1,
   max_width? : Double,
 ) -> Unit raise {
   if self.runs.is_empty() {
@@ -119,7 +120,13 @@ fn VectorLabel::draw(
   }
   ops.push(Save)
   ops.push(
-    Transform({ ..@pagelayout.identity, a: scale, d: scale, e: x, f: baseline, }),
+    Transform({
+      ..@pagelayout.identity,
+      a: scale,
+      d: scale * height_scale,
+      e: x,
+      f: baseline,
+    }),
   )
   let mut cursor = -width * anchor
   for run in runs {

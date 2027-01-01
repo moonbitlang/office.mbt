@@ -232,17 +232,35 @@ fn draw_svg_picture(
         guard fill is Some(ink) && stroke is None && size > 0 else {
           raise Unsupported("unsupported SVG text paint")
         }
-        vector_label(
+        let bold = attribute(elem, "font-weight") == Some("bold")
+        let label = measure_label(
+          context,
+          text.to_string(),
+          size,
+          ink~,
+          family~,
+          bold~,
+        )
+        // The Office sans-serif default is Arial. Liberation Sans has
+        // matching advances but shorter capitals. Match OS/2 sCapHeight
+        // (both use 2048 units/em) about the authored SVG baseline.
+        let height_scale = if family == "Arial" &&
+          !context.font_fallbacks.contains(family) &&
+          !context.fonts.catalog.is_registered("Liberation Sans") &&
+          label.runs
+          .iter()
+          .all(run => run.style.face.family == "Liberation Sans") {
+          (if bold { 1466.0 } else { 1467.0 }) / 1409.0
+        } else {
+          1.0
+        }
+        label.draw(
           context,
           ops,
-          text.to_string(),
           number("x", 0),
           number("y", 0),
-          size,
-          ink,
-          family~,
           anchor~,
-          bold=attribute(elem, "font-weight") == Some("bold"),
+          height_scale~,
         )
       }
       "title" | "desc" => ()

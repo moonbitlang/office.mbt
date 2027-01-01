@@ -271,3 +271,34 @@ test "light diagonals keep their slide grid across fractional shape offsets" {
   let (tall, _) = light_diagonal_rows((0, 0), 10, 100000, false)
   assert_true(tall.length() <= 2 * (4096 + 17))
 }
+
+///|
+test "alternate SVG labels preserve Arial cap height and the authored anchor only for the implicit substitute" {
+  let source =
+    #|<text x="110" y="70" fill="white" font-family="sans-serif" font-size="24" text-anchor="middle">AB</text>
+  let deck = vector_deck(source)
+  let implicit = layout_presentation(deck, allow_bundled_fallbacks=true)
+  let run = text_runs(implicit.model, 0)[0]
+  assert_eq(run.x_pt, -run.width_pt() / 2)
+  assert_true(
+    graphic_ops(implicit.model, 0).any(op => {
+      op is Transform({ a: 1.0, d, e: 110.0, f: 70.0, .. }) &&
+      (d * 1409 - 1467).abs() < 0.0001
+    }),
+  )
+  let fonts = @fonts.FontRegistry::new()
+  fonts.register("Arial", @testfonts.probe_ttf()) |> ignore
+  let custom = layout_presentation(deck, fonts~, allow_bundled_fallbacks=true)
+  let chain = layout_presentation(
+    deck,
+    font_fallbacks={ "Arial": ["Liberation Sans"] },
+    allow_bundled_fallbacks=true,
+  )
+  for result in [custom, chain] {
+    assert_true(
+      graphic_ops(result.model, 0).any(op => {
+        op is Transform({ a: 1.0, d: 1.0, e: 110.0, f: 70.0, .. })
+      }),
+    )
+  }
+}
