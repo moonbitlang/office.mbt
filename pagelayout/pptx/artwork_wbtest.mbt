@@ -268,6 +268,10 @@ test "light diagonals keep their slide grid across fractional shape offsets" {
     }
     assert_eq(rows, 97)
   }
+  let svg = @svg.render_page(layout.model, 0)
+  assert_true(svg.contains("shape-rendering=\"crispEdges\""))
+  assert_true(svg.contains("opacity=\"0.75\""))
+  assert_false(svg.contains("stroke-dasharray=\"1 3\""))
   let (tall, _) = light_diagonal_rows((0, 0), 10, 100000, false)
   assert_true(tall.length() <= 2 * (4096 + 17))
 }

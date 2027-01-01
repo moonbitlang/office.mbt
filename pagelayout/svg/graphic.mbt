@@ -650,7 +650,10 @@ fn emit_graphic(
   let mut fill_alpha = 1.0
   let mut stroke_alpha = 1.0
   let stack : Array[(Int32, Double, Double)] = []
+  let mut clipped = false
   for op in graphic.ops {
+    let after_clip = clipped
+    clipped = op is Clip(_, _)
     match op {
       Save => {
         stack.push((open, fill_alpha, stroke_alpha))
@@ -725,7 +728,10 @@ fn emit_graphic(
           stroke_alpha,
         )
       }
-      Path(path) => emit_path(sb, path, defs, fill_alpha, stroke_alpha)
+      Path(path) =>
+        if !after_clip || !emit_square_hatch(sb, path, defs, stroke_alpha) {
+          emit_path(sb, path, defs, fill_alpha, stroke_alpha)
+        }
       GlowingText(run, ink, radius) => {
         // Build a soft, saturated mask from the glyphs. Merge the visible
         // face last so selection and accessibility see a single text node.
