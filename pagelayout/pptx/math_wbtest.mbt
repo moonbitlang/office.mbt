@@ -543,3 +543,67 @@ test "script operators use compact spacing but preserve explicit thin spaces" {
   assert_true((c.x_pt - b.x_pt - b.advances_pt[0]).abs() < 0.001)
   assert_true((d.x_pt - space.x_pt - 3).abs() < 0.001)
 }
+
+///|
+test "operators in one OMML run keep the spacing of separate atoms" {
+  fn render(source : String) -> Array[@pagelayout.GlyphRun] raise {
+    let expression =
+      $|<m:oMath><m:r><m:t>\{source}</m:t></m:r></m:oMath>
+    let end_properties =
+      #|<a:endParaRPr sz="1800" i="1"><a:latin typeface="Cambria Math"/></a:endParaRPr>
+    text_runs(
+      layout_presentation(
+        equation_deck(expression, end_properties~),
+        allow_bundled_fallbacks=true,
+      ).model,
+      0,
+    )
+  }
+  for operator in ["→", "=", "+"] {
+    let joined = render("r\{operator}∞")
+    let separate = render(
+      "r</m:t></m:r><m:r><m:t>\{operator}</m:t></m:r><m:r><m:t>∞",
+    )
+    assert_eq(joined.map(r => r.text).join(""), "r\{operator}∞")
+    fn positions(runs : Array[@pagelayout.GlyphRun]) -> Array[Double] {
+      let positions = []
+      for run in runs {
+        let mut x = run.x_pt
+        for a in run.advances_pt {
+          positions.push(x)
+          x += a
+        }
+      }
+      positions
+    }
+    let p = positions(joined)
+    assert_eq(p, positions(separate))
+    let gap = if operator == "+" { 4.0 } else { 5.0 }
+    assert_eq(p[1] - p[0] - joined[0].width_pt(), gap)
+    assert_true(p[2] - p[1] > gap)
+  }
+}
+
+///|
+test "standalone math annotation uses its nominal line box despite a trailing zero-width run" {
+  let expression =
+    #|<m:oMath><m:d><m:e><m:r><a:rPr sz="1060"><a:latin typeface="Cambria Math"/></a:rPr><m:t>0,0</m:t></m:r></m:e></m:d></m:oMath>
+  let end_properties =
+    #|<a:endParaRPr sz="1060"><a:latin typeface="Cambria Math"/></a:endParaRPr>
+  let mark =
+    #|<a:r><a:rPr sz="1060"><a:latin typeface="NewComputerModernMath"/></a:rPr><a:t>&#x200B;</a:t></a:r>
+  let before =
+    #|<a:pPr><a:lnSpc><a:spcPct val="111083"/></a:lnSpc></a:pPr>
+  for tail in ["", mark] {
+    let result = layout_presentation(
+      equation_deck(expression, before~, after=tail, end_properties~),
+      allow_bundled_fallbacks=true,
+    )
+    let runs = text_runs(result.model, 0)
+    assert_eq(runs[1].text, "0,0")
+    assert_eq(runs[1].baseline_pt, 11)
+    assert_true((runs[1].x_pt - 4.4).abs() < 0.1)
+    assert_eq(runs[1].advances_pt, [5.875, 2.125, 5.875])
+    assert_true(result.model.validate().is_empty())
+  }
+}

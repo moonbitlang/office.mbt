@@ -85,6 +85,88 @@ fn MathBox::draw(
 }
 
 ///|
+/// Relation and binary-operator space in eighteenth-em math units.
+fn math_operator_space(ch : Char) -> Double {
+  match ch {
+    '='
+    | '≈'
+    | '≠'
+    | '≥'
+    | '≤'
+    | '<'
+    | '>'
+    | '∈'
+    | '∉'
+    | '→'
+    | '←'
+    | '↔'
+    | '⇒'
+    | '⇐'
+    | '⇔'
+    | '↦' => 5
+    '+' | '×' | '÷' | '±' => 4
+    _ => 0
+  }
+}
+
+///|
+/// An OMML run is a formatting boundary. A relation can share its run
+/// with either operand. Leave identifiers, text and script runs together.
+fn math_text(
+  context : SlideContext,
+  style : MathStyle,
+  text : String,
+) -> MathBox raise {
+  if style.script_depth != 0 || text.length() <= 1 {
+    return math_glyphs(context, style, text)
+  }
+  let result = MathBox::empty()
+  let mut start = 0
+  let mut i = 0
+  for ch in text {
+    let next = i + (if ch.to_int() > 0xffff { 2 } else { 1 })
+    if math_operator_space(ch) > 0 {
+      if i > start {
+        result.append(math_glyphs(context, style, text[start:i].to_owned()))
+      }
+      result.append(math_glyphs(context, style, ch.to_string()))
+      start = next
+    }
+    i = next
+  }
+  if start == 0 {
+    return math_glyphs(context, style, text)
+  }
+  if start < i {
+    result.append(math_glyphs(context, style, text[start:i].to_owned()))
+  }
+  result
+}
+
+///|
+/// Map the bundled STIX text cut to Cambria's wider number cells. Keep
+/// differential d and punctuation aligned across italic/upright changes.
+/// Script figures have separate advances in the generated script face.
+fn math_text_advances(run : MeasuredRun, script~ : Bool) -> Unit {
+  let size = run.style.size
+  let mut i = 0
+  for ch in run.text {
+    match ch {
+      '=' | '+' | '−' | '×' | '÷' | '±' =>
+        run.advances[i] = pptx_advance(0.73 * size)
+      '(' | ')' if script => run.advances[i] = pptx_advance(0.365 * size)
+      _ if script => ()
+      '0'..<='9' | 'd' => run.advances[i] = pptx_advance(0.55 * size)
+      ',' => run.advances[i] = pptx_advance(0.20 * size)
+      '→' | '←' => run.advances[i] = pptx_advance(15 * size / 18)
+      '(' | ')' => run.advances[i] = pptx_advance(7.5 * size / 18)
+      _ => ()
+    }
+    i += if ch.to_int() > 0xffff { 2 } else { 1 }
+  }
+}
+
+///|
 fn math_glyphs(
   context : SlideContext,
   style : MathStyle,
@@ -93,18 +175,12 @@ fn math_glyphs(
 ) -> MathBox raise {
   let box = MathBox::empty()
   let properties = style.properties.with_font_size(Pt(style.em()))
-  // The exporter may include a trailing space in a relation run ("= ").
-  // Keep authored spaces and apply relation spacing to the operator itself.
-  let gap = if style.script_depth > 0 {
-    // Operators in a script do not take text-style binary/relation glue.
-    0.0
+  let gap = if style.script_depth == 0 &&
+    text.length() == 1 &&
+    text.get_char(0) is Some(ch) {
+    style.em() * math_operator_space(ch) / 18
   } else {
-    match text.trim().to_owned() {
-      "=" | "≈" | "≠" | "≥" | "≤" | "<" | ">" | "∈" | "∉" =>
-        style.em() * 5 / 18
-      "+" | "×" | "÷" | "±" => style.em() * 4 / 18
-      _ => 0.0
-    }
+    0.0
   }
   box.width = gap
   let role : TextRole = if display_integral {
@@ -117,6 +193,11 @@ fn math_glyphs(
   for run in measure_runs(context, properties, text, role~) {
     let face = run.style.face
     let size = run.style.size
+    if face.family == MathSymbols &&
+      !face.italic &&
+      properties.latin is Some({ typeface: "Cambria Math", .. }) {
+      math_text_advances(run, script=style.script_depth != 0)
+    }
     if face.family is (MathSymbols | MathScript) && run.advances.length() == 1 {
       if run.text == "\u2009" {
         // A thin math space is 3 mu (one sixth of the surrounding em).
@@ -168,6 +249,7 @@ fn math_scripts(
   em : Double,
   stacked~ : Bool = false,
   cramped~ : Bool = false,
+  nested~ : Bool = false,
   upper_shift~ : Double = 0.0,
   lower_shift~ : Double = 0.0,
   display_integral~ : Bool = false,
@@ -188,11 +270,28 @@ fn math_scripts(
     )
   } else {
     result.append(base)
-    let x = if display_integral { base.width } else { base.width + 0.04 * em }
+    // Upright operators already include a right side bearing.
+    let upright = base.pieces.length() == 1 &&
+      base.first_style()
+      is Some({ font: { family: MathSymbols, italic: false, .. }, .. })
+    let x = if display_integral || upright {
+      base.width
+    } else {
+      base.width + 0.04 * em
+    }
     // Side limits on a display integral sit alongside the two hooks,
     // while ordinary powers rise by roughly the lowercase x-height.
     let rise = if display_integral {
       base.ascent - 0.30 * em
+    } else if nested &&
+      upper.first_style() is Some({ face: { family: MathScript, .. }, .. }) {
+      // Nested powers switch to the larger x-height of the script cut.
+      // Keep cramped lower limits close, and give ordinary powers room
+      // above the preceding exponent.
+      @cmp.maximum(
+        (if cramped { 0.285 } else { 0.39 }) * em,
+        base.ascent - 0.48 * em,
+      )
     } else {
       @cmp.maximum(
         (if cramped { 0.30 } else { 0.36 }) * em,
@@ -221,6 +320,16 @@ fn math_scripts(
         @cmp.maximum(0.0, lower.descent - line_descent)
     }
     result.place(upper, x + upper_shift, -rise - extra)
+    if display_integral &&
+      !upper.pieces.is_empty() &&
+      upper.pieces.iter().all(p => p.1 == 0 && p.2 is Glyphs(_)) {
+      // Allow half a math unit of optical overlap at the right bearing of
+      // a raised limit, without reducing the lower limit's clearance.
+      result.width = @cmp.maximum(
+        @cmp.maximum(base.width, x - lower_shift + lower.width),
+        result.width - em / 36,
+      )
+    }
     // Display limits already clear the baseline. In particular, a
     // power in the lower limit reserves its own trailing space.
     if !display_integral &&

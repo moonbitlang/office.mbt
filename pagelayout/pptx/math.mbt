@@ -26,7 +26,7 @@ fn layout_equation(
   }
   let box = math_node(context, math.omml, style)
   if box.pieces.is_empty() && !math.fallback.text.is_empty() {
-    return math_glyphs(context, style, math.fallback.text)
+    return math_text(context, style, math.fallback.text)
   }
   // Extra leading enters above the display baseline. The bottom of the
   // equation already determines where the following paragraph starts.
@@ -58,7 +58,7 @@ fn math_node(
           _ => ()
         }
       }
-      return math_glyphs(context, style, text.to_string())
+      return math_text(context, style, text.to_string())
     }
     "sSub" | "sSup" | "sSubSup" => {
       let script = style.script()
@@ -68,6 +68,7 @@ fn math_node(
         argument("sup", script),
         style.em(),
         cramped=style.cramped,
+        nested=style.script_depth > 0,
       )
     }
     "nary" => {
@@ -114,7 +115,11 @@ fn math_node(
       // The shallower open integral cut has a smaller distance between
       // hooks. Contour integrals retain the original STIX display cut.
       let correction = if display_integral {
-        (if symbol is ("∫" | "∬" | "∭") { 0.37 } else { 0.54 }) *
+        (match symbol {
+          "∫" => 0.37
+          "∬" | "∭" => 0.34
+          _ => 0.54
+        }) *
         control.em()
       } else {
         0.0

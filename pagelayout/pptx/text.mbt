@@ -769,6 +769,7 @@ fn draw_text(
         next_span += 1
       }
       let mut on_grid = !has_equations
+      let mut math_em = 0.0
       let mut ascent = 0.0
       let mut descent = 0.0
       let mut natural_height = 0.0
@@ -777,7 +778,20 @@ fn draw_text(
         if span.start >= range.end {
           break
         }
-        if span.equation is Some(_) {
+        if span.equation is Some(box) {
+          if box.first_style() is Some(first) &&
+            first.face.family == MathSymbols &&
+            first.source.latin is Some({ typeface: "Cambria Math", .. }) {
+            math_em = @cmp.maximum(math_em, first.size)
+          }
+          continue
+        }
+        // Exporters use a zero-width run to terminate an OMML label. Its
+        // unrelated fallback font must not set the height of that label.
+        if has_equations &&
+          text[span.start:span.end]
+          .iter()
+          .all(c => is_zero_width_format(c.to_int())) {
           continue
         }
         on_grid = on_grid &&
@@ -790,7 +804,14 @@ fn draw_text(
         ascent = @cmp.maximum(ascent, metrics.ascent)
         natural_height = @cmp.maximum(natural_height, metrics.leading)
       }
-      if natural_height <= 0 {
+      let math_label = natural_height <= 0 && math_em >= 1
+      if math_label {
+        // Use the nominal line for a standalone inline expression. A tall
+        // fraction or a script still expands it through the actual box below.
+        natural_height = 1.2 * math_em
+        ascent = 0.94 * math_em
+        descent = natural_height - ascent
+      } else if natural_height <= 0 {
         // An equation owns its own ascent/descent. Its first glyph can
         // be a display-size integral with a separate font line gap.
         let mark = if range.start < text.length() &&
@@ -831,7 +852,9 @@ fn draw_text(
         }
         _ => {
           let height = @cmp.maximum(0.0, requested - reduction * natural_height)
-          let top = if natural_height > 0 {
+          let top = if math_label {
+            (requested * ascent / natural_height).round()
+          } else if natural_height > 0 {
             requested * ascent / natural_height
           } else {
             ascent
