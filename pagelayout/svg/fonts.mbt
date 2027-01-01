@@ -89,6 +89,7 @@ fn emit_fonts(
   page : @pagelayout.Page,
   fonts : @fonts.FontRegistry,
   embedded : Set[String],
+  inline_html~ : Bool,
 ) -> Unit {
   let used : Map[Int32, Unit] = Map([])
   fn record(run : @pagelayout.GlyphRun) {
@@ -133,9 +134,16 @@ fn emit_fonts(
   for key in keys {
     let face = faces[key]
     let program = face.sfnt.unwrap()
-    // PDF subsets intentionally omit browser-required OS/2, name and post
-    // tables. Keep the original sfnt so OpenType sanitizers accept the face.
-    let data = program
+    // Large CJK fonts can exhaust an offline HTML preview's byte budget.
+    // Compress their tables without removing browser-required metadata.
+    // Smaller programs and standalone SVGs keep the original SFNT.
+    let (mime, data) = if inline_html &&
+      program.length() >= 1024 * 1024 &&
+      web_font(program) is Some(woff) {
+      ("woff", woff)
+    } else {
+      ("otf", program)
+    }
     let family = escape_css_string(face.metrics.family)
     sb.write_string("<style>@font-face{font-family:'")
     sb.write_string(escape_xml(family))
@@ -149,7 +157,7 @@ fn emit_fonts(
       sb.write_string(escape_xml(escape_css_string(name)))
       sb.write_string("'),")
     }
-    sb.write_string("url(data:font/otf;base64,")
+    sb.write_string("url(data:font/\{mime};base64,")
     sb.write_string(base64_encode(data))
     sb.write_string(")}</style>\n")
   }

@@ -15,4 +15,5 @@ import {
 
 import {
   "moonbitlang/pdflite",
+  "moonbitlang/pagelayout/internal/testfonts",
 } for "wbtest"

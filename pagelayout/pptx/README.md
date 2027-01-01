@@ -32,7 +32,8 @@ searching. Missing alternates and oversized fences use the base glyph
 or a scaled glyph. Multi-part fence assembly is not implemented.
 
 SVG embeds registered faces with outline programs. In a single HTML document,
-use `render_inline_pages` to share font definitions across slides. Use
+use `render_inline_pages` to share font definitions across slides. Large
+faces can be compressed losslessly as WOFF in the HTML output. Use
 `render_page` for a standalone SVG. Applications using
 metrics-only or bundled fallback faces must provide the browser fonts.
 PDF subsets TrueType and OpenType CFF outlines and preserves Unicode mappings.

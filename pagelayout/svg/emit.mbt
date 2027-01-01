@@ -244,12 +244,13 @@ pub fn render_page(
   page_index : Int32,
   fonts? : @fonts.FontRegistry,
 ) -> String {
-  render_page_svg(model, page_index, fonts, Set([]))
+  render_page_svg(model, page_index, fonts, Set([]), inline_html=false)
 }
 
 ///|
 /// Render pages lazily for insertion, in order, into a single HTML document.
-/// Each registered face is embedded on its first use only. Use render_page
+/// Each registered face is embedded on its first use only. Large programs
+/// can use lossless WOFF wrapping to limit HTML size. Use render_page
 /// or render_pages instead for standalone SVG files or isolated DOM trees.
 pub fn render_inline_pages(
   model : @pagelayout.PageModel,
@@ -259,7 +260,10 @@ pub fn render_inline_pages(
   model.pages
   .iter()
   .mapi((index, _) => {
-    (index, render_page_svg(model, index, Some(fonts), embedded))
+    (
+      index,
+      render_page_svg(model, index, Some(fonts), embedded, inline_html=true),
+    )
   })
 }
 
@@ -269,6 +273,7 @@ fn render_page_svg(
   page_index : Int32,
   fonts : @fonts.FontRegistry?,
   embedded : Set[String],
+  inline_html~ : Bool,
 ) -> String {
   let page = model.pages[page_index]
   let sb = StringBuilder()
@@ -288,7 +293,7 @@ fn render_page_svg(
     }),
   )
   if fonts is Some(fonts) {
-    emit_fonts(sb, model, page, fonts, embedded)
+    emit_fonts(sb, model, page, fonts, embedded, inline_html~)
   }
   // explicit page background keeps the golden self-describing
   sb.write_string(
