@@ -169,9 +169,10 @@ def fit_ink(font: TTFont, chars: str, *, sx=1.0, sy=1.0, dx=0, axis=None) -> Non
 def math_symbols(font: TTFont) -> None:
     # The Office math axis is 0.286 em above the baseline. Most STIX
     # operators use 0.258 em, but infinity sits appreciably lower.
-    fit_ink(font, "+−×÷±≤≥≠≈<>∈∉↔⇒⇐⇔↦", axis=286)
-    fit_ink(font, "=", sx=1.035, dx=18, axis=286)
-    fit_ink(font, "∞", sx=0.93, sy=0.92, axis=286)
+    fit_ink(font, "×÷±≤≥≠≈<>∈∉↔⇒⇐⇔↦", axis=286)
+    fit_ink(font, "+−", sx=0.95, dx=5, axis=286)
+    fit_ink(font, "=", sx=1.012, dx=12, axis=286)
+    fit_ink(font, "∞", sx=0.93, sy=0.92, dx=-6, axis=286)
     # Use the same 15 mu arrow and 0.55 em digit cells as math_text_advances.
     fit_ink(font, "←→", sx=0.90, dx=-57, axis=286)
     fit_ink(font, "0123456789", sy=1.05, dx=28)
@@ -180,8 +181,8 @@ def math_symbols(font: TTFont) -> None:
     fit_ink(font, "ℝ", sx=1.07, dx=10)
     # Leave space outside the opening hook. These double as the scalable
     # delimiters when no font with MATH constructions is available.
-    fit_ink(font, "(", sx=1.035, sy=1.03, dx=36, axis=296)
-    fit_ink(font, ")", sx=1.035, sy=1.03, dx=3, axis=296)
+    fit_ink(font, "(", sx=0.95, sy=1.03, dx=18, axis=296)
+    fit_ink(font, ")", sx=0.95, sy=1.03, dx=-10, axis=296)
 
 
 def math_italics(font: TTFont, *, script: bool) -> None:
@@ -199,19 +200,29 @@ def math_italics(font: TTFont, *, script: bool) -> None:
             if ch in "cdeε":
                 dx = 25
             elif ch in "πχ":
-                sx, dx = 0.94, -25
-            elif ch in "rt":
+                sx, dx = 0.94, -37
+            elif ch == "r":
+                sx, dx = 1.15, 8
+            elif ch == "t":
                 sx = 1.10
-            elif ch in "nsvy":
+            elif ch == "x":
+                sx, dx = 0.96, -32
+            elif ch == "y":
+                sx, sy, dx = 1.025, 0.952, -10
+            elif ch in "nsv":
                 sx = 1.05
         else:
             sy = 0.95 if ch in "ζθξ" else 0.99
-            if ch in "cegoyεοφψω":
+            if ch in "cegoεοφψω":
                 sx, dx = 1.055, 30
-            elif ch in "rstv":
+            elif ch == "y":
+                sx, dx = 1.055, 13
+            elif ch == "r":
+                sx, dx = 1.16, 24
+            elif ch in "stv":
                 sx, dx = 1.10, 21
             elif ch in "xπχ":
-                sx, dx = 0.962, -20
+                sx, dx = 0.95, -30
         fit_ink(font, ch, sx=sx, sy=sy, dx=dx)
 
 
@@ -247,12 +258,12 @@ def math_face(directory: Path, *, display: bool) -> None:
                 assert not shape.isComposite()
                 # Each contour is one integral, ordered right to left.
                 # Reduce the stroke weight and keep successive stems
-                # roughly 0.395 em apart after narrowing the contours.
+                # roughly 0.397 em apart after narrowing the contours.
                 assert shape.numberOfContours == cp - 0x222A
                 shape.coordinates.transform(((0.94, 0), (0.04, 0.91)))
                 start = 0
                 for i, end in enumerate(shape.endPtsOfContours):
-                    offset = 66 + 50 * (shape.numberOfContours - 1 - i)
+                    offset = 56 + 52 * (shape.numberOfContours - 1 - i)
                     for j in range(start, end + 1):
                         x, y = shape.coordinates[j]
                         shape.coordinates[j] = (x + offset, y + 50)
@@ -274,7 +285,7 @@ def math_face(directory: Path, *, display: bool) -> None:
     emit(font, ident, family, "Regular")
 
 
-def math_script(font: TTFont, points: list[int], *, italic: bool) -> None:
+def math_script(font: TTFont, points: list[int], *, italic: bool, depth: int = 1) -> None:
     """Select STIX's script alternates before dropping the GSUB table."""
     gsub = font["GSUB"].table
     feature = next(f.Feature for f in gsub.FeatureList.FeatureRecord if f.FeatureTag == "ssty")
@@ -283,10 +294,23 @@ def math_script(font: TTFont, points: list[int], *, italic: bool) -> None:
         for table in gsub.LookupList.Lookup[index].SubTable:
             alternates.update(table.alternates)
     cmap = font.getBestCmap()
-    remap = {cp: alternates[cmap[cp]][0] for cp in points if cmap.get(cp) in alternates}
+    remap = {cp: alternates[cmap[cp]][depth - 1] for cp in points if cmap.get(cp) in alternates}
     for table in font["cmap"].tables:
         if table.isUnicode():
             table.cmap.update(remap)
+    if depth == 2:
+        # STIX's second ssty cut has sturdier strokes and counters.
+        # Centre its figures on the wider nested grid (0.595 em).
+        # The cap height drops from roughly 0.63 em to 0.605 em.
+        for ch in "0123456789":
+            name = remap[ord(ch)]
+            advance, bearing = font["hmtx"][name]
+            font["hmtx"][name] = (595, bearing + (595 - advance) // 2)
+            fit_ink(font, ch, sx=1.0 if ch == "1" else 0.91, sy=0.875,
+                    dx=-18 if ch == "2" else 0)
+        trim(font, list(remap))
+        emit(font, "math_nested_digits", "Pagelayout Math Nested Digits", "Regular")
+        return
     if not italic:
         # Preserve the tabular figures of the text face. STIX script
         # digits are proportional, so centre them on the widest advance.
@@ -299,9 +323,14 @@ def math_script(font: TTFont, points: list[int], *, italic: bool) -> None:
         # run has been scaled down. Match its cap height at the baseline.
         for ch in "0123456789":
             sx = {"0": 0.93, "1": 1.10, "2": 0.95}.get(ch, 1.0)
-            fit_ink(font, ch, sx=sx, sy=0.94)
+            fit_ink(font, ch, sx=sx, sy=0.94, dx=-12 if ch == "2" else 0)
     else:
         math_italics(font, script=True)
+        # The script x is narrower than y in the Office grid. Keep its
+        # following exponent clear of the right tip of the diagonal.
+        for ch, width in (("x", 595), ("y", 630)):
+            name = remap[ord(ch)]
+            font["hmtx"][name] = (width, font["hmtx"][name][1])
     trim(font, list(remap))
     if italic:
         font["head"].macStyle |= 2
@@ -330,6 +359,11 @@ def math_variables(directory: Path, *, script: bool = False) -> None:
     if script:
         return math_script(font, list(letters), italic=True)
     math_italics(font, script=False)
+    # Wide Greek variables keep their own side bearings instead of the
+    # minimum used for narrow Latin variables in the equation layout.
+    for ch, width in (("θ", 575), ("π", 615)):
+        name = letters[ord(ch)]
+        font["hmtx"][name] = (width, font["hmtx"][name][1])
     trim(font, list(letters))
     font["head"].macStyle |= 2
     font["OS/2"].fsSelection = (font["OS/2"].fsSelection & ~64) | 1
@@ -375,5 +409,7 @@ if __name__ == "__main__":
         [*range(0x30, 0x3A), *range(0x41, 0x5B), *range(0x61, 0x7B), *range(0x370, 0x400)],
         italic=False,
     )
+    math_script(source(root, "STIXTwoMath-Regular"), list(range(0x30, 0x3A)),
+                italic=False, depth=2)
     for name in ("Regular", "Bold", "Italic", "BoldItalic"):
         serif_face(root, name)

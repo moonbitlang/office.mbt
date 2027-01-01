@@ -56,6 +56,13 @@ test "offline powers retain tabular digits with a smaller script cap height" {
     assert_true(left > 0 && right < 580)
     assert_true(top >= 610 && top <= 650)
   }
+  let nested = fonts.supplement(MathNestedDigits)
+  for ch in "0123456789" {
+    let (left, _, right, top) = math_ink_bounds(fonts, MathNestedDigits, ch)
+    assert_eq(nested.advance_pt(ch.to_int(), 1000), 595.0)
+    assert_true(left > 0 && right < 595)
+    assert_true(top >= 585 && top < 610)
+  }
   for ch in "exrπ" {
     let (_, _, _, normal) = math_ink_bounds(fonts, MathSymbols, ch, italic=true)
     let (_, _, _, script) = math_ink_bounds(fonts, MathScript, ch, italic=true)
@@ -119,4 +126,34 @@ test "registered italic correction is independent of OMML formatting boundaries"
   let split = advances("A</m:t></m:r><m:r><m:t>A")
   assert_eq(split, [14.0, 14.0])
   assert_eq(advances("AA"), split)
+}
+
+///|
+test "nested powers use a distinct tabular cut without changing the text" {
+  let math =
+    #|<m:oMath><m:sSup><m:e><m:r><m:t>e</m:t></m:r></m:e><m:sup>
+    #|<m:r><m:t>2</m:t></m:r>
+    #|<m:sSup><m:e><m:r><m:t>x</m:t></m:r></m:e><m:sup><m:r><m:t>2</m:t></m:r></m:sup></m:sSup>
+    #|<m:sSup><m:e><m:r><m:t>y</m:t></m:r></m:e><m:sup><m:r><m:t>3</m:t></m:r></m:sup></m:sSup>
+    #|</m:sup></m:sSup></m:oMath>
+  let end_properties =
+    #|<a:endParaRPr sz="2000" i="1"><a:latin typeface="Cambria Math"/></a:endParaRPr>
+  let layout = layout_presentation(
+    equation_deck(math, end_properties~),
+    allow_bundled_fallbacks=true,
+  )
+  guard text_runs(layout.model, 0) is [_, two, x, square, y, cube] else {
+    fail("lost a nested power")
+  }
+  assert_eq(two.text, square.text)
+  assert_eq(layout.model.fonts[two.font].family, MathScript)
+  assert_true(two.font != square.font)
+  assert_eq(square.font, cube.font)
+  assert_eq(square.size_pt, 12)
+  assert_eq(square.advances_pt, cube.advances_pt)
+  assert_eq(square.baseline_pt, cube.baseline_pt)
+  assert_true(square.baseline_pt < two.baseline_pt)
+  assert_true(((square.x_pt - x.x_pt) / x.size_pt - 0.63).abs() < 0.015)
+  assert_true(((cube.x_pt - y.x_pt) / y.size_pt - 0.67).abs() < 0.015)
+  assert_true(layout.model.validate().is_empty())
 }

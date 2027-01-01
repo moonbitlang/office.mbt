@@ -37,6 +37,11 @@ when available. Derived fonts retain the original text for copying and
 searching. Missing alternates and oversized fences use the base glyph
 or a scaled glyph. Multi-part fence assembly is not implemented.
 
+With the bundled math fonts, superscripts and subscripts share STIX's
+first script alternate. Nested digits use the second alternate, with a
+separate tabular width and cap height. Both paths preserve the original
+characters and apply italic spacing independently of OMML run boundaries.
+
 SVG embeds registered faces with outline programs. In a single HTML document,
 use `render_inline_pages` to share font definitions across slides. Large
 faces can be compressed losslessly as WOFF in the HTML output. Use

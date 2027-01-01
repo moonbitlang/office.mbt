@@ -12,6 +12,9 @@ const MathSymbols = "Pagelayout Math"
 const MathScript = "Pagelayout Math Script"
 
 ///|
+const MathNestedDigits = "Pagelayout Math Nested Digits"
+
+///|
 const MathDisplay = "Pagelayout Math Display"
 
 ///|
@@ -117,6 +120,8 @@ fn PresentationFonts::supplement(
       (markers_outline_armoured(), Some("SegoeUISymbol"))
     (MathSymbols, false, false) => (math_outline_armoured(), None)
     (MathSymbols, false, true) => (math_italic_outline_armoured(), None)
+    (MathNestedDigits, false, false) =>
+      (math_nested_digits_outline_armoured(), None)
     (MathScript, false, false) => (math_script_outline_armoured(), None)
     (MathScript, false, true) => (math_script_italic_outline_armoured(), None)
     (MathDisplay, false, false) => (math_display_outline_armoured(), None)
@@ -160,6 +165,9 @@ fn PresentationFonts::math_face(
   }
   // Use the sturdier, more widely spaced script cuts where available.
   // The main face still covers e.g. blackboard symbols and rare operators.
+  if role is EquationScript(2) && codepoint is (0x30..<=0x39) {
+    return self.supplement(MathNestedDigits)
+  }
   if role is EquationScript(_) {
     if italic {
       let variables = self.supplement(MathScript, italic=true)

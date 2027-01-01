@@ -373,7 +373,12 @@ fn text_style(
     math_role,
     font: if math_role != Ordinary ||
       face.family
-      is (MathSymbols | MathScript | MathDisplay | GothicSymbols | TextMarkers) {
+      is (MathSymbols
+      | MathScript
+      | MathNestedDigits
+      | MathDisplay
+      | GothicSymbols
+      | TextMarkers) {
       { family: face.family, bold: face.bold, italic: face.italic, }
     } else {
       { family: if prefer_local { family } else { face.family }, bold, italic, }

@@ -176,6 +176,7 @@ fn math_text_advances(run : MeasuredRun, script~ : Bool) -> Unit {
     match ch {
       '=' | '+' | '−' | '×' | '÷' | '±' =>
         run.advances[i] = pptx_advance(0.73 * size)
+      'ℝ' => run.advances[i] = pptx_advance(0.745 * size)
       '(' | ')' if script => run.advances[i] = pptx_advance(0.365 * size)
       _ if script => ()
       '0'..<='9' | 'd' => run.advances[i] = pptx_advance(0.55 * size)
@@ -375,7 +376,10 @@ fn math_scripts(
       dy
     } else if nested &&
       upper.first_style() is Some(s) &&
-      (s.face.family == MathScript || s.math_role is EquationScript(_)) {
+      (
+        s.face.family is (MathScript | MathNestedDigits) ||
+        s.math_role is EquationScript(_)
+      ) {
       // Nested powers switch to the larger x-height of the script cut.
       // Keep cramped lower limits close, and give ordinary powers room
       // above the preceding exponent.
@@ -431,6 +435,11 @@ fn math_scripts(
       (!lower.pieces.is_empty() || !upper.pieces.is_empty()) {
       result.width += if script is Some((_, _, after)) {
         after
+      } else if base.first_style() is Some(s) &&
+        s.face.family is (MathSymbols | MathScript | MathNestedDigits) {
+        // Reserve the Office space after a script (about 0.042 em).
+        // Repeated powers otherwise accumulate a visible advance error.
+        em / 24
       } else if cramped {
         0.04 * em
       } else {
