@@ -2,10 +2,8 @@
 """Build the offline PPTX fallback fonts with fonttools 4.69.1.
 
 python tools/font-metrics/gen_pptx_fonts.py <source-dir>
-Use the LiberationSerif-*.ttf files from Liberation Fonts 2.1.5 and
-Gelasio[wght].ttf, Gelasio-Italic[wght].ttf, STIXTwoMath-Regular.ttf and
+Use Gelasio[wght].ttf, Gelasio-Italic[wght].ttf, STIXTwoMath-Regular.ttf and
 NotoSansGothic-Regular.ttf from Google Fonts.
-https://github.com/liberationfonts/liberation-fonts/releases/tag/2.1.5
 https://github.com/google/fonts/tree/main/ofl/gelasio
 https://github.com/google/fonts/tree/main/ofl/stixtwomath
 https://github.com/google/fonts/tree/main/ofl/notosansgothic
@@ -18,8 +16,7 @@ import sys
 from pathlib import Path
 
 from fontTools import subset
-from fontTools.ttLib import TTFont, newTable
-from fontTools.ttLib.tables._k_e_r_n import KernTable_format_0
+from fontTools.ttLib import TTFont
 from fontTools.varLib.instancer import instantiateVariableFont
 
 from gen_font_outlines import emit_face
@@ -29,10 +26,6 @@ SOURCES = {
     "STIXTwoMath-Regular": "562551b15b836e6e01d1b7350909baf3c8c8d83260c1190fbf4544333e6936de",
     "Gelasio[wght]": "4daecea457258c9ebeb8bc99ed3fd24353618bfad3ea4b93fa0b5d0468fc04e4",
     "Gelasio-Italic[wght]": "52559e845a4d33514e5f93bb9ae7dbeae1894a53f2c565a15f18af40cd337c09",
-    "LiberationSerif-Regular": "058ea80864aef09a23f45cbec2bb5400bc3dfbdea01c3f10538a21fcb497fb74",
-    "LiberationSerif-Bold": "d754ba427cfe0bca54ae052384baa8f842da5bd6550ad4da024ac441e7a7d5ce",
-    "LiberationSerif-Italic": "0e3dea9f8d613e006ccfa62201f33e265d19167bd0907725c3e145368b04fc2e",
-    "LiberationSerif-BoldItalic": "f17db8af71e24d2066b587546021d4f0b296be389512b658dec3c09affeb11a7",
 }
 
 
@@ -83,18 +76,61 @@ def math_face(directory: Path, *, display: bool) -> None:
             index = variants.VertGlyphCoverage.glyphs.index(glyph)
             sizes = variants.VertGlyphConstruction[index].MathGlyphVariantRecord
             name = sizes[-1].VariantGlyph
+            if cp <= 0x222D:
+                # Office's tall open integrals have a much shallower slant
+                # than STIX's italic display variants. Start with the upright
+                # alternates and fit the ink on the math axis, keeping the
+                # original display line box for clearance above/below limits.
+                name = glyph + ".updsp"
+                shape = font["glyf"][name]
+                assert not shape.isComposite()
+                shape.coordinates.transform(((1, 0), (0.04, 0.92)))
+                shape.coordinates.translate((55, 50))
+                shape.coordinates.toInt()
+                shape.recalcBounds(font["glyf"])
+                advance, _ = font["hmtx"][name]
+                font["hmtx"][name] = (advance + 176, shape.xMin)
             for table in font["cmap"].tables:
                 if table.isUnicode() and cp in table.cmap:
                     table.cmap[cp] = name
-        # The display integrals share one vertical extent and math axis.
-        glyph = font["glyf"][font.getBestCmap()[0x222B]]
+        # Keep the outer metrics of a full STIX display operator.
+        glyph = font["glyf"]["uni222B.dsp"]
         font["hhea"].ascent = font["OS/2"].sTypoAscender = glyph.yMax
         font["hhea"].descent = font["OS/2"].sTypoDescender = glyph.yMin
     trim(font, points)
     emit(font, ident, family, "Regular")
 
 
-def math_variables(directory: Path) -> None:
+def math_script(font: TTFont, points: list[int], *, italic: bool) -> None:
+    """Select STIX's script alternates before dropping the GSUB table."""
+    gsub = font["GSUB"].table
+    feature = next(f.Feature for f in gsub.FeatureList.FeatureRecord if f.FeatureTag == "ssty")
+    alternates = {}
+    for index in feature.LookupListIndex:
+        for table in gsub.LookupList.Lookup[index].SubTable:
+            alternates.update(table.alternates)
+    cmap = font.getBestCmap()
+    remap = {cp: alternates[cmap[cp]][0] for cp in points if cmap.get(cp) in alternates}
+    for table in font["cmap"].tables:
+        if table.isUnicode():
+            table.cmap.update(remap)
+    if not italic:
+        # Preserve the tabular figures of the text face. STIX script
+        # digits are proportional, so centre them on the widest advance.
+        digits = [remap[cp] for cp in range(0x30, 0x3A)]
+        width = max(font["hmtx"][name][0] for name in digits)
+        for name in digits:
+            advance, bearing = font["hmtx"][name]
+            font["hmtx"][name] = (width, bearing + (width - advance) // 2)
+    trim(font, list(remap))
+    if italic:
+        font["head"].macStyle |= 2
+        font["OS/2"].fsSelection = (font["OS/2"].fsSelection & ~64) | 1
+    suffix = "_italic" if italic else ""
+    emit(font, "math_script" + suffix, "Pagelayout Math Script", "Italic" if italic else "Regular")
+
+
+def math_variables(directory: Path, *, script: bool = False) -> None:
     """Expose mathematical italics without changing selectable text."""
     font = source(directory, "STIXTwoMath-Regular")
     cmap = font.getBestCmap()
@@ -111,6 +147,8 @@ def math_variables(directory: Path) -> None:
     for table in font["cmap"].tables:
         if table.isUnicode():
             table.cmap.update(letters)
+    if script:
+        return math_script(font, list(letters), italic=True)
     trim(font, list(letters))
     font["head"].macStyle |= 2
     font["OS/2"].fsSelection = (font["OS/2"].fsSelection & ~64) | 1
@@ -118,30 +156,15 @@ def math_variables(directory: Path) -> None:
 
 
 def serif_face(directory: Path, style: str) -> None:
-    """Pair Georgia-compatible Gelasio Latin glyphs with legacy serif kerning."""
+    """Keep Gelasio's Georgia-compatible widths across rich text boundaries."""
     italic = "Italic" in style
     font = source(directory, "Gelasio-Italic[wght]" if italic else "Gelasio[wght]")
     instantiateVariableFont(font, {"wght": 700 if "Bold" in style else 400}, inplace=True)
     trim(font, [*range(0x20, 0x180), *range(0x2000, 0x2070), 0x20AC])
 
-    # The layout engine reads legacy kern pairs. Gelasio only provides
-    # GPOS. Retain the previous serif substitute's pairs for shared letters,
-    # remapping by Unicode as subsetting changes glyph IDs.
-    serif = source(directory, "LiberationSerif-" + style)
-    assert font["head"].unitsPerEm == serif["head"].unitsPerEm
-    original = serif.getBestCmap()
-    names = {original[cp]: glyph for cp, glyph in font.getBestCmap().items() if cp in original}
-    table = KernTable_format_0()
-    table.version = 0
-    table.coverage = 1
-    table.kernTable = {
-        (names[left], names[right]): value
-        for (left, right), value in serif["kern"].kernTables[0].kernTable.items()
-        if left in names and right in names
-    }
-    font["kern"] = newTable("kern")
-    font["kern"].version = 0
-    font["kern"].kernTables = [table]
+    # Georgia on Office for Mac has no legacy 'kern' pairs. Importing
+    # pairs from an unrelated serif changes the break even though the
+    # individual advances are compatible. Use the static, unkerned widths.
     ident = "serif_" + style.replace("BoldItalic", "Bold_Italic").lower()
     emit(font, ident, "Pagelayout Serif", style)
 
@@ -152,9 +175,6 @@ def emit(font: TTFont, ident: str, family: str, style: str) -> None:
     for rec in font["name"].names:
         if rec.nameID in names:
             rec.string = names[rec.nameID].encode(rec.getEncoding())
-        elif rec.nameID == 0 and ident.startswith("serif_"):
-            text = rec.toUnicode() + "\nKerning data copyright 2010 Google Corporation, 2012 Red Hat, Inc."
-            rec.string = text.encode(rec.getEncoding())
     out = io.BytesIO()
     font.save(out)
     package = Path(__file__).resolve().parents[2] / "pagelayout" / "pptx"
@@ -167,5 +187,11 @@ if __name__ == "__main__":
     math_face(root, display=False)
     math_face(root, display=True)
     math_variables(root)
+    math_variables(root, script=True)
+    math_script(
+        source(root, "STIXTwoMath-Regular"),
+        [*range(0x30, 0x3A), *range(0x41, 0x5B), *range(0x61, 0x7B), *range(0x370, 0x400)],
+        italic=False,
+    )
     for name in ("Regular", "Bold", "Italic", "BoldItalic"):
         serif_face(root, name)

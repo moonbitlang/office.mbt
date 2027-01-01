@@ -136,6 +136,7 @@ fn text_paint(
 priv enum TextRole {
   Ordinary
   Equation
+  EquationScript
   DisplayIntegral
 }
 
@@ -302,7 +303,8 @@ fn text_style(
     !fonts.is_registered(face.family) &&
     !context.font_fallbacks.contains(family)
   {
-    font: if face.family is (MathSymbols | MathDisplay | GothicSymbols) {
+    font: if face.family
+      is (MathSymbols | MathScript | MathDisplay | GothicSymbols) {
       { family: face.family, bold: face.bold, italic: face.italic, }
     } else {
       { family: if prefer_local { family } else { face.family }, bold, italic, }
@@ -499,7 +501,7 @@ fn TextStyle::line_metrics(
         1.2 * em,
       )
     "Liberation Sans" | "Arial" => (em, 0.2 * em, 1.16 * em)
-    SerifSubstitute | "Georgia" => (0.91 * em, 0.26 * em, 1.2 * em)
+    SerifSubstitute | "Georgia" => (0.9 * em, 0.26 * em, 1.2 * em)
     _ =>
       return {
         ascent: self.face.ascent_pt(size),

@@ -4,14 +4,25 @@
 priv struct MathStyle {
   properties : @slide.RunProperties
   scale : Double
+  script_depth : Int32
+  cramped : Bool
   fit : Double
   display : Bool
 }
 
 ///|
 fn MathStyle::em(self : MathStyle) -> Double {
+  // PowerPoint repeats the base size (and sometimes the face) at the
+  // leaves. Resolve the script scale here, after inheriting those runs.
+  let cambria = self.properties.latin is Some({ typeface: "Cambria Math", .. })
+  let script = match self.script_depth {
+    0 => 1.0
+    1 => if cambria { 0.73 } else { 0.70 }
+    _ => if cambria { 0.60 } else { 0.55 }
+  }
   self.properties.font_size.map(size => size.value()).unwrap_or(18.0) *
   self.scale *
+  script *
   self.fit
 }
 
@@ -21,18 +32,9 @@ fn MathStyle::scaled(self : MathStyle, factor : Double) -> MathStyle {
 }
 
 ///|
-/// STIX Two Math specifies 70% for a script and 55% of the original
-/// size for a script within a script. Do not compound 70% at every level.
+/// Each MATH script percentage is relative to the unscripted size.
 fn MathStyle::script(self : MathStyle) -> MathStyle {
-  {
-    ..self,
-    scale: if self.scale >= 1 {
-      0.7
-    } else {
-      @cmp.minimum(self.scale, 0.55)
-    },
-    display: false,
-  }
+  { ..self, script_depth: self.script_depth + 1, display: false, }
 }
 
 ///|

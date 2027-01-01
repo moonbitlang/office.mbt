@@ -236,3 +236,31 @@ test "condensed CJK justification keeps a uniform grid across punctuation and ru
   assert_true((second.x_pt + second.width_pt() - 22).abs() < 0.0001)
   assert_eq(last.width_pt(), 6.0)
 }
+
+///|
+test "Office strike tops and nominal weights use the same grid across fallback faces" {
+  let body =
+    #|<p:txBody><a:bodyPr wrap="none"/><a:p>
+    #|<a:r><a:rPr sz="1520" strike="sngStrike"><a:ea typeface="Klee"/></a:rPr>
+    #|  <a:t>もとの水</a:t></a:r>
+    #|<a:r><a:rPr sz="1520" strike="sngStrike"><a:latin typeface="Georgia"/></a:rPr>
+    #|  <a:t>cautiverio</a:t></a:r>
+    #|<a:r><a:rPr sz="1520" u="sng"><a:uLn w="15240"/><a:latin typeface="Georgia"/></a:rPr>
+    #|  <a:t>Infinity</a:t></a:r>
+    #|</a:p></p:txBody>
+  let layout = layout_presentation(
+    source_package([source_slide(source_shape(body))], [0]),
+    allow_bundled_fallbacks=true,
+  )
+  let runs = text_runs(layout.model, 0)
+  let rules = decoration_lines(layout.model)
+  assert_eq(rules.length(), 3)
+  for i in 0..<2 {
+    let (_, _, centre, width, _) = rules[i]
+    assert_eq(width, 1.0)
+    assert_true((runs[i].baseline_pt - centre - 3.5).abs() < 0.001)
+  }
+  // The authored uLn width must survive even when the default would snap.
+  assert_eq(rules[2].3, 1.2)
+  assert_true((rules[2].2 - runs[2].baseline_pt - 1.6).abs() < 0.001)
+}

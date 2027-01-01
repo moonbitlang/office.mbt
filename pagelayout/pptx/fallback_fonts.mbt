@@ -6,6 +6,9 @@ const GothicSymbols = "Pagelayout Gothic"
 const MathSymbols = "Pagelayout Math"
 
 ///|
+const MathScript = "Pagelayout Math Script"
+
+///|
 const MathDisplay = "Pagelayout Math Display"
 
 ///|
@@ -35,6 +38,8 @@ fn PresentationFonts::supplement(
     (GothicSymbols, false, false) => gothic_outline_armoured()
     (MathSymbols, false, false) => math_outline_armoured()
     (MathSymbols, false, true) => math_italic_outline_armoured()
+    (MathScript, false, false) => math_script_outline_armoured()
+    (MathScript, false, true) => math_script_italic_outline_armoured()
     (MathDisplay, false, false) => math_display_outline_armoured()
     (SerifSubstitute, false, false) => serif_regular_outline_armoured()
     (SerifSubstitute, true, false) => serif_bold_outline_armoured()
@@ -68,6 +73,20 @@ fn PresentationFonts::math_face(
 ) -> @fonts.FaceMetrics raise {
   if role == DisplayIntegral {
     return self.supplement(MathDisplay)
+  }
+  // Use the sturdier, more widely spaced script cuts where available.
+  // The main face still covers e.g. blackboard symbols and rare operators.
+  if role == EquationScript {
+    if italic {
+      let variables = self.supplement(MathScript, italic=true)
+      if variables.has_char(codepoint) {
+        return variables
+      }
+    }
+    let upright = self.supplement(MathScript)
+    if upright.has_char(codepoint) {
+      return upright
+    }
   }
   if italic {
     let variables = self.supplement(MathSymbols, italic=true)

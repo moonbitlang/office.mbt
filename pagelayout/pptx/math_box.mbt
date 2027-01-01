@@ -95,21 +95,49 @@ fn math_glyphs(
   let properties = style.properties.with_font_size(Pt(style.em()))
   // The exporter may include a trailing space in a relation run ("= ").
   // Keep authored spaces and apply relation spacing to the operator itself.
-  let gap = match text.trim().to_owned() {
-    "=" | "≈" | "≠" | "≥" | "≤" | "<" | ">" | "∈" | "∉" =>
-      style.em() * 5 / 18
-    "+" | "×" | "÷" | "±" => style.em() * 4 / 18
-    _ => 0.0
+  let gap = if style.script_depth > 0 {
+    // Operators in a script do not take text-style binary/relation glue.
+    0.0
+  } else {
+    match text.trim().to_owned() {
+      "=" | "≈" | "≠" | "≥" | "≤" | "<" | ">" | "∈" | "∉" =>
+        style.em() * 5 / 18
+      "+" | "×" | "÷" | "±" => style.em() * 4 / 18
+      _ => 0.0
+    }
   }
   box.width = gap
   let role : TextRole = if display_integral {
     DisplayIntegral
+  } else if style.script_depth > 0 {
+    EquationScript
   } else {
     Equation
   }
   for run in measure_runs(context, properties, text, role~) {
     let face = run.style.face
     let size = run.style.size
+    if face.family is (MathSymbols | MathScript) && run.advances.length() == 1 {
+      if run.text == "\u2009" {
+        // A thin math space is 3 mu (one sixth of the surrounding em).
+        run.advances[0] = size / 6
+      } else if face.italic {
+        // A single italic identifier needs a right bearing before a
+        // script or the next atom. Reserve up to half a thin space for
+        // narrow letters, tapering to zero at an ordinary atom's width.
+        let advance = run.advances[0]
+        let target = size * 10 / 18
+        let limit = if face.family == MathScript {
+          size / 18
+        } else {
+          size / 12
+        }
+        run.advances[0] += @cmp.maximum(
+          0.0,
+          @cmp.minimum(target - advance, limit),
+        )
+      }
+    }
     box.pieces.push((box.width, 0, Glyphs(run)))
     box.ascent = @cmp.maximum(box.ascent, face.ascent_pt(size))
     box.descent = @cmp.maximum(box.descent, -face.typographic_descent_pt(size))
@@ -139,6 +167,7 @@ fn math_scripts(
   upper : MathBox,
   em : Double,
   stacked~ : Bool = false,
+  cramped~ : Bool = false,
   upper_shift~ : Double = 0.0,
   lower_shift~ : Double = 0.0,
   display_integral~ : Bool = false,
@@ -159,13 +188,16 @@ fn math_scripts(
     )
   } else {
     result.append(base)
-    let x = base.width + 0.04 * em
+    let x = if display_integral { base.width } else { base.width + 0.04 * em }
     // Side limits on a display integral sit alongside the two hooks,
     // while ordinary powers rise by roughly the lowercase x-height.
     let rise = if display_integral {
       base.ascent - 0.30 * em
     } else {
-      @cmp.maximum(0.36 * em, base.ascent - 0.45 * em)
+      @cmp.maximum(
+        (if cramped { 0.30 } else { 0.36 }) * em,
+        base.ascent - 0.45 * em,
+      )
     }
     let drop = if display_integral {
       base.descent + 0.03 * em
@@ -189,8 +221,11 @@ fn math_scripts(
         @cmp.maximum(0.0, lower.descent - line_descent)
     }
     result.place(upper, x + upper_shift, -rise - extra)
-    if !lower.pieces.is_empty() || !upper.pieces.is_empty() {
-      result.width += em / 18
+    // Display limits already clear the baseline. In particular, a
+    // power in the lower limit reserves its own trailing space.
+    if !display_integral &&
+      (!lower.pieces.is_empty() || !upper.pieces.is_empty()) {
+      result.width += if cramped { 0.04 * em } else { em / 18 }
     }
   }
   result

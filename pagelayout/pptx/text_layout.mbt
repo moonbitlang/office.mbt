@@ -99,6 +99,17 @@ fn draw_decorations(
       }),
     )
   }
+  // Office snaps the top edge of a rule and its nominal thickness
+  // separately on the point grid. Keep explicit DrawingML widths, and
+  // don't round fractional strokes on small or caller-defined faces away.
+  let office_metrics = style.line_metrics().nominal
+  fn snapped(value : Double) -> Double {
+    if office_metrics && value >= 0.5 {
+      value.round()
+    } else {
+      value
+    }
+  }
   if style.underline {
     let line = match style.source.underline_line {
       Some(UnderlineLineOf(stroke)) => Some(stroke)
@@ -117,12 +128,14 @@ fn draw_decorations(
       let thickness = line
         .bind(stroke => stroke.width)
         .map(emu)
-        .unwrap_or(style.face.underline_width_pt(style.size))
+        .unwrap_or(snapped(style.face.underline_width_pt(style.size)))
       if alpha != style.alpha {
         ops.push(Alpha(style.alpha, alpha))
       }
       rule(
-        baseline + style.face.underline_offset_pt(style.size) + thickness / 2.0,
+        baseline +
+        snapped(style.face.underline_offset_pt(style.size)) +
+        thickness / 2.0,
         thickness,
         ink,
       )
@@ -132,8 +145,17 @@ fn draw_decorations(
     }
   }
   if style.source.strikethrough is Some(kind) && kind != StNoStrike {
-    let (offset, thickness) = style.face.strikeout_metrics_pt(style.size)
-    let y = baseline - offset
+    let (offset, weight) = style.face.strikeout_metrics_pt(style.size)
+    let thickness = snapped(weight)
+    // The fallback ideographs keep the Klee advance, but Noto's higher
+    // strike would cut through the upper half of a locally drawn glyph.
+    let top = if style.font.family == "Klee" &&
+      style.face.family == "Noto Sans SC" {
+      0.29 * style.size
+    } else {
+      offset + weight / 2
+    }
+    let y = baseline - snapped(top) + thickness / 2
     if kind == StDouble {
       rule(y - thickness, thickness, style.color)
       rule(y + thickness, thickness, style.color)

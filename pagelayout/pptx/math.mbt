@@ -19,6 +19,8 @@ fn layout_equation(
   let style = MathStyle::{
     properties,
     scale: 1,
+    script_depth: 0,
+    cramped: false,
     fit,
     display: math.omml.name.local_name == "oMathPara",
   }
@@ -29,7 +31,7 @@ fn layout_equation(
   // Extra leading enters above the display baseline. The bottom of the
   // equation already determines where the following paragraph starts.
   if style.display && box.ascent > style.em() {
-    box.ascent += style.em() / 9
+    box.ascent += style.em() / 11
   }
   box
 }
@@ -62,9 +64,10 @@ fn math_node(
       let script = style.script()
       return math_scripts(
         argument("e", style),
-        argument("sub", script),
+        argument("sub", { ..script, cramped: true, }),
         argument("sup", script),
         style.em(),
+        cramped=style.cramped,
       )
     }
     "nary" => {
@@ -101,16 +104,21 @@ fn math_node(
       let lower = if math_flag(props, "subHide") {
         MathBox::empty()
       } else {
-        argument("sub", script)
+        argument("sub", { ..script, cramped: true, })
       }
       let upper = if math_flag(props, "supHide") {
         MathBox::empty()
       } else {
         argument("sup", script)
       }
-      // The STIX display integrals have a 540/1000 em italic correction.
-      // Put the lower limit under the hook, leaving the upper limit clear.
-      let correction = if display_integral { 0.54 * control.em() } else { 0.0 }
+      // The shallower open integral cut has a smaller distance between
+      // hooks. Contour integrals retain the original STIX display cut.
+      let correction = if display_integral {
+        (if symbol is ("∫" | "∬" | "∭") { 0.37 } else { 0.54 }) *
+        control.em()
+      } else {
+        0.0
+      }
       let upper_shift = if integral && !display_integral {
         0.16 * control.em()
       } else {
@@ -126,8 +134,16 @@ fn math_node(
         lower_shift=correction,
         display_integral~,
       )
-      result.width += control.em() / 6
-      result.append(argument("e", style))
+      let body = argument("e", style)
+      // Separate consecutive large operators, even if their side limits
+      // already clear the baseline. Keep normal spacing for bare signs.
+      if !display_integral ||
+        stacked ||
+        (lower.pieces.is_empty() && upper.pieces.is_empty()) ||
+        body.first_style() is Some({ font: { family: MathDisplay, .. }, .. }) {
+        result.width += control.em() / 6
+      }
+      result.append(body)
       return result
     }
     "f" => {
@@ -142,7 +158,7 @@ fn math_node(
         context,
         style.control(props),
         argument("num", part),
-        argument("den", part),
+        argument("den", { ..part, cramped: true, }),
         kind,
       )
     }
@@ -220,7 +236,7 @@ fn math_delimited(
     }
   }
   let em = control.em()
-  let grow = math_flag(props, "grow", default=true) && height > 1.25 * em
+  let grow = math_flag(props, "grow", default=true) && height > 1.15 * em
   fn fence(name : String, default : String) -> MathBox raise {
     // An absent property uses the default character. An explicit property
     // with an empty or absent value suppresses that fence.

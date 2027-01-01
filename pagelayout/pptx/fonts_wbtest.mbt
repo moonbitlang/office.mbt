@@ -331,8 +331,8 @@ test "missing Georgia keeps English and French justified breaks across rich text
     result.map(line => line.trim().to_owned())
   }
   assert_eq(lines(0), [
-    "“To see a World in a Grain of Sand, and a Heaven in a", "Wild Flower, hold Infinity in the palm of your hand,",
-    "and Eternity in an hour.”",
+    "“To see a World in a Grain of Sand, and a Heaven in", "a Wild Flower, hold Infinity in the palm of your",
+    "hand, and Eternity in an hour.”",
   ])
   assert_eq(lines(1), [
     "L’homme n’est qu’un roseau, le plus faible de la nature ;", "mais c’est un roseau pensant : quand l’univers",
@@ -373,7 +373,10 @@ test "Georgia advance substitution respects caller fonts, fallback lists and sty
       let face = catalog.supplement(SerifSubstitute, bold~, italic~)
       assert_eq((face.bold, face.italic), (bold, italic))
       assert_true(face.has_char(0x201c) && face.has_char(0x00e9))
-      assert_true(face.kerning_pt(84, 111, 16) < 0)
+      // Borrowing To / Wo kerning from another serif pulls the next word
+      // across the break even when every advance agrees with Georgia.
+      assert_eq(face.kerning_pt(84, 111, 16), 0)
+      assert_eq(face.kerning_pt(87, 111, 16), 0)
     }
   }
 }

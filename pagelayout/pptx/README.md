@@ -30,9 +30,9 @@ text, including shared CJK outlines across styles.
 
 The bundled supplements include
 [Gelasio](https://github.com/SorkinType/Gelasio) with Georgia-compatible
-advances and Liberation Serif kerning pairs,
+advances,
 [STIX Two Math](https://github.com/google/fonts/tree/main/ofl/stixtwomath)
-for mathematical symbols, display integrals, italic variables and geometric
+for mathematical symbols, display integrals, script alternates, italic variables and geometric
 markers, and [Noto Sans Gothic](https://github.com/google/fonts/tree/main/ofl/notosansgothic)
 for Gothic letters. See the [licenses](../fonts/LICENSES/) and
 [generator](../../tools/font-metrics/gen_pptx_fonts.py).

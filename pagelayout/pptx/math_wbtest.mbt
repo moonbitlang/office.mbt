@@ -467,7 +467,79 @@ test "the paragraph after a display equation starts below the hook with its own 
   let hook = -result.fonts.face(MathDisplay).typographic_descent_pt(op.size_pt)
   let offset = next.baseline_pt - op.baseline_pt - hook
   assert_true(
-    (offset - 13 - 18.2).abs() < 0.05,
+    (offset - 13 - 18.0).abs() < 0.05,
     msg="expected space-before plus text ascent, got \{offset}",
   )
+}
+
+///|
+test "display integral limits share the hooks without a second operand gap" {
+  let expression =
+    #|<m:oMathPara><m:oMath>
+    #|  <m:nary><m:naryPr><m:chr m:val="∬"/></m:naryPr>
+    #|    <m:sub><m:sSup><m:e><m:r><m:t>ℝ</m:t></m:r></m:e>
+    #|      <m:sup><m:r><m:t>2</m:t></m:r></m:sup></m:sSup></m:sub>
+    #|    <m:e><m:r><m:t>f</m:t></m:r></m:e>
+    #|  </m:nary>
+    #|  <m:nary><m:sub><m:r><m:t>0</m:t></m:r></m:sub>
+    #|    <m:sup><m:r><m:t>2π</m:t></m:r></m:sup>
+    #|    <m:e><m:nary><m:sub><m:r><m:t>0</m:t></m:r></m:sub>
+    #|      <m:sup><m:r><m:t>∞</m:t></m:r></m:sup>
+    #|      <m:e><m:r><m:t>e</m:t></m:r></m:e>
+    #|    </m:nary></m:e>
+    #|  </m:nary>
+    #|</m:oMath></m:oMathPara>
+  let end_properties =
+    #|<a:endParaRPr sz="2000" i="1"><a:latin typeface="Cambria Math"/></a:endParaRPr>
+  let layout = layout_presentation(
+    equation_deck(expression, end_properties~),
+    allow_bundled_fallbacks=true,
+  )
+  let runs = text_runs(layout.model, 0)
+  guard runs is [both, domain, sq, f, first, lo, two, pi, second, zero, inf, e] else {
+    fail("unexpected limit runs")
+  }
+  // Ratios measured from the PowerPoint display operators. Check each
+  // operator relative to its own origin, independent of frame alignment.
+  let em = both.size_pt
+  assert_true(((domain.x_pt - both.x_pt) / em - 0.84).abs() < 0.05)
+  assert_true(((f.x_pt - both.x_pt) / em - 1.76).abs() < 0.06)
+  assert_true(((lo.x_pt - first.x_pt) / em - 0.44).abs() < 0.03)
+  assert_true(((two.x_pt - first.x_pt) / em - 0.81).abs() < 0.03)
+  assert_true(((second.x_pt - first.x_pt) / em - 1.90).abs() < 0.05)
+  assert_true(((e.x_pt - second.x_pt) / em - 1.48).abs() < 0.05)
+  assert_true((domain.size_pt / em - 0.73).abs() < 0.001)
+  assert_true((sq.size_pt / em - 0.6).abs() < 0.001)
+  assert_eq(layout.model.fonts[two.font].family, MathScript)
+  assert_eq(layout.model.fonts[pi.font].family, MathScript)
+  assert_true(layout.model.fonts[pi.font].italic)
+  assert_false(layout.model.fonts[zero.font].italic)
+  assert_eq(two.advances_pt, zero.advances_pt)
+  assert_eq(lo.baseline_pt, zero.baseline_pt)
+  assert_eq(two.baseline_pt, inf.baseline_pt)
+  assert_true(layout.model.validate().is_empty())
+}
+
+///|
+test "script operators use compact spacing but preserve explicit thin spaces" {
+  let expression =
+    #|<m:oMath><m:r><m:t>1</m:t></m:r><m:r><m:t>+</m:t></m:r><m:r><m:t>2</m:t></m:r>
+    #|  <m:sSup><m:e><m:r><m:t>x</m:t></m:r></m:e><m:sup>
+    #|    <m:r><m:t>1</m:t></m:r><m:r><m:t>+</m:t></m:r><m:r><m:t>2</m:t></m:r>
+    #|  </m:sup></m:sSup><m:r><m:t>&#x2009;</m:t></m:r><m:r><m:t>d</m:t></m:r>
+    #|</m:oMath>
+  let end_properties =
+    #|<a:endParaRPr sz="1800"><a:latin typeface="Cambria Math"/></a:endParaRPr>
+  let layout = layout_presentation(
+    equation_deck(expression, end_properties~),
+    allow_bundled_fallbacks=true,
+  )
+  guard text_runs(layout.model, 0) is [one, plus, two, _, a, b, c, space, d] else {
+    fail("missing arithmetic runs")
+  }
+  assert_true(plus.x_pt > one.x_pt + one.advances_pt[0])
+  assert_true(two.x_pt > plus.x_pt + plus.advances_pt[0])
+  assert_true((b.x_pt - a.x_pt - a.advances_pt[0]).abs() < 0.001)
+  assert_true((c.x_pt - b.x_pt - b.advances_pt[0]).abs() < 0.001)
+  assert_true((d.x_pt - space.x_pt - 3).abs() < 0.001)
 }
