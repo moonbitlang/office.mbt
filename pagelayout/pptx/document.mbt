@@ -95,7 +95,7 @@ priv struct PreviewCounts {
 
 ///|
 priv struct SlideContext {
-  pattern_offset : (Double, Double)
+  slide_offset : (Double, Double)
   pkg : @opc.Package
   part : String
   fonts : PresentationFonts
@@ -107,7 +107,7 @@ priv struct SlideContext {
   font_fallbacks : Map[String, Array[String]]
   kinsoku : KinsokuSettings?
   allow_bundled_fallbacks : Bool
-  pdf_text_sizes : Bool
+  pdf_text_metrics : Bool
   font_substitutions : Map[String, Unit]
   slide : Int32
   fields : FieldValues
@@ -312,8 +312,9 @@ fn emu(value : @units.Emu) -> Double {
 /// or glyphs. Use the returned catalog with `@svg.render_pages` so that the same
 /// TrueType or CFF programs are measured and embedded in the output.
 ///
-/// Use `pdf_text_sizes=true` to match PowerPoint's PDF export. It paints
-/// text at whole point sizes after measuring and positioning the runs.
+/// Use `pdf_text_metrics=true` to match PowerPoint's PDF export. It paints
+/// horizontal text at whole point sizes on a 300 dpi baseline grid after
+/// measuring line breaks, glyph advances and decoration geometry.
 /// The default retains fractional sizes for presentation and SVG output.
 ///
 /// By default a recognized but unsupported feature raises `Unsupported`, so no
@@ -331,7 +332,7 @@ pub fn layout_presentation(
   font_fallbacks~ : Map[String, Array[String]] = {},
   allow_bundled_fallbacks~ : Bool = false,
   skip_unsupported~ : Bool = false,
-  pdf_text_sizes~ : Bool = false,
+  pdf_text_metrics~ : Bool = false,
 ) -> PresentationLayout raise {
   let pkg = open_package(bytes)
   guard related(pkg, @opc.package_root, @opc.rt_office_document) is Some(main) else {
@@ -461,7 +462,7 @@ pub fn layout_presentation(
         }
     }
     let context = SlideContext::{
-      pattern_offset: (0, 0),
+      slide_offset: (0, 0),
       pkg,
       part,
       fonts,
@@ -473,7 +474,7 @@ pub fn layout_presentation(
       font_fallbacks,
       kinsoku,
       allow_bundled_fallbacks,
-      pdf_text_sizes,
+      pdf_text_metrics,
       font_substitutions,
       slide: slide_index + 1,
       fields,

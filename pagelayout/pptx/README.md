@@ -5,11 +5,12 @@ shared `PageModel`. It preserves slide order and leaves the input archive
 unchanged. Pass the returned `fonts` catalog to the SVG and PDF renderers to
 draw the faces used for measurement.
 
-For PowerPoint-style PDF output, set `pdf_text_sizes=true`. The CLI sets
-this option when exporting a PPTX to PDF. It rounds the painted text size to
-whole points after measuring the lines, preserving advances, line breaks and
-decorations. Fallback equation glyphs keep the size of their computed boxes.
-Preview and standalone SVG output keep fractional sizes.
+For PowerPoint-style PDF output, set `pdf_text_metrics=true`. The CLI sets
+this option when exporting a PPTX to PDF. It places horizontal text on a
+300 dpi baseline grid and rounds the painted text size to whole points.
+Measured advances, line breaks and decorations stay fixed. Fallback equation
+glyphs keep the size of their computed boxes. Rotated, flipped and scaled
+frames, preview and standalone SVG output keep fractional metrics.
 
 ## Font selection
 

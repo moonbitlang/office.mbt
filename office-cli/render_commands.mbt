@@ -521,7 +521,11 @@ async fn run_render(matches : @argparse.Matches) -> Unit {
   let presentation = match source.format {
     Pptx =>
       Some(
-        office_pptx_layout(source, matches, pdf_text_sizes=backend is RenderPdf),
+        office_pptx_layout(
+          source,
+          matches,
+          pdf_text_metrics=backend is RenderPdf,
+        ),
       )
     Docx => None
     Xlsx =>

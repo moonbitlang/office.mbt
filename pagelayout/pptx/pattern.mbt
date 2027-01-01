@@ -1,19 +1,4 @@
 ///|
-/// Tile coordinates are shared across runs and adjacent shapes. Express
-/// the slide origin in local units so a new clip does not restart a hatch.
-fn SlideContext::translated(
-  self : SlideContext,
-  dx : Double,
-  dy : Double,
-) -> SlideContext {
-  if dx == 0 && dy == 0 {
-    return self
-  }
-  let (x, y) = self.pattern_offset
-  { ..self, pattern_offset: (x + dx, y + dy), }
-}
-
-///|
 /// Light diagonals are one filled square per four cells, not continuous
 /// diagonal strokes. Each row is one butt-capped dashed line. This keeps
 /// the display list linear in the height, even for a full-slide pattern.
@@ -59,7 +44,7 @@ fn paint_hatch(
 ) -> Bool raise {
   let (lines, style) = if pattern.preset is ("ltUpDiag" | "ltDnDiag") {
     light_diagonal_rows(
-      context.pattern_offset,
+      context.slide_offset,
       box.width,
       box.height,
       pattern.preset == "ltUpDiag",

@@ -340,7 +340,7 @@ test "a supplied symbol face contributes the marker advance without enlarging th
 }
 
 ///|
-test "PowerPoint PDF rounds the painted em without moving the measured text or its rules" {
+test "PowerPoint PDF rounds the painted em and baseline without changing advances or rules" {
   let body =
     #|<p:txBody><a:bodyPr/><a:p>
     #|<a:r><a:rPr sz="1520" u="sng" strike="sngStrike" spc="-30"><a:latin typeface="Probe"/></a:rPr>
@@ -351,14 +351,20 @@ test "PowerPoint PDF rounds the painted em without moving the measured text or i
     source_package([source_slide(source_shape(body))], [0]),
     fonts=probe_fonts(),
     allow_bundled_fallbacks=true,
-    pdf_text_sizes=true,
+    pdf_text_metrics=true,
   )
   let before = text_runs(screen.model, 0)
   let after = text_runs(print.model, 0)
   assert_eq(before.map(r => r.size_pt), [15.2, 10.6])
   assert_eq(after.map(r => r.size_pt), [15.0, 11.0])
   for i, run in after {
-    assert_eq({ ..run, size_pt: before[i].size_pt, }, before[i])
+    assert_eq(
+      { ..run, size_pt: before[i].size_pt, baseline_pt: before[i].baseline_pt, },
+      before[i],
+    )
+    assert_eq(run.baseline_pt, after[0].baseline_pt)
+    let steps = run.baseline_pt * 300 / 72
+    assert_true((steps - steps.round()).abs() < 1.0e-7)
   }
   let paths = fn(model : @pagelayout.PageModel) {
     graphic_ops(model, 0).filter(op => op is Path(_))
@@ -366,4 +372,34 @@ test "PowerPoint PDF rounds the painted em without moving the measured text or i
   let decoration = paths(screen.model)
   assert_true(decoration.length() >= 2)
   assert_eq(paths(print.model), decoration)
+}
+
+///|
+test "PDF baselines use slide coordinates and preserve non-translating frames" {
+  let body =
+    #|<p:txBody><a:bodyPr tIns="0"/><a:p>
+    #|<a:r><a:rPr sz="1520"><a:latin typeface="Probe"/></a:rPr><a:t>AB</a:t></a:r>
+    #|</a:p></p:txBody>
+  let shape = source_shape(body).replace(old="y=\"0\"", new="y=\"3048\"")
+  fn first(shape : String, print : Bool) -> @pagelayout.GlyphRun raise {
+    let result = layout_presentation(
+      source_package([source_slide(shape)], [0]),
+      fonts=probe_fonts(),
+      pdf_text_metrics=print,
+    )
+    text_runs(result.model, 0)[0]
+  }
+  // Add a second translation by half a device pixel. The cumulative
+  // baseline lands on a tie and must stay on the upper grid line.
+  let group = group_of(2, shape).replace(old="y=\"0\"", new="y=\"1524\"")
+  let y = first(group, true).baseline_pt
+  assert_true((y + 0.12 - first(shape, true).baseline_pt).abs() < 1.0e-7)
+  for
+    transformed in [
+      shape.replace(old="<a:xfrm>", new="<a:xfrm rot=\"2700000\">"),
+      shape.replace(old="<a:xfrm>", new="<a:xfrm flipV=\"1\">"),
+      group.replace(old="cy=\"1270000\"", new="cy=\"2540000\""),
+    ] {
+    assert_eq(first(transformed, true), first(transformed, false))
+  }
 }

@@ -37,6 +37,10 @@ fn layout_equation(
       context.fonts.cambria is Some(info) &&
       info.leading(em) is Some(leading) {
       leading / 2
+    } else if box.first_style()
+      is Some({ font: { family: MathDisplay, .. }, .. }) {
+      // Half Cambria Math's MathLeading, shared with the display line.
+      em * 150 / 2048
     } else {
       em / 11
     }

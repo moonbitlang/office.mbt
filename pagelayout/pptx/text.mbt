@@ -1079,10 +1079,31 @@ fn MeasuredText::paint(
   let foreground = if has_highlights { [] } else { ops }
   for line in placed {
     let baseline = shift_y + line.baseline
+    // Native text lines have a frame-relative, whole-point baseline
+    // before the device grid is applied. Keep the measured baseline for
+    // the decoration paths and for inline math boxes with their own axis.
+    let dy = if context.pdf_text_metrics &&
+      !line.spans
+      .iter()
+      .any(span => {
+        span.equation is Some(_) &&
+        span.start < line.range.end &&
+        span.end > line.range.start
+      }) {
+      line.baseline.round() - line.baseline
+    } else {
+      0.0
+    }
     if line.bullet is Some((runs, bullet_x)) {
       let mut bx = bullet_x
       for run in runs {
-        draw_measured_run(context, foreground, run, bx, baseline)
+        draw_measured_run(
+          context,
+          foreground,
+          run,
+          bx,
+          context.pdf_baseline(baseline + dy),
+        )
         for advance in run.advances {
           bx += advance
         }
@@ -1149,7 +1170,7 @@ fn MeasuredText::paint(
         foreground,
         { text, style, advances, },
         run_x,
-        baseline,
+        context.pdf_baseline(baseline + dy),
       )
       let width = if line.justified { visible_width } else { x - run_x }
       draw_decorations(

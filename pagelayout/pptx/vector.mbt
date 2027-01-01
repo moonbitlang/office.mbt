@@ -139,7 +139,7 @@ fn VectorLabel::draw(
       a: scale,
       d: scale * height_scale,
       e: x,
-      f: baseline,
+      f: context.pdf_baseline(baseline),
     }),
   )
   let mut cursor = -width * anchor

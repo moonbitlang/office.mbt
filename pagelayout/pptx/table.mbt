@@ -196,10 +196,7 @@ fn draw_table(
     raise InvalidPresentation("table \{frame.id} has no position")
   }
   let box = begin_transform(ops, transform)
-  let context = context.translated(
-    emu(transform.offset.x),
-    emu(transform.offset.y),
-  )
+  let context = context.in_frame(transform)
   guard box.width > 0 && box.height > 0 else {
     raise InvalidPresentation("table \{frame.id} has no extent")
   }

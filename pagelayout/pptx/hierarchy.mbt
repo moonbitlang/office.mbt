@@ -264,6 +264,7 @@ fn draw_hierarchy(
     ops.push(
       Transform({ ..@pagelayout.identity, e: x(node) - w / 2, f: y(node), }),
     )
+    let context = context.translated(x(node) - w / 2, y(node))
     let style = if node.level == 0 { root_style } else { child_style }
     let fill = if node.shape.bind(el => child(el, "solidFill")) is Some(solid) {
       read_style_fill(solid)

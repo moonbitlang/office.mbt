@@ -9,7 +9,7 @@ import {
 }
 
 // Values
-pub fn layout_presentation(Bytes, fonts? : @fonts.FontRegistry, font_fallbacks? : Map[String, Array[String]], allow_bundled_fallbacks? : Bool, skip_unsupported? : Bool, pdf_text_sizes? : Bool) -> PresentationLayout raise
+pub fn layout_presentation(Bytes, fonts? : @fonts.FontRegistry, font_fallbacks? : Map[String, Array[String]], allow_bundled_fallbacks? : Bool, skip_unsupported? : Bool, pdf_text_metrics? : Bool) -> PresentationLayout raise
 
 // Errors
 pub suberror RenderError {

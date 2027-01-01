@@ -36,15 +36,23 @@ fn MathBox::is_display_integral(self : MathBox) -> Bool {
 }
 
 ///|
+fn MathBox::single_glyph(self : MathBox) -> (MeasuredRun, Char)? {
+  guard self.pieces is [(_, _, Glyphs(run))] &&
+    run.text.get_char(0) is Some(ch) &&
+    run.text.length() == (if ch.to_int() > 0xffff { 2 } else { 1 }) else {
+    return None
+  }
+  Some((run, ch))
+}
+
+///|
 fn MathBox::registered_atom(
   self : MathBox,
   context : SlideContext,
 ) -> (@mathfont.Variants, Int32)? {
-  guard self.pieces is [(_, _, Glyphs(run))] &&
+  guard self.single_glyph() is Some((run, ch)) &&
     run.style.math_role != Ordinary &&
     context.fonts.cambria is Some(info) &&
-    run.text.get_char(0) is Some(ch) &&
-    run.text.length() == (if ch.to_int() > 0xffff { 2 } else { 1 }) &&
     run.style.face.glyph_id(ch.to_int()) is Some(glyph) else {
     return None
   }
@@ -95,7 +103,7 @@ fn MathBox::draw(
           ops,
           run,
           x,
-          y,
+          context.pdf_baseline(y),
           preserve_size=run.style.math_role == Ordinary,
         )
       Rule((color, alpha), width, thickness) => {
@@ -301,6 +309,11 @@ fn math_glyphs(
           face.typo_ascender.to_double() * size / face.units_per_em.to_double(),
           -face.typographic_descent_pt(size),
         )
+      // Keep the replaced face's typo metrics on the script line. Using
+      // the substitute's hhea ascent moves the whole display when an
+      // upper limit is the tallest piece in the expression.
+      Ordinary if face.family is (MathScript | MathNestedDigits | MathSymbols) =>
+        (size * 1593 / 2048, size * 455 / 2048)
       Ordinary => (face.ascent_pt(size), -face.typographic_descent_pt(size))
     }
     box.ascent = @cmp.maximum(box.ascent, ascent)
@@ -357,6 +370,14 @@ fn math_scripts(
     let atom = base.registered_atom(context)
     let limits = if display_integral && atom is Some((info, glyph)) {
       info.limits(glyph, em)
+    } else if display_integral &&
+      base.single_glyph() is Some((run, '∫' | '∬' | '∭')) &&
+      run.style.face.family == MathDisplay {
+      // Cambria Math display hooks and the two MATH baseline drops give
+      // a rise of 2322/2048 em and a drop of 1943/2048 em. The fallback
+      // keeps STIX's larger line box for clearance, independently of this
+      // side-limit spacing.
+      Some((em * 2322 / 2048, em * 1943 / 2048))
     } else {
       None
     }
@@ -385,6 +406,12 @@ fn math_scripts(
       base.ascent - 0.30 * em
     } else if script is Some((dy, _, _)) {
       dy
+    } else if base.single_glyph() is Some((run, _)) &&
+      run.style.face.family is (MathSymbols | MathScript | MathNestedDigits) {
+      // The script's actual parent can have a different em than its
+      // surrounding paragraph. Use the reference superscript shift in
+      // that parent em, including the cramped cut within a lower limit.
+      run.style.size * (if cramped { 615.0 } else { 750.0 }) / 2048
     } else if nested &&
       upper.first_style() is Some(s) &&
       (

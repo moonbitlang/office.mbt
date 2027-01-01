@@ -289,6 +289,41 @@ fn paint_path(
 }
 
 ///|
+/// Track the slide origin through nested shapes. Both diagonal fills and
+/// printed baselines use a shared page grid.
+fn SlideContext::translated(
+  self : SlideContext,
+  dx : Double,
+  dy : Double,
+) -> SlideContext {
+  if dx == 0 && dy == 0 {
+    return self
+  }
+  let (x, y) = self.slide_offset
+  { ..self, slide_offset: (x + dx, y + dy), }
+}
+
+///|
+/// The horizontal print grid only applies under translation. Preserve
+/// fractional glyph geometry when the frame rotates or flips the text.
+fn SlideContext::in_frame(
+  self : SlideContext,
+  transform : @slide.Transform,
+) -> SlideContext {
+  let next = self.translated(emu(transform.offset.x), emu(transform.offset.y))
+  if next.pdf_text_metrics &&
+    (
+      transform.flip_h ||
+      transform.flip_v ||
+      transform.rotation.map(angle => angle.degrees()).unwrap_or(0.0) != 0
+    ) {
+    { ..next, pdf_text_metrics: false, }
+  } else {
+    next
+  }
+}
+
+///|
 fn begin_transform(
   ops : Array[@pagelayout.GraphicOp],
   transform : @slide.Transform,
@@ -1013,10 +1048,7 @@ fn draw_shape_content(
         raise InvalidPresentation("shape \{shape.id} has no position")
       }
       let box = begin_transform(ops, transform)
-      let context = context.translated(
-        emu(transform.offset.x),
-        emu(transform.offset.y),
-      )
+      let context = context.in_frame(transform)
       let { width, height, .. } = box
       let subpaths : Array[
         (Array[@pagelayout.PathSegment], @slide.PathFillMode, Bool),
@@ -1289,17 +1321,19 @@ fn draw_shape_content(
           f: -emu(origin.y) * sy,
         }),
       )
-      let (x, y) = context.pattern_offset
+      let context = context.in_frame(transform)
+      let (x, y) = context.slide_offset
       let context = {
         ..context,
-        pattern_offset: (
+        pdf_text_metrics: context.pdf_text_metrics && sx == 1 && sy == 1,
+        slide_offset: (
           if sx != 0 {
-            (x + emu(transform.offset.x)) / sx - emu(origin.x)
+            x / sx - emu(origin.x)
           } else {
             0.0
           },
           if sy != 0 {
-            (y + emu(transform.offset.y)) / sy - emu(origin.y)
+            y / sy - emu(origin.y)
           } else {
             0.0
           },

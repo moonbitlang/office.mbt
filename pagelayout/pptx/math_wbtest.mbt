@@ -175,9 +175,14 @@ test "PPTX Typst double integral keeps nested scripts and hidden limits" {
   let pdf = layout_presentation(
     equation_deck(expression),
     allow_bundled_fallbacks=true,
-    pdf_text_sizes=true,
+    pdf_text_metrics=true,
   )
-  assert_eq(text_runs(pdf.model, 0), runs)
+  let printed = text_runs(pdf.model, 0)
+  assert_eq(printed.length(), runs.length())
+  for i, run in printed {
+    assert_true((run.baseline_pt - runs[i].baseline_pt).abs() <= 0.120001)
+    assert_eq({ ..run, baseline_pt: runs[i].baseline_pt, }, runs[i])
+  }
   guard runs is [op, domain, dim, base, _, _, x, power, _] else {
     fail("missing double integral or nested superscripts")
   }
@@ -523,8 +528,18 @@ test "display integral limits share the hooks without a second operand gap" {
   assert_true(layout.model.fonts[pi.font].italic)
   assert_false(layout.model.fonts[zero.font].italic)
   assert_eq(two.advances_pt, zero.advances_pt)
+  // The nested power in the lower limit uses the cramped shift of its
+  // parent, even if the control run repeats the full display size.
+  assert_true(
+    ((domain.baseline_pt - sq.baseline_pt) / domain.size_pt - 0.3003).abs() <
+    0.001,
+  )
   assert_eq(lo.baseline_pt, zero.baseline_pt)
   assert_eq(two.baseline_pt, inf.baseline_pt)
+  assert_true(
+    ((first.baseline_pt - two.baseline_pt) / em - 1.134).abs() < 0.001,
+  )
+  assert_true(((lo.baseline_pt - first.baseline_pt) / em - 0.949).abs() < 0.001)
   assert_true(layout.model.validate().is_empty())
 }
 
