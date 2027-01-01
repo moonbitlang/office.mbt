@@ -1,5 +1,6 @@
 import {
   "moonbitlang/pagelayout/internal/bitmap",
+  "moonbitlang/pagelayout/internal/fontmatch",
   "moonbitlang/ooxml/checksum",
   "moonbitlang/pdflite/flate",
   "moonbitlang/pagelayout",

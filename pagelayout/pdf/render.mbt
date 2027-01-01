@@ -117,7 +117,9 @@ fn emit_run(
     ops.push(Op_BT)
     ops.push(Op_Tf(resource, run.size_pt))
     ops.push(Op_rg(r, g, b))
-    ops.push(Op_Tm({ a: 1, b: 0, c: 0, d: 1, e: x, f: baseline, }))
+    ops.push(
+      Op_Tm({ a: 1, b: 0, c: 0, d: face.height_scale, e: x, f: baseline, }),
+    )
     ops.push(show.take())
     ops.push(Op_ET)
   }
@@ -274,7 +276,7 @@ fn emit_run_composite(
       a: 1,
       b: 0,
       c: 0,
-      d: 1,
+      d: face.height_scale,
       e: run.x_pt,
       f: flip(page_height, run.baseline_pt),
     }),
@@ -324,6 +326,7 @@ fn emit_rect(
 fn pdf_face(spec : @pagelayout.FontSpec, options : RenderOptions) -> PdfFace {
   let fonts = options.fonts
   let family = fonts.resolve_family(spec.family)
+  let mut height_scale = 1.0
   let (metrics, program, cff, standard) = match
     fonts.registered_face(family, bold=spec.bold, italic=spec.italic) {
     Some(registered) => {
@@ -346,11 +349,23 @@ fn pdf_face(spec : @pagelayout.FontSpec, options : RenderOptions) -> PdfFace {
         bold=metrics.bold,
         italic=metrics.italic,
       )
+      // A single text matrix scales the outlines at their baseline. Do
+      // this only for a bundled substitute, never for a registered face.
+      if metrics.family == "Carlito" &&
+        @fontmatch.cap_height(spec) is Some(target) &&
+        program is Some(sfnt) &&
+        os2_int16(sfnt, 88, version=2) is Some(cap) &&
+        cap > 0 {
+        height_scale = target *
+          metrics.units_per_em.to_double() /
+          cap.to_double()
+      }
       (metrics, program, None, None)
     }
   }
   {
     spec,
+    height_scale,
     metrics,
     program,
     cff,

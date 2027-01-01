@@ -92,6 +92,7 @@ fn emit_text(
   sb : StringBuilder,
   model : @pagelayout.PageModel,
   run : @pagelayout.GlyphRun,
+  fonts : @fonts.FontRegistry?,
   paint? : String,
   num~ : (Double) -> String = fmt_num,
 ) -> Unit {
@@ -126,7 +127,8 @@ fn emit_text(
   // A presentation can preserve the authored face for local display
   // while laying out against its metric fallback. Glyph positions are
   // explicit so using the installed face cannot reflow the line.
-  if local_fallback(font.family) is Some(fallback) {
+  let fallback = local_fallback(font.family)
+  if fallback is Some(fallback) {
     // The family in macOS font menus can be the localized name. Some
     // browsers expose only its English name in the CSS font list.
     if font.family == "簡宋" {
@@ -142,6 +144,13 @@ fn emit_text(
   }
   if font.italic {
     sb.write_string(" font-style=\"italic\"")
+  }
+  // Adjust the displayed fallback without moving any origins. Keep an
+  // explicitly supplied face at its own design proportions.
+  if fallback is Some("Carlito") &&
+    !(fonts is Some(catalog) && catalog.is_registered(font.family)) &&
+    @fontmatch.cap_height(font) is Some(height) {
+    sb.write_string(" style=\"font-size-adjust:cap-height \{height}\"")
   }
   match paint {
     Some(attributes) => sb.write_string(attributes)
@@ -306,10 +315,10 @@ fn render_page_svg(
   let defs = Defs::new(id_scope="page\{page_index + 1}-")
   for item in page.items {
     match item {
-      Text(run) => emit_text(sb, model, run)
+      Text(run) => emit_text(sb, model, run, fonts)
       Rect(rect) => emit_rect(sb, rect)
       Image(image) => emit_image(sb, image)
-      Graphic(graphic) => emit_graphic(sb, model, graphic, defs)
+      Graphic(graphic) => emit_graphic(sb, model, graphic, defs, fonts)
       // non-visual; link regions and anchors belong to the PDF backend
       Link(_) | Anchor(_) => ()
     }

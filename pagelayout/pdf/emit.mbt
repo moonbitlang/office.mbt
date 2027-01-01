@@ -105,6 +105,8 @@ fn winansi_unicode(code : Int32) -> Int32 {
 /// program when it has one (see `pdf_face`).
 priv struct PdfFace {
   spec : @pagelayout.FontSpec
+  /// Y scale for the bundled metric substitute, leaving text advances intact.
+  height_scale : Double
   metrics : @fonts.FaceMetrics
   /// The complete sfnt of the face `metrics` describes, when it has
   /// TrueType outlines.

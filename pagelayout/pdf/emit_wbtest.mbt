@@ -121,3 +121,37 @@ test "glow coverage falls off with distance and composites to the requested opac
     }
   }
 }
+
+///|
+test "Calibri substitution matches cap height without changing origins or horizontal advances" {
+  let options = RenderOptions::new()
+  for
+    (family, bold, italic, ratio) in [
+      ("Calibri", false, false, 1294.0 / 1314),
+      ("Calibri", true, false, 1294.0 / 1328),
+      ("Calibri", false, true, 1297.0 / 1314),
+      ("Calibri Light", false, true, 1294.0 / 1314),
+      ("Carlito", false, false, 1.0),
+      ("unknown", false, false, 1.0),
+    ] {
+    let face = pdf_face({ family, bold, italic, }, options)
+    for composite in [false, true] {
+      let ops : Array[@content.PdfContentOp] = []
+      let run = @pagelayout.GlyphRun::{
+        font: 0,
+        size_pt: 12,
+        x_pt: 13,
+        baseline_pt: 21,
+        text: "AB",
+        advances_pt: [8, 9],
+        color: @pagelayout.Color::rgb(0, 0, 0),
+      }
+      emit_run(ops, run, { ..face, composite, }, font_resource_name(1), 100)
+      guard ops[3] is Op_Tm(matrix) else { fail("expected a text matrix") }
+      assert_eq(matrix.e, 13)
+      assert_eq(matrix.f, 79)
+      assert_eq(matrix.a, 1)
+      assert_eq(matrix.d, ratio)
+    }
+  }
+}

@@ -1,0 +1,17 @@
+// Generated file, DON'T EDIT IT
+package "moonbitlang/pagelayout/internal/fontmatch"
+
+import {
+  "moonbitlang/pagelayout",
+}
+
+// Values
+pub fn cap_height(@pagelayout.FontSpec) -> Double?
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

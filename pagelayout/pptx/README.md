@@ -20,7 +20,10 @@ Register those families or choose bundled ones. Set
 list in `font_substitutions`. Font versions and fallback choices affect glyph
 widths and wrapping. When layout uses a built-in replacement, SVG can
 prefer an installed Calibri or Calibri Light over Carlito, and known CJK
-families over Noto Sans SC. An explicit fallback chain takes precedence.
+families over Noto Sans SC. PDF and browsers supporting CSS cap-height
+adjustment also match the Calibri capital height when substituting Carlito.
+A registered face keeps its own proportions. An explicit fallback chain
+takes precedence.
 For the built-in Georgia substitution, SVG also tries the installed
 Georgia face of the right weight and slant before the embedded Gelasio subset.
 The computed glyph positions and line breaks stay fixed.

@@ -641,6 +641,7 @@ fn emit_graphic(
   model : @pagelayout.PageModel,
   graphic : @pagelayout.GraphicItem,
   defs : Defs,
+  fonts : @fonts.FontRegistry?,
 ) -> Unit {
   sb.write_string(
     "  <g transform=\"translate(\{num(graphic.x_pt)} \{num(graphic.y_pt)})\">\n",
@@ -678,7 +679,7 @@ fn emit_graphic(
       ClipText(run) => {
         let id = defs.next("c")
         sb.write_string("  <clipPath id=\"\{id}\">")
-        emit_text(sb, model, run, num~)
+        emit_text(sb, model, run, fonts, num~)
         sb.write_string("</clipPath>\n  <g clip-path=\"url(#\{id})\">\n")
         open += 1
       }
@@ -757,7 +758,7 @@ fn emit_graphic(
           $|
         sb.write_string(filter)
         let paint = " filter=\"url(#\{id})\" fill=\"\{run.color.to_hex()}\""
-        emit_text(sb, model, run, paint~, num~)
+        emit_text(sb, model, run, fonts, paint~, num~)
       }
       Text(run) | PaintedText(run, _) => {
         // the paint goes on the text itself: its fill in the run's colour
@@ -783,7 +784,7 @@ fn emit_graphic(
           }
           None => ()
         }
-        emit_text(sb, model, run, paint=paint.to_string(), num~)
+        emit_text(sb, model, run, fonts, paint=paint.to_string(), num~)
       }
       Image(image) => {
         if fill_alpha != 1.0 {

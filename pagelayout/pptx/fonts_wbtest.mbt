@@ -516,6 +516,7 @@ test "implicit Calibri exposes the installed family without moving text or chang
     let implicit = layout_presentation(bytes, allow_bundled_fallbacks=true)
     let svg = @svg.render_page(implicit.model, 0, fonts=implicit.fonts)
     assert_true(svg.contains("font-family=\"\{family}, Carlito\""))
+    assert_true(svg.contains("font-size-adjust:cap-height 0.6318359375"))
     let chain : Map[String, Array[String]] = Map([])
     chain[family] = ["Carlito"]
     let explicit = layout_presentation(
@@ -525,10 +526,28 @@ test "implicit Calibri exposes the installed family without moving text or chang
     )
     let plain = @svg.render_page(explicit.model, 0, fonts=explicit.fonts)
     assert_true(plain.contains("font-family=\"Carlito\""))
+    assert_false(plain.contains("font-size-adjust"))
     let first = text_runs(implicit.model, 0)[0]
     let second = text_runs(explicit.model, 0)[0]
     assert_eq(first.advances_pt, second.advances_pt)
     assert_eq(first.baseline_pt, second.baseline_pt)
     assert_true(implicit.model.fonts[first.font].bold)
   }
+}
+
+///|
+test "the Calibri cap-height adjustment leaves a supplied face at its authored size" {
+  let fonts = @fonts.FontRegistry::new()
+  fonts.register("Calibri", @testfonts.probe_ttf()) |> ignore
+  let body =
+    $|<p:txBody><a:bodyPr/><a:p><a:r><a:rPr sz="2000"><a:latin typeface="Calibri"/></a:rPr>
+    $|<a:t>AB</a:t></a:r></a:p></p:txBody>
+  let result = layout_presentation(
+    source_package([source_slide(source_shape(body))], [0]),
+    fonts~,
+    allow_bundled_fallbacks=true,
+  )
+  let svg = @svg.render_page(result.model, 0, fonts=result.fonts)
+  assert_true(svg.contains("font-size=\"20\""))
+  assert_false(svg.contains("font-size-adjust"))
 }
