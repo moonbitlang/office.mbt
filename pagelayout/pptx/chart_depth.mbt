@@ -1,12 +1,23 @@
 ///|
+priv struct ColumnView {
+  project : (Double, Double, Double) -> (Double, Double)
+  depth : Double
+  near : Double
+  far : Double
+  top_light : Double
+  side_light : Double
+}
+
+///|
 /// Project all faces, axes and category labels through the same camera.
 /// The value axis and category axis meet on the front of the plot at z=0.
 /// Positive z recedes into the slide, in local points.
 fn column_view(
   frame : PlotBox,
   spec : @xml.XmlElement?,
-  slots : Int32,
-) -> ((Double, Double, Double) -> (Double, Double)) raise {
+  bar_width : Double,
+  depth_gap : Double,
+) -> ColumnView raise {
   fn option(name : String, fallback : Int32) -> Int32 {
     spec
     .bind(v => child(v, name))
@@ -16,7 +27,7 @@ fn column_view(
   }
   let pitch = option("rotX", 15)
   let yaw = option("rotY", 20)
-  guard pitch >= 0 && pitch < 90 && yaw >= 0 && yaw < 90 && slots > 0 else {
+  guard pitch >= 0 && pitch < 90 && yaw >= 0 && yaw < 90 && bar_width > 0 else {
     raise Unsupported("unsupported three-dimensional chart viewpoint")
   }
   let rx = pitch.to_double() * @math.PI / 180
@@ -27,12 +38,19 @@ fn column_view(
   let cy = @math.cos(ry)
   let w = frame.width
   let h = frame.height
-  let d = w / slots.to_double()
+  // gapDepth is a percentage of one bar's depth. Centre the cluster
+  // between the front and rear axes, sharing its unused depth equally.
+  let bar_depth = bar_width *
+    option("depthPercent", 100).clamp(min=20, max=2000).to_double() /
+    100
+  let d = bar_depth * (1 + depth_gap)
+  let near = (d - bar_depth) / 2
   let perspective = option("perspective", 30).clamp(min=0, max=240).to_double()
   let skew = if option("rAngAx", 1) != 0 {
     0.0
   } else {
-    2 * @math.tan(perspective * @math.PI / 720) / @cmp.maximum(w, h)
+    let extent = @cmp.maximum(w * cy + d * sy, h * cx + (w * sy + d * cy) * sx)
+    2 * @math.tan(perspective * @math.PI / 720) / extent
   }
   // The perspective denominator is affine over the plot volume. Its
   // minimum is at the nearest corner for the accepted range of angles.
@@ -68,12 +86,24 @@ fn column_view(
     is_finite(max_y - min_y) else {
     raise Unsupported("degenerate three-dimensional chart viewpoint")
   }
-  (x, y, z) => {
+  fn project(x : Double, y : Double, z : Double) -> (Double, Double) {
     let (u, v) = rotate(x - frame.left, y - frame.top, z)
     (
       frame.left + (u - min_x) * w / (max_x - min_x),
       frame.top + (v - min_y) * h / (max_y - min_y),
     )
+  }
+  // Approximate the Office lighting with ambient and diffuse components.
+  // Keep the series colour on the front, and vary the other two faces
+  // with the viewing angles and a key light above the camera.
+  let light = @cmp.minimum(@math.PI / 2, rx + @math.PI / 12)
+  {
+    project,
+    depth: d,
+    near,
+    far: near + bar_depth,
+    top_light: 0.48 + 0.52 * @math.sin(light),
+    side_light: 0.48 + 0.52 * @math.cos(light) * sy,
   }
 }
 
@@ -85,7 +115,7 @@ fn PlotBox::position(
   z~ : Double = 0,
 ) -> (Double, Double) {
   match self.view {
-    Some(f) => f(x, y, z)
+    Some(view) => (view.project)(x, y, z)
     None => (x, y)
   }
 }
@@ -107,7 +137,7 @@ fn chart_bar(
   let base = top + h.abs()
   let l = x - w / 2
   let r = l + w
-  if box.view is None {
+  guard box.view is Some(view) else {
     vector_path(ops, [Rectangle(l, top, w, h.abs())], fill=ink)
     return
   }
@@ -137,12 +167,12 @@ fn chart_bar(
       fill=color,
     )
   }
-  let a = box.position(l, top)
-  let b = box.position(r, top)
-  let c = box.position(r, base)
-  let d = box.position(l, base)
-  let f = box.position(r, top, z=w)
+  let a = box.position(l, top, z=view.near)
+  let b = box.position(r, top, z=view.near)
+  let c = box.position(r, base, z=view.near)
+  let d = box.position(l, base, z=view.near)
+  let f = box.position(r, top, z=view.far)
   face(a, b, c, d, ink)
-  face(a, box.position(l, top, z=w), f, b, shade(0.88))
-  face(b, f, box.position(r, base, z=w), c, shade(0.67))
+  face(a, box.position(l, top, z=view.far), f, b, shade(view.top_light))
+  face(b, f, box.position(r, base, z=view.far), c, shade(view.side_light))
 }

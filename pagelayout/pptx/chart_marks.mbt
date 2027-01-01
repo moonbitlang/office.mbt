@@ -7,7 +7,7 @@ fn marker_path(
   r : Double,
   ink : @pagelayout.Color,
 ) -> Unit {
-  match index % 5 {
+  match index % 6 {
     0 =>
       vector_path(
         ops,
@@ -19,26 +19,73 @@ fn marker_path(
           Close,
         ],
         fill=ink,
+        stroke=ink,
+        thickness=r / 6,
       )
-    1 => vector_path(ops, [Rectangle(x - r, y - r, r * 2, r * 2)], fill=ink)
+    1 =>
+      vector_path(
+        ops,
+        [Rectangle(x - r, y - r, r * 2, r * 2)],
+        fill=ink,
+        stroke=ink,
+        thickness=r / 6,
+      )
     2 =>
       vector_path(
         ops,
         [MoveTo(x - r, y + r), LineTo(x, y - r), LineTo(x + r, y + r), Close],
         fill=ink,
+        stroke=ink,
+        thickness=r / 6,
       )
-    3 =>
+    3 | 4 as kind => {
+      let diagonals : Array[@pagelayout.PathSegment] = [
+        MoveTo(x - r, y - r),
+        LineTo(x + r, y + r),
+        MoveTo(x - r, y + r),
+        LineTo(x + r, y - r),
+      ]
+      if kind == 4 {
+        diagonals.push(MoveTo(x, y - r))
+        diagonals.push(LineTo(x, y + r))
+      }
+      vector_path(ops, diagonals, stroke=ink, thickness=r / 6)
+    }
+    _ => vector_ellipse(ops, x, y, r, r, fill=ink, stroke=ink, thickness=r / 6)
+  }
+}
+
+///|
+/// A line-series key is a sample of the series, including its stroke.
+/// Keep the symbol and the label attached when the text has to shrink.
+fn chart_key(
+  ops : Array[@pagelayout.GraphicOp],
+  kind : PlotKind,
+  index : Int32,
+  ink : @pagelayout.Color,
+  left : Double,
+  y : Double,
+  size : Double,
+  width : Double,
+) -> Unit {
+  match kind {
+    Line(markers~, ..) => {
       vector_path(
         ops,
-        [
-          MoveTo(x - r, y - r),
-          LineTo(x + r, y + r),
-          MoveTo(x - r, y + r),
-          LineTo(x + r, y - r),
-        ],
+        [MoveTo(left, y), LineTo(left + width, y)],
         stroke=ink,
+        thickness=size * 0.15,
       )
-    _ => vector_ellipse(ops, x, y, r, r, fill=ink)
+      if markers {
+        marker_path(ops, index, left + width / 2, y, size * 0.3, ink)
+      }
+    }
+    _ =>
+      vector_path(
+        ops,
+        [Rectangle(left, y - size * 0.275, width, size * 0.55)],
+        fill=ink,
+      )
   }
 }
 
@@ -82,31 +129,30 @@ fn chart_label(
   }
   guard !parts.is_empty() else { return }
   let text = parts.join(labels.separator.unwrap_or(", "))
+  let label = measure_label(context, text, size)
   let by = match labels.d_lbl_pos {
     Some(DLblTop | DLblOutEnd) => y - size * 0.5
     Some(DLblBottom | DLblInEnd) => y + size * 1.5
-    _ => y + size * 0.35
+    _ => y + size * 0.39
   }
   let key = labels.show_legend_key.unwrap_or(true)
-  let offset = if key { size * 0.6 } else { 0.0 }
+  let key_width = size * (if plot.kind is Line(..) { 1.92 } else { 0.55 })
+  let reserve = if key { key_width + size * 0.82 } else { 0.0 }
+  let max_width = @cmp.maximum(size, width - reserve)
+  let left = x + (reserve - @cmp.minimum(label.width, max_width)) / 2
   if key {
-    let label_width = @cmp.minimum(
-      width - offset * 2,
-      text.length().to_double() * size * 0.43,
+    chart_key(
+      ops,
+      plot.kind,
+      series.order,
+      ink,
+      left - size * 0.48 - key_width,
+      by - size * 0.39,
+      size,
+      key_width,
     )
-    marker_path(ops, 1, x - label_width / 2, by - size * 0.34, size * 0.31, ink)
   }
-  vector_label(
-    context,
-    ops,
-    text,
-    x + offset,
-    by,
-    size,
-    @pagelayout.black,
-    anchor=0.5,
-    max_width=@cmp.maximum(size, width - offset * 2),
-  )
+  label.draw(context, ops, left, by, max_width~)
 }
 
 ///|
@@ -221,7 +267,7 @@ fn draw_series(
               ops,
               [MoveTo(px, py), end],
               stroke=ink,
-              thickness=scale * 1.2,
+              thickness=scale * 1.5,
             )
           }
           if marker {
@@ -241,7 +287,8 @@ fn draw_series(
         }
         _ => ()
       }
-      let (label_x, label_y) = box.position(lx, ly)
+      let label_z = box.view.map(v => v.near).unwrap_or(0.0)
+      let (label_x, label_y) = box.position(lx, ly, z=label_z)
       chart_label(
         context,
         ops,

@@ -247,8 +247,12 @@ test "combination charts use the associated scale and retain their series colour
       _ => None
     }
   })
-  assert_eq(lines.map(p => p.0), ["#ed7d31", "#ed7d31"])
-  assert_true(lines[0].1 > 0 && (lines[0].1 - lines[1].1).abs() < 1.0e-6)
+  // Two sloped data segments and a separate stroke for each line key.
+  let series = lines.filter(p => p.1 != 0)
+  let keys = lines.filter(p => p.1 == 0)
+  assert_eq(keys.map(p => p.0), ["#ed7d31", "#ed7d31", "#ed7d31"])
+  assert_eq(series.map(p => p.0), ["#ed7d31", "#ed7d31"])
+  assert_true(series[0].1 > 0 && (series[0].1 - series[1].1).abs() < 1.0e-6)
   assert_true(
     ops.iter().any(op => op is Text(r) && r.text.contains("Series1, Mar, 3")),
   )
@@ -390,4 +394,140 @@ test "smoothed chart series share tangents and respect a series override" {
   )
   assert_true(curves(straight).is_empty())
   assert_eq(curves(chart_sample("stockChart", "", count=3)).length(), 6)
+}
+
+///|
+test "category minor ticks sit between the boundaries and respect tick direction" {
+  let plot = chart_sample("barChart", "<c:barDir val=\"col\"/>")
+  fn bottom(extra : String) -> Array[@pagelayout.PathSegment] raise {
+    let axes = sample_chart_axes().replace(
+      old="</c:catAx>",
+      new=extra + "</c:catAx>",
+    )
+    for op in chart_ops(plot + axes) {
+      if op is Path({ segments, stroke: Some(_), .. }) &&
+        segments is [MoveTo(_, a), LineTo(_, b), ..] &&
+        a == b {
+        return segments
+      }
+    }
+    fail("missing horizontal axis")
+  }
+  let ticks = bottom("")
+  // Four boundaries and three category centres, plus the axis.
+  assert_eq(ticks.length(), 16)
+  for i in 0..<3 {
+    let start = 2 + 4 * i
+    guard ticks[start] is MoveTo(x, top) &&
+      ticks[start + 2] is MoveTo(mid, a) &&
+      ticks[start + 3] is LineTo(_, b) &&
+      ticks[start + 4] is MoveTo(next, _) else {
+      fail("missing ticks")
+    }
+    assert_true((mid * 2 - x - next).abs() < 1.0e-6)
+    assert_true(top < a && a < b)
+  }
+  let inside = bottom(
+    "<c:majorTickMark val=\"in\"/><c:minorTickMark val=\"none\"/>",
+  )
+  assert_eq(inside.length(), 10)
+  guard inside is [MoveTo(_, y), _, MoveTo(_, a), LineTo(_, b), ..] else {
+    fail("missing inside tick")
+  }
+  assert_true(a < y && b == y)
+  let outside = bottom(
+    "<c:majorTickMark val=\"none\"/><c:minorTickMark val=\"out\"/>",
+  )
+  assert_eq(outside.length(), 8)
+  guard outside is [MoveTo(_, y), _, MoveTo(_, a), LineTo(_, b), ..] else {
+    fail("missing outside tick")
+  }
+  assert_true(a == y && b > y)
+}
+
+///|
+test "radar minorUnit repeats perpendicular ticks without doubling the centre" {
+  let radar = chart_sample("radarChart", "<c:radarStyle val=\"marker\"/>")
+  fn spokes(mark : String) -> Array[Array[@pagelayout.PathSegment]] raise {
+    let axes = sample_chart_axes(scaling="<c:max val=\"3\"/>").replace(
+      old="</c:valAx>",
+      new="<c:majorUnit val=\"1\"/><c:minorUnit val=\"0.25\"/>\{mark}</c:valAx>",
+    )
+    chart_ops(radar + axes).filter_map(op => {
+      match op {
+        Path({ segments, stroke: Some(Solid(color)), .. }) if color ==
+          @pagelayout.black => Some(segments)
+        _ => None
+      }
+    })
+  }
+  let all = spokes("")
+  assert_eq(all.map(p => p.length()), [24, 24, 24])
+  for path in all {
+    guard path
+      is [MoveTo(x0, y0), LineTo(x1, y1), MoveTo(x2, y2), LineTo(x3, y3), ..] else {
+      fail("missing major ticks")
+    }
+    let dx = x2 + x3 - x0 - x1
+    let dy = y2 + y3 - y0 - y1
+    assert_true(((x1 - x0) * dx + (y1 - y0) * dy).abs() < 1.0e-6)
+  }
+  let major = spokes("<c:minorTickMark val=\"none\"/>")
+  assert_eq(major.map(p => p.length()), [6, 6, 6])
+}
+
+///|
+test "clustered columns centre the bar volume between the near and far axes" {
+  let box = PlotBox::{
+    left: 0,
+    top: 0,
+    width: 210,
+    height: 300,
+    size: 10,
+    view: None,
+  }
+  let view = column_view(box, None, 20, 1.5)
+  assert_eq(view.depth, 50)
+  assert_eq(view.near, 15)
+  assert_eq(view.far, 35)
+  let projected = { ..box, view: Some(view), }
+  let ops = []
+  chart_bar(ops, projected, 50, 300, 20, 120, @pagelayout.black)
+  guard ops[1] is Path({ segments: [MoveTo(x, y), ..], .. }) else {
+    fail("missing projected front")
+  }
+  assert_eq((x, y), projected.position(40, 180, z=15))
+  assert_true((x, y) != projected.position(40, 180))
+  let flush = column_view(box, None, 20, 0)
+  assert_eq(flush.near, 0)
+  assert_eq(flush.far, flush.depth)
+}
+
+///|
+test "line keys follow the marker setting and keep the line at either side" {
+  for markers in [true, false] {
+    let ops = []
+    chart_key(
+      ops,
+      Line(markers~, smooth=false),
+      1,
+      @pagelayout.black,
+      20,
+      12,
+      10,
+      19,
+    )
+    let shapes = ops.filter_map(op => {
+      match op {
+        Path({ segments, .. }) => Some(segments)
+        _ => None
+      }
+    })
+    assert_eq(shapes.length(), if markers { 2 } else { 1 })
+    assert_true(shapes[0] is [MoveTo(20, 12), LineTo(39, 12)])
+    if markers {
+      guard shapes[1] is [Rectangle(x, _, w, _)] else { fail("no marker") }
+      assert_true(x > 20 && x + w < 39)
+    }
+  }
 }

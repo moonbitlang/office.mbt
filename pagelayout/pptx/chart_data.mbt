@@ -15,7 +15,7 @@ priv struct Series {
 
 ///|
 priv enum PlotKind {
-  Columns(gap~ : Double, depth~ : Bool)
+  Columns(gap~ : Double, depth_gap~ : Double?)
   Line(markers~ : Bool, smooth~ : Bool)
   Area
   Pie(hole~ : Double, angle~ : Double)
@@ -263,7 +263,7 @@ fn read_plot(
       (
         Columns(
           gap=p.gap_width.unwrap_or(150).clamp(min=0, max=500).to_double() / 100,
-          depth=false,
+          depth_gap=None,
         ),
         p.d_lbls,
         p.ax_ids,
@@ -277,7 +277,9 @@ fn read_plot(
       (
         Columns(
           gap=p.gap_width.unwrap_or(150).clamp(min=0, max=500).to_double() / 100,
-          depth=true,
+          depth_gap=Some(
+            p.gap_depth.unwrap_or(150).clamp(min=0, max=500).to_double() / 100,
+          ),
         ),
         p.d_lbls,
         p.ax_ids,

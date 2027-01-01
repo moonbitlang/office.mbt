@@ -137,7 +137,7 @@ priv struct PlotBox {
   width : Double
   height : Double
   size : Double
-  view : ((Double, Double, Double) -> (Double, Double))?
+  view : ColumnView?
 }
 
 ///|
@@ -156,15 +156,72 @@ fn PlotBox::x(self : PlotBox, index : Int32, count : Int32) -> Double {
 }
 
 ///|
+/// PowerPoint draws a cross tick for an unspecified axis in these
+/// charts. Pass an outward unit vector so explicit inside/outside ticks
+/// follow the correct side for a second value axis or a radar spoke.
+fn axis_tick(
+  path : Array[@pagelayout.PathSegment],
+  x : Double,
+  y : Double,
+  dx : Double,
+  dy : Double,
+  size : Double,
+  mark : @chart.TickMark?,
+  minor~ : Bool = false,
+) -> Unit {
+  if mark == Some(NoTick) {
+    return
+  }
+  let length = size * (if minor { 0.24 } else { 0.32 })
+  let inward = if mark == Some(Out) { 0.0 } else { length }
+  let outward = if mark == Some(In) { 0.0 } else { length }
+  path.push(MoveTo(x - inward * dx, y - inward * dy))
+  path.push(LineTo(x + outward * dx, y + outward * dy))
+}
+
+///|
+/// Do not overprint a major tick with a coincident minor tick. Like
+/// majorUnit, an authored minorUnit must be positive and bounded.
+fn PlotScale::minor_ticks(
+  self : PlotScale,
+  spec : @chart.AxisCore,
+) -> Array[Double] raise {
+  if spec.minor_tick_mark == Some(NoTick) {
+    return []
+  }
+  let mut step = self.step / 5
+  for e in spec.extension {
+    if e.name.local_name == "minorUnit" && attribute(e, "val") is Some(s) {
+      step = scale_number(s)
+    }
+  }
+  let span = self.high - self.low
+  guard step > 0 && span / step <= 510 else {
+    raise Unsupported("chart minor tick interval")
+  }
+  let ticks = []
+  let count = (span / step + 0.000001).to_int()
+  for i in 0..<=count {
+    let delta = i.to_double() * step
+    let k = delta / self.step
+    if spec.major_tick_mark == Some(NoTick) || (k - k.round()).abs() > 0.000001 {
+      ticks.push(self.low + delta)
+    }
+  }
+  ticks
+}
+
+///|
 fn chart_axes(
   context : SlideContext,
   ops : Array[@pagelayout.GraphicOp],
   box : PlotBox,
   axis : PlotScale,
-  right : Bool,
-  grid : Bool,
+  spec : @chart.AxisCore,
 ) -> Unit raise {
   let s = box.size
+  let right = spec.ax_pos == Some(Right)
+  let dir = if right { 1.0 } else { -1.0 }
   let x = box.left + (if right { box.width } else { 0 })
   let (x0, y0) = box.position(x, box.top)
   let (x1, y1) = box.position(x, box.bottom())
@@ -172,38 +229,33 @@ fn chart_axes(
   let guides = []
   for tick in axis.ticks() {
     let y = box.y(axis, tick)
-    if grid {
+    if spec.major_gridlines is Some(_) {
       let (l, t) = box.position(box.left, y)
       let (r, b) = box.position(box.left + box.width, y)
       guides.push(@pagelayout.PathSegment::MoveTo(l, t))
       guides.push(LineTo(r, b))
     }
     let (px, py) = box.position(x, y)
-    let x_text = px + (if right { s * 0.7 } else { -s * 0.7 })
-    lines.push(MoveTo(px - 3, py))
-    lines.push(LineTo(px + 3, py))
-    vector_label(
-      context,
-      ops,
-      tick_text(tick),
-      x_text,
-      py + s * 0.32,
-      s,
-      @pagelayout.black,
-      anchor=if right { 0 } else { 1 },
-    )
-    for i in 1..<5 {
-      let v = tick + axis.step * i.to_double() / 5.0
-      if v > axis.high {
-        break
-      }
-      let (px, at) = box.position(x, box.y(axis, v))
-      lines.push(MoveTo(px - 1.6, at))
-      lines.push(LineTo(px + 1.6, at))
+    axis_tick(lines, px, py, dir, 0, s, spec.major_tick_mark)
+    if spec.tick_lbl_pos != Some(NoLbl) {
+      vector_label(
+        context,
+        ops,
+        tick_text(tick),
+        px + dir * s * 0.92,
+        py + s * (if box.view is Some(_) { 0.39 } else { 0.31 }),
+        s,
+        @pagelayout.black,
+        anchor=if right { 0 } else { 1 },
+      )
     }
   }
+  for v in axis.minor_ticks(spec) {
+    let (px, py) = box.position(x, box.y(axis, v))
+    axis_tick(lines, px, py, dir, 0, s, spec.minor_tick_mark, minor=true)
+  }
   vector_path(ops, guides, stroke={ r: 213, g: 213, b: 213, }, thickness=0.5)
-  vector_path(ops, lines, stroke=@pagelayout.black, thickness=0.65)
+  vector_path(ops, lines, stroke=@pagelayout.black, thickness=s * 0.05)
 }
 
 ///|
@@ -213,76 +265,78 @@ fn chart_categories(
   box : PlotBox,
   categories : Array[String],
   horizontal : PlotScale?,
+  spec : @chart.AxisCore,
 ) -> Unit raise {
   let y = box.bottom()
   let s = box.size
   let (l, t) = box.position(box.left, y)
   let (r, b) = box.position(box.left + box.width, y)
   let lines : Array[@pagelayout.PathSegment] = [MoveTo(l, t), LineTo(r, b)]
-  if box.view is Some(_) {
-    let z = box.width / categories.length().to_double()
+  if box.view is Some(view) {
+    let z = view.depth
     let (right, back) = box.position(box.left + box.width, y, z~)
     let (left, far) = box.position(box.left, y, z~)
     lines.push(LineTo(right, back))
     lines.push(LineTo(left, far))
     lines.push(Close)
   }
-  fn tick(x : Double) {
+  fn tick(x : Double, minor : Bool) {
     let (x, y) = box.position(x, y)
-    lines.push(MoveTo(x, y - 3))
-    lines.push(LineTo(x, y + 3))
+    let mark = if minor { spec.minor_tick_mark } else { spec.major_tick_mark }
+    axis_tick(lines, x, y, 0, 1, s, mark, minor~)
   }
-  let baseline = y + s * 1.5
+  let labels = spec.tick_lbl_pos != Some(NoLbl)
+  let offset = s * (if box.view is Some(_) { 1.79 } else { 1.625 })
   match horizontal {
-    Some(axis) =>
+    Some(axis) => {
       for t in axis.ticks() {
         let x = box.left + axis.unit(t) * box.width
-        tick(x)
-        vector_label(
-          context,
-          ops,
-          tick_text(t),
-          x,
-          baseline,
-          s,
-          @pagelayout.black,
-          anchor=0.5,
-        )
-        for i in 1..<5 {
-          let v = t + axis.step * i.to_double() / 5.0
-          if v > axis.high {
-            break
-          }
-          let at = box.left + axis.unit(v) * box.width
-          lines.push(MoveTo(at, y - 1.6))
-          lines.push(LineTo(at, y + 1.6))
+        tick(x, false)
+        if labels {
+          vector_label(
+            context,
+            ops,
+            tick_text(t),
+            x,
+            y + offset,
+            s,
+            @pagelayout.black,
+            anchor=0.5,
+          )
         }
       }
+      for v in axis.minor_ticks(spec) {
+        tick(box.left + axis.unit(v) * box.width, true)
+      }
+    }
     None => {
       let slot = box.width / categories.length().to_double()
       let stride = @cmp.maximum(1, (s * 1.8 / slot).ceil().to_int())
       for i, category in categories {
-        if i % stride != 0 {
-          continue
+        // A between-categories axis has a major tick at each boundary
+        // and a minor tick at the centre. Label thinning affects neither.
+        let centre = box.x(i, categories.length())
+        tick(box.left + slot * i.to_double(), false)
+        tick(centre, true)
+        if labels && i % stride == 0 {
+          let (px, py) = box.position(centre, y)
+          vector_label(
+            context,
+            ops,
+            category,
+            px,
+            py + offset,
+            s,
+            @pagelayout.black,
+            anchor=0.5,
+            max_width=slot * stride.to_double() * 0.92,
+          )
         }
-        tick(box.left + slot * i.to_double())
-        let (px, py) = box.position(box.x(i, categories.length()), y)
-        vector_label(
-          context,
-          ops,
-          category,
-          px,
-          py + s * 1.5,
-          s,
-          @pagelayout.black,
-          anchor=0.5,
-          max_width=slot * stride.to_double() * 0.92,
-        )
       }
-      tick(box.left + box.width)
+      tick(box.left + box.width, false)
     }
   }
-  vector_path(ops, lines, stroke=@pagelayout.black, thickness=0.65)
+  vector_path(ops, lines, stroke=@pagelayout.black, thickness=s * 0.05)
 }
 
 ///|
@@ -293,7 +347,7 @@ fn resolve_plot_axes(
   axes : Map[Int32, @chart.Axis],
 ) -> PlotData raise {
   guard !(plot.kind is (Pie(..) | SplitPie(..))) else { return plot }
-  let depth = plot.kind is Columns(depth=true, ..)
+  let depth = plot.kind is Columns(depth_gap=Some(_), ..)
   let xy = plot.kind is (Scatter(_) | Bubbles(..))
   let pair = []
   let mut z = None

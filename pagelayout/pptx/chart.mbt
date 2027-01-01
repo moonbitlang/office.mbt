@@ -41,7 +41,7 @@ fn draw_chart(
       { legend_pos: None | Some(LegendRight | LegendTopRight | LegendLeft), .. },
     )
   let top = key is Some({ legend_pos: Some(LegendTop), .. })
-  let inset = size * 1.1
+  let inset = size * 1.11
   // With no explicit layout, Office overlays an auto-positioned title and
   // key on the plot's outer margins.
   let reserve = if side { frame.width * 0.22 } else { 0.0 }
@@ -82,7 +82,7 @@ fn draw_chart(
       guard !(layer.kind is (Radar(_) | Stock)) || plots.length() == 1 else {
         return false
       }
-      if layer.kind is Columns(depth=true, ..) {
+      if layer.kind is Columns(depth_gap=Some(_), ..) {
         depth = true
       }
       if !values.contains(id) {
@@ -108,7 +108,16 @@ fn draw_chart(
       )
     }
     if plot.kind is Radar(style) {
-      draw_radar(context, ops, plot, outer, style, scales[ids[0]])
+      draw_radar(
+        context,
+        ops,
+        plot,
+        outer,
+        style,
+        scales[ids[0]],
+        axes[plot.axes[0]],
+        axes[ids[0]],
+      )
     } else {
       let horizontal = if xy {
         Some(plot_scale(xs, axes.get(plot.axes[0]), horizontal=true))
@@ -121,26 +130,53 @@ fn draw_chart(
         if axes[id].delete == Some(true) {
           continue
         }
-        let width = scales[id]
-          .ticks()
-          .fold(init=0, (m, v) => @cmp.maximum(m, tick_text(v).length()))
-        let margin = size * (0.45 + width.to_double() * 0.5)
+        if axes[id].tick_lbl_pos == Some(NoLbl) {
+          continue
+        }
+        let mut width = 0.0
+        for tick in scales[id].ticks() {
+          width = @cmp.maximum(
+            width,
+            measure_label(context, tick_text(tick), size).width,
+          )
+        }
+        let margin = size * 0.46 + width
         if axes[id].ax_pos == Some(Right) {
           r = margin
         } else {
           l = margin
         }
       }
+      if horizontal is Some(x_axis) &&
+        axes[plot.axes[0]].delete != Some(true) &&
+        axes[plot.axes[0]].tick_lbl_pos != Some(NoLbl) {
+        // A numeric axis has a label centred at the outermost tick.
+        let end = if x_axis.reversed { x_axis.low } else { x_axis.high }
+        r = @cmp.maximum(
+          r,
+          measure_label(context, tick_text(end), size).width / 2,
+        )
+      }
+      // A projected frame reserves half a line above and below the
+      // volume and the protruding tick on the left.
+      let pad = if depth { size / 2 } else { 0.0 }
+      let tick = if depth { size * 0.32 } else { 0.0 }
       let box = PlotBox::{
         ..outer,
-        left: outer.left + l,
-        width: outer.width - l - r,
-        height: outer.height - size * (if depth { 1.6 } else { 1.4 }),
+        left: outer.left + l + tick,
+        top: outer.top + pad,
+        width: outer.width - l - r - tick - pad,
+        height: outer.height - size * 1.395 - 2 * pad,
       }
       guard box.width > 0 && box.height > 0 else { return false }
       let box = if depth {
-        guard plots.length() == 1 else { return false }
-        let view = column_view(box, body.view3d, plot.series[0].values.length())
+        guard plots.length() == 1 &&
+          plot.kind is Columns(gap~, depth_gap=Some(depth_gap)) else {
+          return false
+        }
+        let slot = box.width / plot.series[0].values.length().to_double()
+        let bar_width = slot / (gap + plot.series.length().to_double())
+        let view = column_view(box, body.view3d, bar_width, depth_gap)
         { ..box, view: Some(view), }
       } else {
         box
@@ -148,14 +184,7 @@ fn draw_chart(
       for id in ids {
         let spec = axes[id]
         if spec.delete != Some(true) {
-          chart_axes(
-            context,
-            ops,
-            box,
-            scales[id],
-            spec.ax_pos == Some(Right),
-            spec.major_gridlines is Some(_),
-          )
+          chart_axes(context, ops, box, scales[id], spec)
         }
       }
       if axes[plot.axes[0]].delete != Some(true) {
@@ -165,6 +194,7 @@ fn draw_chart(
           box,
           plot.series[0].categories,
           horizontal,
+          axes[plot.axes[0]],
         )
       }
       for layer in plots {
@@ -224,57 +254,62 @@ fn draw_legend(
   for plot in plots {
     if plot.kind is (Pie(..) | SplitPie(..)) {
       for i, name in plot.series[0].categories {
-        entries.push((name, chart_color(context, i), false))
+        let label = measure_label(context, name, size)
+        entries.push((label, chart_color(context, i), plot.kind, i))
       }
     } else {
-      for s in plot.series {
-        entries.push((s.label, s.color, plot.kind is Line(..)))
+      for series in plot.series {
+        let label = measure_label(context, series.label, size)
+        entries.push((label, series.color, plot.kind, series.order))
       }
     }
   }
   let count = entries.length().to_double()
-  let slot = if vertical {
-    frame.width * 0.21
-  } else {
-    @cmp.minimum(size * 7, frame.width / count)
-  }
+  let key_width = size * 1.92
+  let prefix = key_width + size * 0.2
+  let gap = size * 1.1
   let step = @cmp.minimum(size * 1.35, frame.height / count)
-  for i, (name, ink, line) in entries {
-    let x = if vertical {
-      if left {
-        0.0
-      } else {
-        frame.width - slot
-      }
+  let slot = frame.width * 0.21
+  let mut width = (count - 1) * gap
+  for (label, _, _, _) in entries {
+    width += prefix + label.width
+  }
+  // Scale an overflowing row as a unit so keys, text and gaps never
+  // overlap. A vertical key uses a fixed margin next to the plot.
+  let scale = if !vertical && width > frame.width {
+    frame.width / width
+  } else {
+    1.0
+  }
+  let mut cursor = if vertical {
+    if left {
+      0.0
     } else {
-      (frame.width - slot * count) / 2 + i.to_double() * slot
+      frame.width - slot
     }
+  } else {
+    // The row has a small leading inset inside the legend box.
+    (frame.width - width * scale) / 2 +
+    @cmp.minimum(size / 6, (frame.width - width * scale) / 2)
+  }
+  for i, (label, ink, kind, index) in entries {
     let y = if vertical {
       (frame.height - step * count) / 2 + (i.to_double() + 0.5) * step
     } else if top {
       size
     } else {
-      frame.height - size * 1.55
+      frame.height - size * 1.5
     }
-    if line {
-      vector_path(ops, [MoveTo(x, y), LineTo(x + size * 1.8, y)], stroke=ink)
-      marker_path(ops, i, x + size * 0.9, y, size * 0.27, ink)
-    } else {
-      vector_path(
-        ops,
-        [Rectangle(x, y - size * 0.31, size * 1.8, size * 0.62)],
-        fill=ink,
-      )
-    }
-    vector_label(
+    chart_key(ops, kind, index, ink, cursor, y, size * scale, key_width * scale)
+    label.draw(
       context,
       ops,
-      name,
-      x + size * 2.1,
-      y + size * 0.32,
-      size,
-      @pagelayout.black,
-      max_width=slot - size * 2.2,
+      cursor + prefix * scale,
+      y + size * 0.31 * scale,
+      max_width=if vertical { slot - prefix } else { label.width * scale },
     )
+    if !vertical {
+      cursor += (prefix + label.width + gap) * scale
+    }
   }
 }

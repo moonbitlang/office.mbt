@@ -160,6 +160,8 @@ fn draw_radar(
   box : PlotBox,
   style : @chart.RadarStyle,
   axis : PlotScale,
+  categories_axis : @chart.AxisCore,
+  values_axis : @chart.AxisCore,
 ) -> Unit raise {
   let categories = plot.series[0].categories
   guard categories.length() >= 3 else {
@@ -167,66 +169,48 @@ fn draw_radar(
   }
   let cx = box.left + box.width / 2
   let cy = box.top + box.height / 2
-  let radius = @cmp.minimum(box.width, box.height) * 0.37
+  let size = box.size
+  let show_categories = categories_axis.delete != Some(true) &&
+    categories_axis.tick_lbl_pos != Some(NoLbl)
+  let names = []
+  let mut widest = 0.0
+  if show_categories {
+    for category in categories {
+      let label = measure_label(context, category, size)
+      names.push(label)
+      widest = @cmp.maximum(widest, label.width)
+    }
+  }
+  // Leave room on both sides for a complete label, then fit particularly
+  // long labels within the remaining frame instead of collapsing the plot.
+  let margin = @cmp.minimum(box.width / 4, widest)
+  let radius = @cmp.minimum(
+    box.width / 2 - margin,
+    box.height / 2 - (if show_categories { size * 1.5 } else { 0.0 }),
+  )
   fn project(i : Int32, r : Double) -> (Double, Double) {
     let a = i.to_double() * 2 * @math.PI / categories.length().to_double()
     (cx + r * @math.sin(a), cy - r * @math.cos(a))
   }
-  let ticks = axis.ticks()
-  for i, category in categories {
-    let (x, y) = project(i, radius)
-    let (tx, ty) = project(i, radius + box.size * 1.1)
-    let path : Array[@pagelayout.PathSegment] = [MoveTo(cx, cy), LineTo(x, y)]
-    for v in ticks {
-      let (px, py) = project(i, radius * axis.unit(v))
-      let dx = (cy - y) / radius * 2.0
-      let dy = (x - cx) / radius * 2.0
-      path.push(MoveTo(px - dx, py - dy))
-      path.push(LineTo(px + dx, py + dy))
-      if i == 0 {
-        vector_label(
-          context,
-          ops,
-          tick_text(v),
-          px - 5,
-          py + 3,
-          box.size,
-          @pagelayout.black,
-          anchor=1,
-        )
-      }
-    }
-    vector_path(ops, path, stroke=@pagelayout.black, thickness=0.65)
-    let anchor = if (tx - cx).abs() < 1 {
-      0.5
-    } else if tx > cx {
-      0.0
-    } else {
-      1.0
-    }
-    vector_label(
-      context,
-      ops,
-      category,
-      tx,
-      ty + box.size * 0.33,
-      box.size,
-      @pagelayout.black,
-      anchor~,
-      max_width=if anchor == 0.5 {
-        radius
-      } else {
-        box.width / 2 - (tx - cx).abs()
-      },
-    )
-  }
   for k, series in plot.series {
+    let points = series.values.mapi((i, v) => project(i, radius * axis.unit(v)))
     let path : Array[@pagelayout.PathSegment] = []
-    for i, v in series.values {
-      let (x, y) = project(i, radius * axis.unit(v))
+    for i, (x, y) in points {
       path.push(if i == 0 { MoveTo(x, y) } else { LineTo(x, y) })
+    }
+    path.push(Close)
+    let fill = if style == Filled { Some(series.color) } else { None }
+    vector_path(
+      ops,
+      path,
+      fill?,
+      stroke=series.color,
+      thickness=size * 0.15,
+      alpha=if style == Filled { 0.65 } else { 1.0 },
+    )
+    for i, (x, y) in points {
       if style == Marker {
-        marker_path(ops, k, x, y, box.size * 0.3, series.color)
+        marker_path(ops, k, x, y, size * 0.3, series.color)
       }
       chart_label(
         context,
@@ -238,18 +222,80 @@ fn draw_radar(
         x,
         y,
         radius,
-        box.size,
+        size,
       )
     }
-    path.push(Close)
-    let fill = if style == Filled { Some(series.color) } else { None }
-    vector_path(
-      ops,
-      path,
-      fill?,
-      stroke=series.color,
-      thickness=1.1,
-      alpha=if style == Filled { 0.65 } else { 1.0 },
-    )
+  }
+  // A radar value axis is repeated at each angle. Its ticks are normal to
+  // the radius and painted over the series. Only the first carries numbers.
+  let ticks = axis.ticks()
+  let minors = if values_axis.delete == Some(true) {
+    []
+  } else {
+    axis.minor_ticks(values_axis)
+  }
+  for i in 0..<categories.length() {
+    let (x, y) = project(i, radius)
+    if values_axis.delete != Some(true) {
+      let path = []
+      let dx = (cy - y) / radius
+      let dy = (x - cx) / radius
+      fn tick(v : Double, minor : Bool) {
+        let dist = radius * axis.unit(v)
+        if dist > 0 {
+          let (px, py) = project(i, dist)
+          let mark = if minor {
+            values_axis.minor_tick_mark
+          } else {
+            values_axis.major_tick_mark
+          }
+          axis_tick(path, px, py, dx, dy, size, mark, minor~)
+        }
+      }
+      for v in ticks {
+        tick(v, false)
+        if i == 0 && values_axis.tick_lbl_pos != Some(NoLbl) {
+          let (px, py) = project(i, radius * axis.unit(v))
+          vector_label(
+            context,
+            ops,
+            tick_text(v),
+            px - size,
+            py + size * 0.39,
+            size,
+            @pagelayout.black,
+            anchor=1,
+          )
+        }
+      }
+      for v in minors {
+        tick(v, true)
+      }
+      vector_path(ops, path, stroke=@pagelayout.black, thickness=size * 0.05)
+    }
+    if show_categories {
+      let (tx, ty) = project(i, radius + size * 0.36)
+      let centred = (tx - cx).abs() < 0.001
+      let anchor = if centred { 0.5 } else if tx > cx { 0.0 } else { 1.0 }
+      let baseline = if centred && ty < cy {
+        ty - size * 0.4
+      } else if centred {
+        ty + size
+      } else {
+        ty + size * 0.31
+      }
+      names[i].draw(
+        context,
+        ops,
+        tx,
+        baseline,
+        anchor~,
+        max_width=if centred {
+          box.width
+        } else {
+          box.width / 2 - (tx - cx).abs()
+        },
+      )
+    }
   }
 }

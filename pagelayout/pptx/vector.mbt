@@ -57,22 +57,22 @@ fn vector_ellipse(
 }
 
 ///|
-fn vector_label(
+priv struct VectorLabel {
+  runs : Array[MeasuredRun]
+  width : Double
+}
+
+///|
+/// Use the same advances for layout of the surrounding symbol and for
+/// drawing the label. Byte or character counts fail for proportional text.
+fn measure_label(
   context : SlideContext,
-  ops : Array[@pagelayout.GraphicOp],
   text : String,
-  x : Double,
-  baseline : Double,
   size : Double,
-  ink : @pagelayout.Color,
-  anchor~ : Double = 0,
+  ink~ : @pagelayout.Color = @pagelayout.black,
   family~ : String = "+mn-lt",
   bold~ : Bool = false,
-  max_width? : Double,
-) -> Unit raise {
-  if text == "" {
-    return
-  }
+) -> VectorLabel raise {
   let props = @slide.RunProperties::default()
     .with_font(family)
     .with_font_size(Pt(size))
@@ -92,6 +92,23 @@ fn vector_label(
       width += advance
     }
   }
+  { runs, width, }
+}
+
+///|
+fn VectorLabel::draw(
+  self : VectorLabel,
+  context : SlideContext,
+  ops : Array[@pagelayout.GraphicOp],
+  x : Double,
+  baseline : Double,
+  anchor~ : Double = 0,
+  max_width? : Double,
+) -> Unit raise {
+  if self.runs.is_empty() {
+    return
+  }
+  let { runs, width, } = self
   let scale = match max_width {
     Some(w) if w > 0 && width > w => w / width
     _ => 1.0
@@ -108,6 +125,33 @@ fn vector_label(
     }
   }
   ops.push(Restore)
+}
+
+///|
+fn vector_label(
+  context : SlideContext,
+  ops : Array[@pagelayout.GraphicOp],
+  text : String,
+  x : Double,
+  baseline : Double,
+  size : Double,
+  ink : @pagelayout.Color,
+  anchor~ : Double = 0,
+  family~ : String = "+mn-lt",
+  bold~ : Bool = false,
+  max_width? : Double,
+) -> Unit raise {
+  if text == "" {
+    return
+  }
+  measure_label(context, text, size, ink~, family~, bold~).draw(
+    context,
+    ops,
+    x,
+    baseline,
+    anchor~,
+    max_width?,
+  )
 }
 
 ///|
