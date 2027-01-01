@@ -202,3 +202,65 @@ test "percentage and exact line spacing follow the dominant size on each line" {
   assert_eq(runs[1].baseline_pt - runs[0].baseline_pt, 15.0)
   assert_eq(runs[3].baseline_pt - runs[2].baseline_pt, 28.0)
 }
+
+///|
+test "fitted Calibri uses the same whole point em for wrapping and painting" {
+  let body =
+    #|<p:txBody><a:bodyPr lIns="0" rIns="0"><a:normAutofit fontScale="85000" lnSpcReduction="20000"/></a:bodyPr>
+    #|<a:p><a:r><a:rPr sz="3200"><a:latin typeface="Calibri"/></a:rPr><a:t>Different words</a:t></a:r></a:p></p:txBody>
+  let runs = text_runs(text_feature_slide(body).model, 0)
+  assert_eq(runs[0].size_pt, 27)
+  assert_eq(runs[0].advances_pt[0], 16.625)
+  let plain = body
+    .replace(old="85000", new="100000")
+    .replace(old="3200", new="2720")
+  assert_eq(text_runs(text_feature_slide(plain).model, 0)[0].size_pt, 27.2)
+}
+
+///|
+test "small directional triangles keep the text cell and do not expand the next line" {
+  let body =
+    #|<p:txBody><a:bodyPr tIns="0" lIns="0" wrap="none"/><a:lstStyle><a:defPPr><a:defRPr sz="1800"><a:latin typeface="Calibri"/></a:defRPr></a:defPPr></a:lstStyle>
+    #|<a:p><a:r><a:t>▸ Info</a:t></a:r><a:br/><a:r><a:t>Next</a:t></a:r></a:p></p:txBody>
+  let result = text_feature_slide(body)
+  guard text_runs(result.model, 0) is [marker, info, after] else {
+    fail("expected marker, label and following line")
+  }
+  assert_eq(marker.text, "▸")
+  assert_eq(marker.width_pt(), 15.5)
+  assert_eq(info.x_pt + info.advances_pt[0], 19.625)
+  let control = text_feature_slide(body.replace(old="▸", new="A"))
+  assert_eq(
+    after.baseline_pt,
+    text_runs(control.model, 0).last().unwrap().baseline_pt,
+  )
+  assert_true(result.model.validate().is_empty())
+}
+
+///|
+test "Calibri snaps cumulative baseline positions, preserving fractional leading" {
+  let body =
+    #|<p:txBody><a:bodyPr tIns="0" lIns="0" wrap="none"/><a:lstStyle>
+    #|<a:defPPr><a:defRPr sz="1600"><a:latin typeface="Calibri"/></a:defRPr></a:defPPr></a:lstStyle>
+    #|<a:p><a:pPr><a:lnSpc><a:spcPct val="150000"/></a:lnSpc></a:pPr>
+    #|<a:r><a:t>A</a:t></a:r><a:br/><a:r><a:t>B</a:t></a:r></a:p>
+    #|<a:p><a:pPr><a:spcBef><a:spcPts val="1800"/></a:spcBef></a:pPr><a:r><a:t>C</a:t></a:r></a:p>
+    #|<a:p><a:pPr><a:lnSpc><a:spcPts val="2800"/></a:lnSpc><a:spcBef><a:spcPts val="1800"/></a:spcBef></a:pPr>
+    #|<a:r><a:t>D</a:t></a:r><a:br/><a:r><a:t>E</a:t></a:r></a:p></p:txBody>
+  let runs = text_runs(text_feature_slide(body).model, 0)
+  // The second paragraph follows two lines of 28.8 pt. Rounding each
+  // individual line height would accumulate an error on later paragraphs.
+  assert_eq(runs.map(r => r.baseline_pt), [22.0, 50.0, 91.0, 134.0, 162.0])
+}
+
+///|
+test "a Calibri superscript sits on the original em and uses a two-thirds script" {
+  let body =
+    #|<p:txBody><a:bodyPr tIns="0" lIns="0"/><a:lstStyle>
+    #|<a:defPPr><a:defRPr sz="1000"><a:latin typeface="Calibri"/></a:defRPr></a:defPPr></a:lstStyle>
+    #|<a:p><a:r><a:rPr baseline="30000"/><a:t>[1]</a:t></a:r><a:r><a:t> T</a:t></a:r></a:p></p:txBody>
+  let runs = text_runs(text_feature_slide(body).model, 0)
+  assert_eq(runs.map(r => r.baseline_pt), [6.0, 9.0])
+  assert_eq(runs[0].width_pt(), 7.375)
+  assert_eq(runs[1].size_pt, 10)
+}

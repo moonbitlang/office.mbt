@@ -54,6 +54,33 @@ def gothic_face(directory: Path) -> None:
     emit(font, "gothic", "Pagelayout Gothic", "Regular")
 
 
+def marker_face(directory: Path) -> None:
+    """Fit STIX directional triangles to a common text cell.
+
+    Text markers sit at the middle of the capital height. Leave STIX's
+    larger, axis-centred operators alone when typesetting equations.
+    """
+    font = source(directory, "STIXTwoMath-Regular")
+    em = font["head"].unitsPerEm
+    width = round(0.86 * em)
+    cmap = font.getBestCmap()
+    points = [*range(0x25B6, 0x25BA), *range(0x25C0, 0x25C4)]
+    for cp in points:
+        name = cmap[cp]
+        glyph = font["glyf"][name]
+        small = cp in (0x25B8, 0x25B9, 0x25C2, 0x25C3)
+        w, h = (0.32, 0.36) if small else (0.70, 0.78)
+        glyph.coordinates.translate((-glyph.xMin, -glyph.yMin))
+        glyph.coordinates.scale((em * w / (glyph.xMax - glyph.xMin),
+                                 em * h / (glyph.yMax - glyph.yMin)))
+        glyph.coordinates.translate(((width - w * em) / 2, (0.35 - h / 2) * em))
+        glyph.coordinates.toInt()
+        glyph.recalcBounds(font["glyf"])
+        font["hmtx"][name] = (width, glyph.xMin)
+    trim(font, points)
+    emit(font, "markers", "Pagelayout Markers", "Regular")
+
+
 def math_face(directory: Path, *, display: bool) -> None:
     font = source(directory, "STIXTwoMath-Regular")
     family = "Pagelayout Math"
@@ -184,6 +211,7 @@ def emit(font: TTFont, ident: str, family: str, style: str) -> None:
 if __name__ == "__main__":
     root = Path(sys.argv[1])
     gothic_face(root)
+    marker_face(root)
     math_face(root, display=False)
     math_face(root, display=True)
     math_variables(root)

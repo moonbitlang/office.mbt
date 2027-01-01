@@ -3,6 +3,9 @@
 const GothicSymbols = "Pagelayout Gothic"
 
 ///|
+const TextMarkers = "Pagelayout Markers"
+
+///|
 const MathSymbols = "Pagelayout Math"
 
 ///|
@@ -36,6 +39,7 @@ fn PresentationFonts::supplement(
   }
   let chunks = match (family, bold, italic) {
     (GothicSymbols, false, false) => gothic_outline_armoured()
+    (TextMarkers, false, false) => markers_outline_armoured()
     (MathSymbols, false, false) => math_outline_armoured()
     (MathSymbols, false, true) => math_italic_outline_armoured()
     (MathScript, false, false) => math_script_outline_armoured()

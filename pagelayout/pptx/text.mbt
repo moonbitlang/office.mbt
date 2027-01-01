@@ -148,6 +148,7 @@ fn text_style(
   cjk : Bool,
   codepoint~ : Int32 = 32,
   role~ : TextRole = Ordinary,
+  fitted~ : Bool = false,
 ) -> TextStyle raise {
   if properties.underline is Some(kind) && kind != UlNone && kind != UlSingle {
     approximate(context, "underline style in \{context.part}")
@@ -277,6 +278,8 @@ fn text_style(
       if !face.has_char(codepoint) {
         let symbols = match codepoint {
           0x10330..<=0x1034f => Some(GothicSymbols)
+          0x25b6..<=0x25b9 | 0x25c0..<=0x25c3 if role == Ordinary =>
+            Some(TextMarkers)
           0x25a0..<=0x25ff => Some(MathSymbols)
           _ => None
         }
@@ -303,23 +306,37 @@ fn text_style(
     !fonts.is_registered(family) &&
     !fonts.is_registered(face.family) &&
     !context.font_fallbacks.contains(family)
+  let calibri_substitute = face.family == "Carlito" &&
+    family.to_lower() is ("calibri" | "calibri light") &&
+    !fonts.is_registered(face.family)
+  // Fit the base em before deriving scripts. Keep ordinary fractional
+  // sizes and caller-supplied faces at their authored precision.
+  let nominal = properties.font_size.map(size => size.value()).unwrap_or(18.0)
+  let properties = if calibri_substitute && fitted && nominal >= 1 {
+    properties.with_font_size(Pt(nominal.round()))
+  } else {
+    properties
+  }
+  let size = properties.font_size.map(size => size.value()).unwrap_or(18.0)
+  let size = if properties.baseline is Some(shift) && shift.value() != 0 {
+    if calibri_substitute {
+      size * 2 / 3
+    } else {
+      size * 0.65
+    }
+  } else {
+    size
+  }
   {
     font: if face.family
-      is (MathSymbols | MathScript | MathDisplay | GothicSymbols) {
+      is (MathSymbols | MathScript | MathDisplay | GothicSymbols | TextMarkers) {
       { family: face.family, bold: face.bold, italic: face.italic, }
     } else {
       { family: if prefer_local { family } else { face.family }, bold, italic, }
     },
     face,
-    calibri_substitute: face.family == "Carlito" &&
-    family.to_lower() is ("calibri" | "calibri light") &&
-    !fonts.is_registered(face.family),
-    size: properties.font_size.map(size => size.value()).unwrap_or(18.0) *
-    (if properties.baseline is Some(shift) && shift.value() != 0 {
-      0.65
-    } else {
-      1.0
-    }),
+    calibri_substitute,
+    size,
     spacing: properties.character_spacing
     .map(spacing => spacing.value())
     .unwrap_or(0.0),
@@ -344,6 +361,7 @@ fn append_text(
   text : String,
   properties : @slide.RunProperties,
   kerning : KerningState,
+  fitted~ : Bool,
 ) -> Unit raise {
   let small_caps = properties.caps == Some(CapsSmall)
   let text = if properties.caps == Some(CapsAll) {
@@ -375,7 +393,13 @@ fn append_text(
   fn append_glyph(ch : Char, small : Bool) -> Unit raise {
     let code = ch.to_int()
     let is_cjk = @linebreak.is_cjk(code)
-    let resolved = text_style(context, properties, is_cjk, codepoint=code)
+    let resolved = text_style(
+      context,
+      properties,
+      is_cjk,
+      codepoint=code,
+      fitted~,
+    )
     let resolved = if small {
       { ..resolved, size: resolved.size * 0.8, }
     } else {
@@ -492,12 +516,19 @@ fn TextStyle::line_metrics(
   } else {
     self.size
   }
-  // Fitted Office lines use a point grid for leading. Keep the fractional
-  // size for glyph widths and for custom faces with their own metrics.
+  // Non-Latin substitutes may use different ink and fitted line metrics.
   let em = if fitted && size >= 1 { size.round() } else { size }
   let (ascent, descent, leading) = match self.face.family {
     "Noto Sans SC" | "Klee" | "Klee One" | "簡宋" | "SimSong" =>
       (0.92 * em, 0.2 * em, 1.2 * em)
+    TextMarkers => (0.96 * em, 0.25 * em, 1.2 * em)
+    "Carlito" if self.calibri_substitute => {
+      // Fit the hhea ascent/descent ratio into Office's 1.2 em line box.
+      let asc = self.face.ascent_pt(em)
+      let leading = 1.2 * em
+      let ascent = leading * asc / (asc - self.face.descent_pt(em))
+      (ascent, leading - ascent, leading)
+    }
     "Carlito" | GothicSymbols =>
       (
         @cmp.minimum(self.face.ascent_pt(em), 0.94 * em),
@@ -609,6 +640,7 @@ fn draw_text(
             run.text,
             scaled(run.properties),
             kerning,
+            fitted=scale < 1,
           )
         FieldContent(field) =>
           append_text(
@@ -620,6 +652,7 @@ fn draw_text(
             context.fields.text(context.slide, field),
             scaled(field.properties),
             kerning,
+            fitted=scale < 1,
           )
         MathContent(math) => {
           let equation = layout_equation(context, math, paragraph, scale)
@@ -644,6 +677,7 @@ fn draw_text(
             "\n",
             scaled(properties),
             kerning,
+            fitted=scale < 1,
           )
       }
     }
@@ -652,7 +686,8 @@ fn draw_text(
       continue
     }
     let end_style = match paragraph.end_run_properties {
-      Some(properties) => text_style(context, scaled(properties), false)
+      Some(properties) =>
+        text_style(context, scaled(properties), false, fitted=scale < 1)
       None if has_equations =>
         spans
         .iter()
@@ -733,6 +768,7 @@ fn draw_text(
       while next_span < spans.length() && spans[next_span].end <= range.start {
         next_span += 1
       }
+      let mut on_grid = !has_equations
       let mut ascent = 0.0
       let mut descent = 0.0
       let mut natural_height = 0.0
@@ -744,6 +780,11 @@ fn draw_text(
         if span.equation is Some(_) {
           continue
         }
+        on_grid = on_grid &&
+          (
+            span.style.calibri_substitute ||
+            span.style.face.family == TextMarkers
+          )
         let metrics = span.style.line_metrics(fitted=scale < 1)
         descent = @cmp.maximum(descent, metrics.descent)
         ascent = @cmp.maximum(ascent, metrics.ascent)
@@ -759,6 +800,7 @@ fn draw_text(
         } else {
           end_style
         }
+        on_grid = on_grid && mark.calibri_substitute
         let metrics = mark.line_metrics(fitted=scale < 1)
         descent = metrics.descent
         ascent = metrics.ascent
@@ -776,7 +818,11 @@ fn draw_text(
           // face can have an unrelated descender, so preserve the ascent
           // fraction of the nominal box when stretching those lines.
           let end_metrics = end_style.line_metrics(fitted=scale < 1)
-          let offset = if end_metrics.nominal && natural_height > 0 {
+          let offset = if on_grid {
+            // In a custom line box Calibri uses its OS/2 typographic
+            // ascent (3/4 em), rather than the hhea proportion.
+            exact * 0.75
+          } else if end_metrics.nominal && natural_height > 0 {
             exact * @cmp.minimum(1.0, ascent / natural_height)
           } else {
             exact - @cmp.maximum(descent, end_metrics.descent)
@@ -790,7 +836,18 @@ fn draw_text(
           } else {
             ascent
           }
-          (height, top + height - requested)
+          if on_grid &&
+            (
+              reduction > 0 ||
+              (
+                p.line_spacing is Some(Percent(spacing)) &&
+                spacing.value() != 100
+              )
+            ) {
+            (height, height * 0.75)
+          } else {
+            (height, top + height - requested)
+          }
         }
       }
       if index == 0 && paragraph_index > 0 {
@@ -843,11 +900,18 @@ fn draw_text(
           }
         }
       }
+      // Snap the baseline in text-frame coordinates. Carry full precision
+      // into the next line so fractional leading cannot accumulate drift.
+      let baseline = y + above + baseline_offset
       placed.push({
         end_adjustments,
         visible_end,
         justified,
-        baseline: y + above + baseline_offset,
+        baseline: if on_grid {
+          baseline.round()
+        } else {
+          baseline
+        },
         x,
         text,
         range,
