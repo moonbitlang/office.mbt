@@ -1,0 +1,8 @@
+import {
+  "moonbitlang/pagelayout/fonts",
+  "moonbitlang/pdflite",
+}
+
+import {
+  "moonbitlang/pagelayout/internal/testfonts",
+} for "wbtest"

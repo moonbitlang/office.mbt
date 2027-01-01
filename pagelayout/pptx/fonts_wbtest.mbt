@@ -411,7 +411,7 @@ test "Georgia advance substitution respects caller fonts, fallback lists and sty
   assert_false(svg.contains("local("))
   assert_false(specified.fonts.is_registered(SerifSubstitute))
   assert_false(alternate.fonts.is_registered(SerifSubstitute))
-  let catalog = PresentationFonts::{ catalog: @fonts.FontRegistry::new(), }
+  let catalog = PresentationFonts::new(@fonts.FontRegistry::new())
   for bold in [true, false] {
     for italic in [true, false] {
       let face = catalog.supplement(SerifSubstitute, bold~, italic~)

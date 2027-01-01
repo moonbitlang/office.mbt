@@ -607,3 +607,42 @@ test "standalone math annotation uses its nominal line box despite a trailing ze
     assert_true(result.model.validate().is_empty())
   }
 }
+
+///|
+test "registered math uses display and script glyphs without changing the original text" {
+  let fonts = @fonts.FontRegistry::new()
+  let base = fonts.register("Cambria Math", @testfonts.probe_math_ttf())
+  // A caller can have a different font with the internal variant's name.
+  fonts.register("Cambria Math Display", @testfonts.probe_ttf()) |> ignore
+  let expression =
+    #|<m:oMathPara><m:oMath><m:nary><m:naryPr><m:chr m:val="∫"/>
+    #|<m:limLoc m:val="subSup"/></m:naryPr>
+    #|<m:sub><m:r><m:t>2</m:t></m:r></m:sub>
+    #|<m:sup><m:r><m:t>A</m:t></m:r></m:sup>
+    #|<m:e><m:r><m:t>A2</m:t></m:r></m:e></m:nary></m:oMath></m:oMathPara>
+  let end_properties =
+    #|<a:endParaRPr sz="2000" i="1"><a:latin typeface="Cambria Math"/></a:endParaRPr>
+  let layout = layout_presentation(
+    equation_deck(expression, end_properties~),
+    fonts~,
+  )
+  let runs = text_runs(layout.model, 0)
+  assert_eq(runs.map(r => r.text), ["∫", "2", "A", "A", "2"])
+  let glyphs = []
+  for run in runs {
+    let spec = layout.model.fonts[run.font]
+    let face = layout.fonts.face(spec.family, italic=spec.italic)
+    glyphs.push(face.glyph_id(run.text[0].to_int()).unwrap())
+    assert_eq(spec.italic, run.text == "A")
+  }
+  assert_eq(glyphs, [5, 4, 4, 3, 3])
+  assert_eq(runs[0].size_pt, 20)
+  assert_eq(runs[0].baseline_pt, runs[3].baseline_pt)
+  assert_eq(runs[1].size_pt, 14.6)
+  assert_true(layout.font_substitutions.is_empty())
+  assert_eq(base.glyph_id('∫'.to_int()), Some(2))
+  assert_false(fonts.is_registered(layout.model.fonts[runs[0].font].family))
+  let svg = @svg.render_page(layout.model, 0, fonts=layout.fonts)
+  assert_true(svg.contains(">∫</text>"))
+  assert_true(svg.contains(">A</text>"))
+}

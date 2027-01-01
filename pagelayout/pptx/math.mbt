@@ -31,7 +31,15 @@ fn layout_equation(
   // Extra leading enters above the display baseline. The bottom of the
   // equation already determines where the following paragraph starts.
   if style.display && box.ascent > style.em() {
-    box.ascent += style.em() / 11
+    let em = style.em()
+    box.ascent += if box.first_style() is Some(first) &&
+      first.math_role != Ordinary &&
+      context.fonts.cambria is Some(info) &&
+      info.leading(em) is Some(leading) {
+      leading / 2
+    } else {
+      em / 11
+    }
   }
   box
 }
@@ -63,6 +71,7 @@ fn math_node(
     "sSub" | "sSup" | "sSubSup" => {
       let script = style.script()
       return math_scripts(
+        context,
         argument("e", style),
         argument("sub", { ..script, cramped: true, }),
         argument("sup", script),
@@ -81,16 +90,15 @@ fn math_node(
         None => style.display && !integral
       }
       let grow = style.display && math_flag(props, "grow", default=true)
-      // The bundled display integrals have their own silhouettes and
-      // ascenders. Grow other faces using their normal glyph.
+      // A display cut has its own silhouette and line metrics. Scale
+      // the inline glyph only when the font has no usable variant.
       let glyph = math_glyphs(
         context,
         control,
         symbol,
         display_integral=grow && integral,
       )
-      let display_integral = glyph.first_style()
-        is Some({ font: { family: MathDisplay, .. }, .. })
+      let display_integral = glyph.is_display_integral()
       let op = if display_integral {
         glyph
       } else if grow {
@@ -114,7 +122,10 @@ fn math_node(
       }
       // The shallower open integral cut has a smaller distance between
       // hooks. Contour integrals retain the original STIX display cut.
-      let correction = if display_integral {
+      let correction = if display_integral &&
+        glyph.registered_atom(context) is Some((info, glyph_id)) {
+        info.italic_correction(glyph_id, control.em())
+      } else if display_integral {
         (match symbol {
           "∫" => 0.37
           "∬" | "∭" => 0.34
@@ -130,6 +141,7 @@ fn math_node(
         0.0
       }
       let result = math_scripts(
+        context,
         op,
         lower,
         upper,
@@ -145,7 +157,7 @@ fn math_node(
       if !display_integral ||
         stacked ||
         (lower.pieces.is_empty() && upper.pieces.is_empty()) ||
-        body.first_style() is Some({ font: { family: MathDisplay, .. }, .. }) {
+        body.is_display_integral() {
         result.width += control.em() / 6
       }
       result.append(body)
@@ -190,6 +202,7 @@ fn math_node(
         (MathBox::empty(), limit)
       }
       return math_scripts(
+        context,
         argument("e", style),
         lower,
         upper,
@@ -251,6 +264,16 @@ fn math_delimited(
     }
     if text.is_empty() {
       return MathBox::empty()
+    }
+    if grow &&
+      control.properties.latin is Some({ typeface: "Cambria Math", .. }) &&
+      context.fonts.cambria is Some(info) &&
+      text.length() == 1 &&
+      info.fence(text[0].to_int(), height / em) is Some(level) {
+      let glyph = math_glyphs(context, control, text, fence=level)
+      if glyph.first_style() is Some({ math_role: EquationFence(_), .. }) {
+        return glyph
+      }
     }
     if grow {
       math_center_on_axis(

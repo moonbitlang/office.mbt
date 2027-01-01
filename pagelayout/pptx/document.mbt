@@ -159,7 +159,7 @@ fn draw_step(
   let font_mark = context.model.fonts.length()
   let step = {
     ..context,
-    fonts: { catalog: context.fonts.catalog, },
+    fonts: { ..context.fonts, catalog: context.fonts.catalog, },
     unsupported: Map([]),
     font_substitutions: Map([]),
     counts: { charts_rendered: 0, chart_placeholders: 0, images_omitted: 0, },
@@ -174,6 +174,7 @@ fn draw_step(
     return false
   }
   context.fonts.catalog = step.fonts.catalog
+  context.fonts.cuts = step.fonts.cuts
   for name, _ in step.font_substitutions {
     context.font_substitutions[name] = ()
   }
@@ -337,7 +338,7 @@ pub fn layout_presentation(
   }
   let catalog = fonts.unwrap_or(@fonts.FontRegistry::new()).clone()
   register_embedded_fonts(pkg, main, root, catalog)
-  let fonts = PresentationFonts::{ catalog, }
+  let fonts = PresentationFonts::new(catalog)
   let counts = PreviewCounts::{
     charts_rendered: 0,
     chart_placeholders: 0,

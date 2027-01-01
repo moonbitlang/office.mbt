@@ -4,6 +4,8 @@ package "moonbitlang/pagelayout/internal/testfonts"
 // Values
 pub fn probe_cff() -> Bytes
 
+pub fn probe_math_ttf() -> Bytes
+
 pub fn probe_ttf() -> Bytes
 
 // Errors

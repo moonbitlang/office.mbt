@@ -30,6 +30,28 @@ fn MathBox::first_style(self : MathBox) -> TextStyle? {
 }
 
 ///|
+fn MathBox::is_display_integral(self : MathBox) -> Bool {
+  self.first_style() is Some(style) &&
+  (style.font.family == MathDisplay || style.math_role == DisplayIntegral)
+}
+
+///|
+fn MathBox::registered_atom(
+  self : MathBox,
+  context : SlideContext,
+) -> (@mathfont.Variants, Int32)? {
+  guard self.pieces is [(_, _, Glyphs(run))] &&
+    run.style.math_role != Ordinary &&
+    context.fonts.cambria is Some(info) &&
+    run.text.get_char(0) is Some(ch) &&
+    run.text.length() == (if ch.to_int() > 0xffff { 2 } else { 1 }) &&
+    run.style.face.glyph_id(ch.to_int()) is Some(glyph) else {
+    return None
+  }
+  Some((info, glyph))
+}
+
+///|
 fn MathBox::place(
   self : MathBox,
   child : MathBox,
@@ -172,6 +194,7 @@ fn math_glyphs(
   style : MathStyle,
   text : String,
   display_integral~ : Bool = false,
+  fence? : Int32,
 ) -> MathBox raise {
   let box = MathBox::empty()
   let properties = style.properties.with_font_size(Pt(style.em()))
@@ -185,8 +208,10 @@ fn math_glyphs(
   box.width = gap
   let role : TextRole = if display_integral {
     DisplayIntegral
+  } else if fence is Some(level) {
+    EquationFence(level)
   } else if style.script_depth > 0 {
-    EquationScript
+    EquationScript(@cmp.minimum(style.script_depth, 2))
   } else {
     Equation
   }
@@ -198,10 +223,24 @@ fn math_glyphs(
       properties.latin is Some({ typeface: "Cambria Math", .. }) {
       math_text_advances(run, script=style.script_depth != 0)
     }
-    if face.family is (MathSymbols | MathScript) && run.advances.length() == 1 {
+    let registered = run.style.math_role != Ordinary
+    if (face.family is (MathSymbols | MathScript) || registered) &&
+      run.advances.length() == 1 {
       if run.text == "\u2009" {
         // A thin math space is 3 mu (one sixth of the surrounding em).
-        run.advances[0] = size / 6
+        run.advances[0] = if registered {
+          pptx_advance(size / 6)
+        } else {
+          size / 6
+        }
+      } else if run.style.math_role is (DisplayIntegral | EquationFence(_)) {
+        // The displayed operator or fence uses its full variant advance.
+        run.advances[0] = face.advance_pt(run.text[0].to_int(), size)
+      } else if registered &&
+        face.italic &&
+        context.fonts.cambria is Some(info) &&
+        face.glyph_id(run.text[0].to_int()) is Some(id) {
+        run.advances[0] += info.italic_correction(id, size)
       } else if face.italic {
         // A single italic identifier needs a right bearing before a
         // script or the next atom. Reserve up to half a thin space for
@@ -220,8 +259,33 @@ fn math_glyphs(
       }
     }
     box.pieces.push((box.width, 0, Glyphs(run)))
-    box.ascent = @cmp.maximum(box.ascent, face.ascent_pt(size))
-    box.descent = @cmp.maximum(box.descent, -face.typographic_descent_pt(size))
+    // Cambria's hhea covers ordinary text only. The display cut must
+    // reserve the hooks, and script boxes use the typographic metrics.
+    let (ascent, descent) = match run.style.math_role {
+      DisplayIntegral | EquationFence(_) =>
+        if context.fonts.cambria is Some(info) &&
+          face.glyph_id(run.text[0].to_int()) is Some(glyph) &&
+          info.extents(glyph, size) is Some((above, below)) {
+          // Leave room beneath the bottom hook for a side limit. The
+          // display line supplies the other half of the leading above.
+          let gap = if run.style.math_role == DisplayIntegral {
+            info.leading(size).unwrap_or(0.0)
+          } else {
+            0.0
+          }
+          (above + gap / 2, below + gap)
+        } else {
+          (face.ascent_pt(size), -face.typographic_descent_pt(size))
+        }
+      Equation | EquationScript(_) =>
+        (
+          face.typo_ascender.to_double() * size / face.units_per_em.to_double(),
+          -face.typographic_descent_pt(size),
+        )
+      Ordinary => (face.ascent_pt(size), -face.typographic_descent_pt(size))
+    }
+    box.ascent = @cmp.maximum(box.ascent, ascent)
+    box.descent = @cmp.maximum(box.descent, descent)
     for advance in run.advances {
       box.width += advance
     }
@@ -240,9 +304,10 @@ fn math_center_on_axis(glyph : MathBox, em : Double) -> MathBox {
 }
 
 ///|
-/// The bundled metrics have no OpenType MATH constants. Use em-relative
-/// offsets, increasing the separation for tall bases and nested scripts.
+/// Use a registered math atom's own spacing where available. For bundled
+/// faces, increase the separation for tall bases and nested scripts.
 fn math_scripts(
+  context : SlideContext,
   base : MathBox,
   lower : MathBox,
   upper : MathBox,
@@ -270,21 +335,40 @@ fn math_scripts(
     )
   } else {
     result.append(base)
+    let atom = base.registered_atom(context)
+    let limits = if display_integral && atom is Some((info, glyph)) {
+      info.limits(glyph, em)
+    } else {
+      None
+    }
+    let script = if !display_integral &&
+      atom is Some((info, glyph)) &&
+      base.first_style() is Some(actual) {
+      info.superscript(glyph, actual.size, cramped~)
+    } else {
+      None
+    }
     // Upright operators already include a right side bearing.
     let upright = base.pieces.length() == 1 &&
-      base.first_style()
-      is Some({ font: { family: MathSymbols, italic: false, .. }, .. })
-    let x = if display_integral || upright {
+      base.first_style() is Some(s) &&
+      !s.font.italic &&
+      (s.font.family == MathSymbols || s.math_role == Equation)
+    let x = if display_integral || upright || script is Some(_) {
       base.width
     } else {
       base.width + 0.04 * em
     }
     // Side limits on a display integral sit alongside the two hooks,
     // while ordinary powers rise by roughly the lowercase x-height.
-    let rise = if display_integral {
+    let rise = if limits is Some((rise, _)) {
+      rise
+    } else if display_integral {
       base.ascent - 0.30 * em
+    } else if script is Some((dy, _, _)) {
+      dy
     } else if nested &&
-      upper.first_style() is Some({ face: { family: MathScript, .. }, .. }) {
+      upper.first_style() is Some(s) &&
+      (s.face.family == MathScript || s.math_role is EquationScript(_)) {
       // Nested powers switch to the larger x-height of the script cut.
       // Keep cramped lower limits close, and give ordinary powers room
       // above the preceding exponent.
@@ -298,7 +382,9 @@ fn math_scripts(
         base.ascent - 0.45 * em,
       )
     }
-    let drop = if display_integral {
+    let drop = if limits is Some((_, drop)) {
+      drop
+    } else if display_integral {
       base.descent + 0.03 * em
     } else {
       @cmp.maximum(0.25 * em, base.descent)
@@ -319,8 +405,10 @@ fn math_scripts(
         extra +
         @cmp.maximum(0.0, lower.descent - line_descent)
     }
-    result.place(upper, x + upper_shift, -rise - extra)
+    let kern = if script is Some((_, dx, _)) { dx } else { 0.0 }
+    result.place(upper, x + upper_shift + kern, -rise - extra)
     if display_integral &&
+      atom is None &&
       !upper.pieces.is_empty() &&
       upper.pieces.iter().all(p => p.1 == 0 && p.2 is Glyphs(_)) {
       // Allow half a math unit of optical overlap at the right bearing of
@@ -334,7 +422,13 @@ fn math_scripts(
     // power in the lower limit reserves its own trailing space.
     if !display_integral &&
       (!lower.pieces.is_empty() || !upper.pieces.is_empty()) {
-      result.width += if cramped { 0.04 * em } else { em / 18 }
+      result.width += if script is Some((_, _, after)) {
+        after
+      } else if cramped {
+        0.04 * em
+      } else {
+        em / 18
+      }
     }
   }
   result

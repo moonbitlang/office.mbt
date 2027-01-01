@@ -1,6 +1,7 @@
 import {
   "moonbitlang/pagelayout",
   "moonbitlang/pagelayout/fonts",
+  "moonbitlang/pagelayout/internal/mathfont",
   "moonbitlang/pagelayout/linebreak",
   "moonbitlang/pagelayout/numbering",
   "moonbitlang/core/env",

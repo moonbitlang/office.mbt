@@ -10,6 +10,7 @@ priv struct TextStyle {
   language : String
   source : @slide.RunProperties
   calibri_layout : Bool
+  math_role : TextRole
 }
 
 ///|
@@ -137,7 +138,8 @@ fn text_paint(
 priv enum TextRole {
   Ordinary
   Equation
-  EquationScript
+  EquationScript(Int32)
+  EquationFence(Int32)
   DisplayIntegral
 }
 
@@ -292,7 +294,21 @@ fn text_style(
       }
     }
   }
-  if face.family != family {
+  let mut math_role = Ordinary
+  if role != Ordinary &&
+    family == "Cambria Math" &&
+    face.family == family &&
+    !face.italic &&
+    !face.bold &&
+    context.fonts.cambria is Some(_) {
+    if context.fonts.equation_face(role, codepoint, italic) is Some(variant) {
+      face = variant
+      math_role = role
+    } else {
+      math_role = Equation
+    }
+  }
+  if face.family != family && math_role == Ordinary {
     context.font_substitutions[family + " → " + face.family] = ()
   }
   let (color, alpha) = text_paint(context, properties)
@@ -331,7 +347,9 @@ fn text_style(
     size
   }
   {
-    font: if face.family
+    math_role,
+    font: if math_role != Ordinary ||
+      face.family
       is (MathSymbols | MathScript | MathDisplay | GothicSymbols | TextMarkers) {
       { family: face.family, bold: face.bold, italic: face.italic, }
     } else {
@@ -803,7 +821,7 @@ fn measure_text(
         }
         if span.equation is Some(box) {
           if box.first_style() is Some(first) &&
-            first.face.family == MathSymbols &&
+            (first.face.family == MathSymbols || first.math_role == Equation) &&
             first.source.latin is Some({ typeface: "Cambria Math", .. }) {
             math_em = @cmp.maximum(math_em, first.size)
           }

@@ -24,7 +24,16 @@ For the built-in Georgia substitution, SVG also tries the installed
 Georgia face of the right weight and slant before the embedded Gelasio subset.
 The computed glyph positions and line breaks stay fixed.
 
-SVG embeds registered faces with outline programs. Applications using
+For a registered `Cambria Math` TrueType face supporting subsetting, the
+renderer reads OpenType MATH for display integrals, variable-height fences,
+italic corrections and script placement. It uses GSUB script alternates
+when available. Derived fonts retain the original text for copying and
+searching. Missing alternates and oversized fences use the base glyph
+or a scaled glyph. Multi-part fence assembly is not implemented.
+
+SVG embeds registered faces with outline programs. In a single HTML document,
+use `render_inline_pages` to share font definitions across slides. Use
+`render_page` for a standalone SVG. Applications using
 metrics-only or bundled fallback faces must provide the browser fonts.
 PDF subsets TrueType and OpenType CFF outlines and preserves Unicode mappings.
 The offline CLI collects glyphs used by ordinary, outlined, glowing and clipped
