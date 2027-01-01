@@ -1,7 +1,15 @@
 ///|
 /// Retain the original pixel grid. PDF readers choose the display filter.
 fn bitmap_object(bitmap : @bitmap.Bitmap) -> @syntax.PdfObject {
-  let rgb = bitmap.rgb()
+  rgb_bitmap_object(bitmap.rgb(), bitmap.width, bitmap.height)
+}
+
+///|
+fn rgb_bitmap_object(
+  rgb : Bytes,
+  width : Int32,
+  height : Int32,
+) -> @syntax.PdfObject {
   let stream = @syntax.pdf_stream(
     PdfDictionary([
       (name("/Type"), PdfNameObject(name("/XObject"))),
@@ -9,8 +17,8 @@ fn bitmap_object(bitmap : @bitmap.Bitmap) -> @syntax.PdfObject {
       (name("/ColorSpace"), PdfNameObject(name("/DeviceRGB"))),
       (name("/BitsPerComponent"), PdfInteger(8)),
       (name("/Interpolate"), PdfBoolean(true)),
-      (name("/Width"), PdfInteger(bitmap.width)),
-      (name("/Height"), PdfInteger(bitmap.height)),
+      (name("/Width"), PdfInteger(width)),
+      (name("/Height"), PdfInteger(height)),
       (name("/Length"), PdfInteger(rgb.length())),
     ]),
     StreamGot(rgb),

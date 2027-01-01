@@ -46,19 +46,25 @@ fn PaintState::copy(self : PaintState) -> PaintState {
 }
 
 ///|
-/// What a document's graphics share: the alpha states, shadings and
-/// patterns written so far, by value (a pattern by its shading and matrix),
-/// so that a gradient painted many times is written once.
+/// Share alpha states, shadings and tile images across the document.
+/// A pattern pairs a shading or image with its placement matrix.
 priv struct GraphicResources {
   document : @pdflite.PdfDocument
   gstates : Map[String, Int32]
   shadings : Map[String, Int32]
   patterns : Map[String, Int32]
+  tiles : Map[String, Int32]
 }
 
 ///|
 fn GraphicResources::new(document : @pdflite.PdfDocument) -> GraphicResources {
-  { document, gstates: Map([]), shadings: Map([]), patterns: Map([]), }
+  {
+    document,
+    gstates: Map([]),
+    shadings: Map([]),
+    patterns: Map([]),
+    tiles: Map([]),
+  }
 }
 
 ///|
@@ -727,7 +733,7 @@ fn emit_graphic(
   ops.push(cm_op(origin))
   let mut state = PaintState::unknown(origin)
   let stack : Array[PaintState] = []
-  for op in graphic.ops {
+  for index, op in graphic.ops {
     match op {
       Save => {
         ops.push(Op_q)
@@ -789,7 +795,19 @@ fn emit_graphic(
         page.gstates[number] = ()
         ops.push(Op_gs(gstate_resource_name(number)))
       }
-      Path(path) => emit_path(ops, path, state, resources, page, model_page)
+      Path(path) =>
+        if !emit_square_hatch(
+            ops,
+            path,
+            graphic.ops,
+            index,
+            state,
+            resources,
+            page,
+            model_page.height_pt,
+          ) {
+          emit_path(ops, path, state, resources, page, model_page)
+        }
       Text(run) => {
         ops.push(Op_q)
         ops.push(cm_op(upright))

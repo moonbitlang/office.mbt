@@ -1,0 +1,26 @@
+// Generated file, DON'T EDIT IT
+package "moonbitlang/pagelayout/internal/hatch"
+
+import {
+  "moonbitlang/pagelayout",
+}
+
+// Values
+pub fn square_grid(@pagelayout.PathItem) -> SquareGrid?
+
+// Errors
+
+// Types and methods
+pub struct SquareGrid {
+  ink : @pagelayout.Color
+  cell : Double
+  rows : Array[Double]
+  direction : Double
+  top : Double
+  right : Double
+  count : Int32
+}
+
+// Type aliases
+
+// Traits
