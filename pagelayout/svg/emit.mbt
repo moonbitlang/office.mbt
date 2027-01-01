@@ -203,6 +203,13 @@ fn emit_image(
   fill~ : Bool = false,
 ) -> Unit {
   guard safe_raster_image_mime(image.mime) is Some(mime) else { return }
+  let (mime, data) = if fill &&
+    mime == "image/bmp" &&
+    poster_png(image) is Some(png) {
+    ("image/png", png)
+  } else {
+    (mime, image.data)
+  }
   sb.write_string("  <image x=\"")
   sb.write_string(num(image.x_pt))
   sb.write_string("\" y=\"")
@@ -217,7 +224,7 @@ fn emit_image(
   sb.write_string("\" href=\"data:")
   sb.write_string(escape_xml(mime))
   sb.write_string(";base64,")
-  sb.write_string(base64_encode(image.data))
+  sb.write_string(base64_encode(data))
   sb.write_string("\"/>\n")
 }
 

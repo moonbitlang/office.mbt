@@ -1114,8 +1114,8 @@ fn image_object(
       (document.add_object(object), 1.0, 1.0)
     }
     "image/bmp" | "image/x-ms-bmp" => {
-      guard bitmap_header(image.data) is Some(bitmap) else { return None }
-      (document.add_object(bitmap.image_object(image.data)), 1.0, 1.0)
+      guard @bitmap.parse(image.data) is Some(bitmap) else { return None }
+      (document.add_object(bitmap_object(bitmap)), 1.0, 1.0)
     }
     mime =>
       match pdf_image_page(mime) {
@@ -1253,7 +1253,7 @@ fn image_verdict(
         _ => Some("JPEG this backend cannot read")
       }
     "image/bmp" | "image/x-ms-bmp" =>
-      if bitmap_header(image.data) is Some(_) {
+      if @bitmap.parse(image.data) is Some(_) {
         None
       } else {
         Some("BMP this backend cannot read")
