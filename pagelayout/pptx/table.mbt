@@ -124,6 +124,61 @@ fn cell_edge(
 }
 
 ///|
+/// Exporters may store only a frame extent and zero-height rows. Preserve
+/// spare room in the frame, expand for wrapped lines, and leave off the
+/// extra interline space beneath the last descender. Fixed rows and cells
+/// spanning several rows keep their explicit grid constraints.
+fn table_rows(
+  context : SlideContext,
+  table : @slide.Table,
+  props : @slide.TableProperties,
+  styles : Map[String, TableRegion],
+  xs : Array[Double],
+  extent : Double,
+  measured : Map[(Int32, Int32), MeasuredText],
+) -> Array[Double] raise {
+  let heights = table.rows.map(row => emu(row.height))
+  let count = heights.length()
+  let cols = table.grid.length()
+  if heights.contains(0) {
+    let allocated = table_axis(heights, extent)
+    for r, row in table.rows {
+      if heights[r] != 0 {
+        continue
+      }
+      let mut logical = 0.0
+      let mut content = 0.0
+      for c, cell in row.cells {
+        guard !cell.h_merge &&
+          !cell.v_merge &&
+          cell.row_span == 1 &&
+          cell.grid_span > 0 &&
+          cell.grid_span <= cols - c &&
+          cell.text_body is Some(body) &&
+          has_text(body) else {
+          continue
+        }
+        let regions = table_cell_regions(styles, props, r, c, count, cols)
+        let width = xs[c + cell.grid_span] - xs[c]
+        let plan = measure_text(
+          context,
+          cell_text(body, cell.properties, regions),
+          width,
+        )
+        let required = plan.height - plan.trailing_leading
+        logical = @cmp.maximum(logical, plan.height)
+        content = @cmp.maximum(content, required)
+        measured[(r, c)] = { ..plan, height: required, }
+      }
+      let available = allocated[r + 1] - allocated[r]
+      heights[r] = content + @cmp.maximum(0.0, available - logical)
+    }
+  }
+  // A resize can leave the frame height stale. Use the row extents.
+  table_axis(heights, heights.fold(init=0.0, (sum, h) => sum + h))
+}
+
+///|
 fn draw_table(
   context : SlideContext,
   frame : @slide.GraphicFrame,
@@ -151,16 +206,16 @@ fn draw_table(
   let props = table.properties.unwrap_or(@slide.TableProperties::default())
   let styles = table_regions(context, props)
   let xs = table_axis(table.grid.map(emu), box.width)
-  // The frame's cy may be stale after a row resize. Fixed rows carry
-  // their own heights. Only automatic rows need the residual frame extent.
-  let heights = table.rows.map(row => emu(row.height))
-  let actual = if heights.contains(0) {
-    box.height
-  } else {
-    heights.fold(init=0.0, (total, value) => total + value)
+  for r, row in table.rows {
+    guard row.cells.length() == cols else {
+      raise InvalidPresentation(
+        "table \{frame.id} row \{r} does not match its grid",
+      )
+    }
   }
-  let ys = table_axis(heights, actual)
-  let box = { ..box, height: actual, }
+  let measured = Map([])
+  let ys = table_rows(context, table, props, styles, xs, box.height, measured)
+  let box = { ..box, height: ys[rows], }
   let rtl = props.rtl == Some(true)
   fn x(index : Int32) -> Double {
     if rtl {
@@ -220,13 +275,6 @@ fn draw_table(
         }
       }
       edges[key] = edge
-    }
-  }
-  for r, row in table.rows {
-    guard row.cells.length() == cols else {
-      raise InvalidPresentation(
-        "table \{frame.id} row \{r} does not match its grid",
-      )
     }
   }
   let covered = Array::make(cols, 0)
@@ -292,7 +340,11 @@ fn draw_table(
       }
       if cell.text_body is Some(body) && has_text(body) {
         ops.push(Clip(rect, NonZero))
-        draw_text(context, cell_text(body, pr, regions), w, h, ops)
+        if measured.get((r, c)) is Some(plan) {
+          plan.paint(context, h, ops)
+        } else {
+          draw_text(context, cell_text(body, pr, regions), w, h, ops)
+        }
       }
       ops.push(Restore)
       border(

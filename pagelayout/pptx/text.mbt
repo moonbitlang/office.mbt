@@ -576,6 +576,18 @@ fn spacing_value(
 }
 
 ///|
+/// Wrapping depends on width, while vertical anchoring needs the final
+/// frame height. Automatic table rows can reuse the same measured lines.
+priv struct MeasuredText {
+  lines : Array[TextLine]
+  has_highlights : Bool
+  top : Double
+  height : Double
+  trailing_leading : Double
+  anchor : Double
+}
+
+///|
 fn draw_text(
   context : SlideContext,
   body : @slide.TextBody,
@@ -583,6 +595,15 @@ fn draw_text(
   height : Double,
   ops : Array[@pagelayout.GraphicOp],
 ) -> Unit raise {
+  measure_text(context, body, width).paint(context, height, ops)
+}
+
+///|
+fn measure_text(
+  context : SlideContext,
+  body : @slide.TextBody,
+  width : Double,
+) -> MeasuredText raise {
   let properties = body.body_properties.unwrap_or(
     @slide.BodyProperties::default(),
   )
@@ -620,6 +641,7 @@ fn draw_text(
   let bottom = properties.bottom_inset.map(emu).unwrap_or(3.6)
   let mut y = 0.0
   let placed : Array[TextLine] = []
+  let mut trailing_leading = 0.0
   let mut has_highlights = false
   for paragraph_index, paragraph in body.paragraphs {
     let builder = StringBuilder()
@@ -942,6 +964,15 @@ fn draw_text(
         spans,
         bullet,
       })
+      // Interline spacing below the final descender is not part of the
+      // cell's content. Preserve it between lines and for fixed frames.
+      trailing_leading = if line_height > natural_height &&
+        p.line_spacing is Some(Percent(_)) &&
+        !has_equations {
+        @cmp.maximum(0.0, line_height - baseline_offset - descent)
+      } else {
+        0.0
+      }
       y += above + line_height + below
       if index + 1 == lines.length() &&
         paragraph_index + 1 < body.paragraphs.length() {
@@ -949,12 +980,29 @@ fn draw_text(
       }
     }
   }
-  let anchor_offset = match properties.anchor {
-    Some(AnchorCenter) => (height - top - bottom - y) / 2.0
-    Some(AnchorBottom) => height - top - bottom - y
-    _ => 0.0
+  {
+    lines: placed,
+    has_highlights,
+    top,
+    height: top + y + bottom,
+    trailing_leading,
+    anchor: match properties.anchor {
+      Some(AnchorCenter) => 0.5
+      Some(AnchorBottom) => 1.0
+      _ => 0.0
+    },
   }
-  let shift_y = top + anchor_offset
+}
+
+///|
+fn MeasuredText::paint(
+  self : MeasuredText,
+  context : SlideContext,
+  height : Double,
+  ops : Array[@pagelayout.GraphicOp],
+) -> Unit raise {
+  let shift_y = self.top + (height - self.height) * self.anchor
+  let { lines: placed, has_highlights, .. } = self
   // Paint all highlights first. Glyphs can overhang the next run, even
   // across a font change in the middle of a highlighted word.
   let foreground = if has_highlights { [] } else { ops }

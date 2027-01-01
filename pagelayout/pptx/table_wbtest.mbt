@@ -190,3 +190,50 @@ test "merged borders extend along the perimeter and resolve shared segments indi
     "#336699",
   )
 }
+
+///|
+test "automatic rows measure wrapped text without trailing interline space" {
+  fn layout(height : Int32, first : String) -> PresentationLayout raise {
+    fn row(height : Int32, source : String) -> String {
+      let xml =
+        $|<a:tr h="\{height}"><a:tc><a:txBody><a:bodyPr/><a:p>
+        $|<a:pPr><a:lnSpc><a:spcPct val="115000"/></a:lnSpc>
+        $|<a:defRPr sz="1100"><a:latin typeface="Calibri"/></a:defRPr></a:pPr>
+        $|\{source}</a:p></a:txBody><a:tcPr marT="0" marB="0"/></a:tc></a:tr>
+      xml
+    }
+    let table =
+      $|<a:tbl><a:tblGrid><a:gridCol w="1270000"/></a:tblGrid>
+      $|\{row(height, first)}
+      $|\{row(height, "<a:r><a:t>B</a:t></a:r>")}</a:tbl>
+    let frame = test_frame(2, @oxml.graphic_data_table_uri, table).replace(
+      old="cy=\"1270000\"",
+      new="cy=\"385572\"",
+    )
+    layout_presentation(
+      source_package([source_slide(frame)], [0]),
+      allow_bundled_fallbacks=true,
+    )
+  }
+  let single = "<a:r><a:t>A</a:t></a:r>"
+  let automatic = layout(0, single)
+  let ops = graphic_ops(automatic.model, 0)
+  assert_true(automatic.model.validate().is_empty() && balanced(ops))
+  assert_eq(text_runs(automatic.model, 0).map(r => r.baseline_pt), [11.0, 11.0])
+  // 115% of a 13.2 pt line, from the baseline to the natural descent.
+  assert_true(
+    ops.any(op => op is Transform({ f, .. }) && (f - 14.29).abs() < 0.01),
+  )
+  let multi = layout(0, single + "<a:br/>" + single)
+  assert_true(
+    graphic_ops(multi.model, 0).any(op => {
+      op is Transform({ f, .. }) && (f - 29.47).abs() < 0.01
+    }),
+  )
+  let fixed = layout(192786, single)
+  assert_true(
+    graphic_ops(fixed.model, 0).any(op => {
+      op is Transform({ f, .. }) && (f - 15.18).abs() < 0.001
+    }),
+  )
+}
