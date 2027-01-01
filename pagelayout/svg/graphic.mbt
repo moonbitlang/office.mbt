@@ -738,8 +738,11 @@ fn emit_graphic(
         // face last so selection and accessibility see a single text node.
         let id = defs.next("glow")
         // Size the region in points. A percentage of a narrow letter's
-        // bounds clips a halo wider than the letter. The first blur sets
-        // the spread. Soften the saturated mask before tinting it.
+        // bounds clips a halo wider than the letter.
+        // At a straight edge 2.5% of a Gaussian lies beyond 1.96 sigma.
+        // Put that point at radius / 3, then amplify to half coverage
+        // there, matching the spread used by PDF. Soften the clipped
+        // mask separately to keep a gradual falloff near the outline.
         let pad = radius + run.size_pt / 2
         let left = run.x_pt - pad
         let top = run.baseline_pt - run.size_pt - pad
@@ -747,9 +750,9 @@ fn emit_graphic(
         let height = run.size_pt + 2 * pad
         let filter =
           $|  <filter id="\{id}" filterUnits="userSpaceOnUse" x="\{num(left)}" y="\{num(top)}" width="\{num(width)}" height="\{num(height)}" color-interpolation-filters="sRGB">
-          $|    <feGaussianBlur in="SourceAlpha" stdDeviation="\{num(radius * 0.19)}"/>
-          $|    <feComponentTransfer result="spread"><feFuncA type="linear" slope="12"/></feComponentTransfer>
-          $|    <feGaussianBlur in="spread" stdDeviation="\{num(radius * 0.07)}" result="mask"/>
+          $|    <feGaussianBlur in="SourceAlpha" stdDeviation="\{num(radius * 0.17)}"/>
+          $|    <feComponentTransfer result="spread"><feFuncA type="linear" slope="20"/></feComponentTransfer>
+          $|    <feGaussianBlur in="spread" stdDeviation="\{num(radius * 0.09)}" result="mask"/>
           $|    <feFlood flood-color="\{ink.to_hex()}" flood-opacity="\{num(stroke_alpha)}"/>
           $|    <feComposite in2="mask" operator="in" result="halo"/>
           $|    <feComponentTransfer in="SourceGraphic" result="face"><feFuncA type="linear" slope="\{num(fill_alpha)}"/></feComponentTransfer>
