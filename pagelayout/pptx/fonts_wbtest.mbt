@@ -289,3 +289,88 @@ test "pitchFamily substitution hints pick bundled monospace, serif and sans face
     layout.font_substitutions.contains("CustomUi → Liberation Sans"),
   )
 }
+
+///|
+test "missing Georgia keeps English and French justified breaks across rich text" {
+  // The two frames in office-viewer #22 use the minor Latin theme face.
+  // Use its resolved name here to exercise layout without a theme fixture.
+  fn frame(width : String, words : Array[String]) -> String {
+    let runs = words
+      .map(word => {
+        "<a:r><a:rPr sz=\"1520\" kern=\"100\"><a:latin typeface=\"Georgia\"/></a:rPr><a:t>\{word}</a:t></a:r>"
+      })
+      .join("")
+    source_shape(
+      "<p:txBody><a:bodyPr lIns=\"0\" rIns=\"0\"/><a:p><a:pPr algn=\"just\"/>\{runs}</a:p></p:txBody>",
+    ).replace(old="cx=\"1270000\"", new="cx=\"\{width}\"")
+  }
+  let english = frame("4527931", [
+    "“To see a W", "orld in a Grain of Sand, and a Heaven in a Wild Flower, hold Infinity in the palm of your hand, and Eternity in an hour.”",
+  ])
+  let french = frame("4945380", [
+    "L’homme n’est qu’un roseau, le plus faible de la nature ; mais c’est un roseau pensant : quand l’univers l’écraserait, toute notre dignité consiste en la pensée.",
+  ])
+  let layout = layout_presentation(
+    source_package([source_slide(english), source_slide(french)], [0, 1]),
+    allow_bundled_fallbacks=true,
+  )
+  fn lines(page : Int32) -> Array[String] {
+    let result : Array[String] = []
+    let mut baseline = None
+    for run in text_runs(layout.model, page) {
+      if baseline == Some(run.baseline_pt) {
+        result[result.length() - 1] += run.text
+      } else {
+        result.push(run.text)
+        baseline = Some(run.baseline_pt)
+      }
+    }
+    result.map(line => line.trim().to_owned())
+  }
+  assert_eq(lines(0), [
+    "“To see a World in a Grain of Sand, and a Heaven in a", "Wild Flower, hold Infinity in the palm of your hand,",
+    "and Eternity in an hour.”",
+  ])
+  assert_eq(lines(1), [
+    "L’homme n’est qu’un roseau, le plus faible de la nature ;", "mais c’est un roseau pensant : quand l’univers",
+    "l’écraserait, toute notre dignité consiste en la pensée.",
+  ])
+  assert_true(
+    layout.fonts.registered_face(SerifSubstitute) is Some({ sfnt: Some(_), .. }),
+  )
+}
+
+///|
+test "Georgia advance substitution respects caller fonts, fallback lists and style" {
+  let body = probe_body("AB").replace(old="Probe", new="Georgia")
+  let bytes = source_package([source_slide(source_shape(body))], [0])
+  let fonts = @fonts.FontRegistry::new()
+  fonts.register("Georgia", probe_ttf()) |> ignore
+  let specified = layout_presentation(
+    bytes,
+    fonts~,
+    allow_bundled_fallbacks=true,
+  )
+  let alternate = layout_presentation(
+    bytes,
+    fonts=probe_fonts(),
+    font_fallbacks={ "Georgia": ["Probe"] },
+    allow_bundled_fallbacks=true,
+  )
+  let first = text_runs(specified.model, 0)[0]
+  let second = text_runs(alternate.model, 0)[0]
+  assert_eq(specified.model.fonts[first.font].family, "Georgia")
+  assert_eq(alternate.model.fonts[second.font].family, "Probe")
+  assert_eq(first.advances_pt, second.advances_pt)
+  assert_false(specified.fonts.is_registered(SerifSubstitute))
+  assert_false(alternate.fonts.is_registered(SerifSubstitute))
+  let catalog = PresentationFonts::{ catalog: @fonts.FontRegistry::new(), }
+  for bold in [true, false] {
+    for italic in [true, false] {
+      let face = catalog.supplement(SerifSubstitute, bold~, italic~)
+      assert_eq((face.bold, face.italic), (bold, italic))
+      assert_true(face.has_char(0x201c) && face.has_char(0x00e9))
+      assert_true(face.kerning_pt(84, 111, 16) < 0)
+    }
+  }
+}

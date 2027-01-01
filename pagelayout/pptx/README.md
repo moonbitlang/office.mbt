@@ -16,12 +16,22 @@ standard bundled replacements and reports each substitution in
 `font_substitutions`. These choices are document inputs, not global state.
 
 The current renderer handles rectangular, rounded-rectangle, elliptical,
-triangular, diamond and literal custom-geometry shapes, straight/bent/curved
-connectors, solid colors, theme color mappings, slide backgrounds, rectangular,
+triangular, diamond, right-arrow and literal custom-geometry shapes,
+straight/bent/curved connectors, solid colors, theme color mappings, slide backgrounds, rectangular,
 rounded-rectangle and elliptical picture crops, rotation, flips and nested group
 transforms. Shapes, strokes and backgrounds support linear gradients and circular
 gradients with a point focus. SVG and PDF retain the color and opacity of each
 stop. Custom paths on the same shape share a gradient coordinate system.
+Shapes can inherit theme fills and lines through style matrix references.
+Local paint and line attributes take precedence. Pictures can inherit their
+position and size from the corresponding layout or master placeholder.
+
+Tables use the frame dimensions, grid widths, row heights and merge spans.
+Cell text is clipped to the merged cell. The renderer handles cell margins,
+fills, shared borders, horizontal and vertical bands, header and corner
+styles and direct text overrides. Embedded table styles take precedence
+over the built-in grid styles and Medium Style 2 accent styles. In preview
+mode an unknown style uses a plain grid and reports the approximation.
 
 Text layout includes style inheritance, paragraph and run metrics, explicit
 spacing, language-specific line breaks, character bullets, single underlines,
@@ -34,19 +44,28 @@ the last visible character. Highlights are drawn behind the text.
 Intrinsic glyph advances follow PowerPoint's eighth-point measurement grid;
 character spacing retains hundredth-point precision and a zero kerning
 threshold disables pair adjustments. Font sizes and shape geometry retain
-their original precision.
+their original precision. Left and right paragraph margins narrow the line
+independently of the text box insets. When Georgia needs a bundled substitute,
+the layout uses a [Gelasio](https://github.com/SorkinType/Gelasio) Latin
+subset with Georgia-compatible advances and Liberation Serif kerning pairs.
+Caller-supplied fonts and explicit fallbacks retain their own metrics.
 
 Office Math equations (`a14:m`) wrap as single objects alongside ordinary
 text. The renderer positions selectable glyphs for scripts, large operators
 and their limits, delimiters, fractions and radicals. It draws fraction bars
-and radical overlines as paths. Script sizes, gaps and operator scaling use
-font-relative estimates because the font metrics do not include OpenType
-MATH constants. Unrecognized equation structures raise `Unsupported` in
+and radical overlines as paths. Bundled fallback mode includes a small
+[STIX Two Math](https://github.com/google/fonts/tree/main/ofl/stixtwomath)
+subset for symbols, upright digits and italic Latin and Greek variables,
+with separate inline and display integral glyphs. Scripts and gaps use
+font-relative estimates. See
+[font licenses](../fonts/LICENSES/) and the generators in
+[tools/font-metrics](../../tools/font-metrics/).
+Unrecognized equation structures raise `Unsupported` in
 strict mode. With `skip_unsupported=true`, the preview reports the
 approximation and lays out the children it understands.
 
 This package is still under development. Unsupported preset/formula geometry,
-graphic frames (including tables and charts), pattern and picture fills,
+unsupported graphic frames (including charts and SmartArt), pattern and picture fills,
 gradient text, rectangular and shape-path gradients, offset gradient tiles,
 gradients fixed to the slide on rotated shapes, recognized drawing effects,
 vertical or right-to-left text, text auto-fit, tab stops,
@@ -59,6 +78,11 @@ Previews that prefer an incomplete slide to no slide can pass
 glyphs absent from every configured fallback face) is then drawn approximately,
 and a shape or background that cannot be drawn, or whose own source data is
 invalid, is left out with everything it would have added.
+Chart previews show a labeled placeholder and any short cached title or
+series names that fit. SmartArt uses the linked drawing cache where available,
+otherwise a labeled placeholder with available node text. Neither path
+opens a linked workbook or retrieves external data. Strict rendering still
+rejects these frames.
 `unsupported` lists each distinct finding as a `PresentationFinding`: its slide
 (`None` for master and layout artwork), whether it was approximated or omitted,
 and a description that names the part and object. Package, slide XML and missing

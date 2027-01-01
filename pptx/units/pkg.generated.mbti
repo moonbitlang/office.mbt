@@ -59,6 +59,7 @@ pub(all) enum ColorTransform {
   Shade(Percentage)
   SatMod(Percentage)
   LumMod(Percentage)
+  LumOff(Percentage)
   Alpha(Percentage)
 }
 pub fn ColorTransform::equal(Self, Self) -> Bool

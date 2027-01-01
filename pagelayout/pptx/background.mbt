@@ -76,36 +76,9 @@ fn draw_background(
         paint(fill)
       }
     }
-    StyleReference(index, placeholder) => {
-      guard context.theme is Some(theme) &&
-        theme.format_scheme() is Some(format) else {
-        raise InvalidPresentation(
-          "background style without a theme format scheme",
-        )
+    StyleReference(index, placeholder) =>
+      if theme_fill(context, index, Some(placeholder)) is Some(fill) {
+        paint(fill)
       }
-      let list_name = if index >= 1001 {
-        "bgFillStyleLst"
-      } else {
-        "fillStyleLst"
-      }
-      let offset = if index >= 1001 { index - 1001 } else { index - 1 }
-      guard child(format, list_name)
-        .map(element_children)
-        .bind(fills => fills.get(offset))
-        is Some(fill) else {
-        raise InvalidPresentation("background style index \{index} is missing")
-      }
-      let (resolved, alpha) = color(context, placeholder)
-      let reader = @xml.XmlReader::new(
-        @xml.decode_xml_bytes(
-          Bytes::from_array(xml_bytes(substitute_ph_clr(fill, resolved, alpha))),
-        ),
-      )
-      guard reader.next() is Some(StartElement(name, attributes)) else {
-        raise InvalidPresentation("invalid theme fill")
-      }
-      let fill = @oxml.parse_fill(reader, name, attributes)
-      paint(fill)
-    }
   }
 }

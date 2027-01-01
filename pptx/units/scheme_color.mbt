@@ -113,6 +113,7 @@ pub impl Show for ThemeColor with fn output(self, logger) {
 /// - `SatMod` — Modulate (multiply) the saturation. `Percentage(75.0)` scales
 ///   sat to 75%.
 /// - `LumMod` — Modulate (multiply) the luminance.
+/// - `LumOff` — Add a signed offset to the luminance in percentage points.
 /// - `Alpha` — Set the opacity. `Percentage(50.0)` is half-transparent.
 #derive(Eq, Debug)
 pub(all) enum ColorTransform {
@@ -120,6 +121,7 @@ pub(all) enum ColorTransform {
   Shade(Percentage)
   SatMod(Percentage)
   LumMod(Percentage)
+  LumOff(Percentage)
   Alpha(Percentage)
 }
 
@@ -139,6 +141,7 @@ pub impl Show for ColorTransform with fn output(self, logger) {
     Shade(p) => logger.write_string("Shade(\{p.value()}%)")
     SatMod(p) => logger.write_string("SatMod(\{p.value()}%)")
     LumMod(p) => logger.write_string("LumMod(\{p.value()}%)")
+    LumOff(p) => logger.write_string("LumOff(\{p.value()}%)")
     Alpha(p) => logger.write_string("Alpha(\{p.value()}%)")
   }
 }

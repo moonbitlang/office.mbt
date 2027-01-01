@@ -85,11 +85,17 @@ its measuring font registry, ordered slide parts and explicit font substitutions
 Pass that registry to the SVG renderer. The [renderer guide](https://github.com/moonbitlang/office.mbt/blob/main/pagelayout/pptx/README.md)
 lists supported drawing features and the features that currently refuse.
 
-Preview renders every slide into offline HTML with inline SVG and font programs.
-The report includes `slides_rendered`, `images_embedded` and font warnings;
-its limits are slide limits, rather than worksheet row/column windows. Rendering
-supports the shared `--pages` selection and output publication limits. PDF
-currently refuses a used CFF face; SVG preserves its original font program.
+`preview` embeds SVG slides and font programs in offline HTML. It draws tables,
+shows labeled chart placeholders and uses cached SmartArt drawings when
+available. Missing diagram caches fall back to labels. Expand the layout
+limitations in the HTML to check approximations and omissions. The JSON
+report includes `slides_rendered`, `charts_placeholder`, `images_embedded`,
+`truncation.images_omitted` and `warnings`, including font substitutions.
+
+`render` uses strict layout for PDF and SVG. Unsupported objects such as
+charts and SmartArt stop the export. The command supports the shared `--pages`
+selection and output publication limits. PDF currently refuses a used CFF
+face. SVG preserves its original font program.
 
 An optional `--font-manifest FONTS.json` supplies local TrueType/OpenType fonts
 and explicit replacement chains. Entries contain `family`, `path`, `bold`,

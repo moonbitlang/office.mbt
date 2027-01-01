@@ -7,7 +7,12 @@ fn probe_body(text : String) -> String {
 
 ///|
 fn table_frame(id : Int32) -> String {
-  "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"\{id}\" name=\"table\"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"1270000\" cy=\"1270000\"/></p:xfrm><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/table\"><a:tbl/></a:graphicData></a:graphic></p:graphicFrame>"
+  test_frame(id, @oxml.graphic_data_table_uri, "<a:tbl/>")
+}
+
+///|
+fn test_frame(id : Int32, uri : String, content : String) -> String {
+  "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"\{id}\" name=\"frame\"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"1270000\" cy=\"1270000\"/></p:xfrm><a:graphic><a:graphicData uri=\"\{uri}\">\{content}</a:graphicData></a:graphic></p:graphicFrame>"
 }
 
 ///|
@@ -372,7 +377,7 @@ test "unknown geometry with an empty text body is left out like bare artwork" {
     "<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang=\"en-US\"/></a:p></p:txBody>",
     id=8,
     fill="<a:solidFill><a:srgbClr val=\"FF0000\"/></a:solidFill>",
-  ).replace(old="prst=\"rect\"", new="prst=\"rightArrow\"")
+  ).replace(old="prst=\"rect\"", new="prst=\"curvedRightArrow\"")
   let layout = layout_presentation(
     source_package([source_slide(arrow)], [0]),
     skip_unsupported=true,

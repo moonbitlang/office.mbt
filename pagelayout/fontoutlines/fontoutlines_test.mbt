@@ -115,3 +115,18 @@ test "browser subsets preserve cmap glyphs and required tables" {
   }
   assert_eq(sum, 0xb1b0afbaU)
 }
+
+///|
+test "browser accepts a face used only for zero-width spaces in a PPTX" {
+  // In office-viewer#22 every visible equation glyph can be supplied by
+  // the math face. This leaves just U+200B for the surrounding serif face.
+  guard @fontoutlines.browser_sfnt("Liberation Serif", codepoints=[0x200B])
+    is Some(program) else {
+    fail("missing bundled serif")
+  }
+  guard @pdflite.pdf_truetype_table(program, "glyf") is Some(glyf) else {
+    fail("missing glyph table")
+  }
+  assert_true(glyf.length > 0)
+  assert_true(@pdflite.pdf_truetype_loca_offsets(program).every(n => n == 0))
+}

@@ -29,6 +29,10 @@ pub struct PresentationLayout {
   fonts : @fonts.FontRegistry
   slide_parts : Array[String]
   font_substitutions : Array[String]
+  /// Per-slide occurrences, including repeated master artwork. These can
+  /// differ from counts of distinct warnings in preview mode.
+  chart_placeholders : Int32
+  images_omitted : Int32
   /// What `skip_unsupported` changed, each distinct finding once, in the order
   /// it was met. Always empty in strict mode.
   unsupported : Array[PresentationFinding]
@@ -82,11 +86,19 @@ pub impl Show for PresentationFinding with fn output(self, logger) {
 }
 
 ///|
+priv struct PreviewCounts {
+  mut chart_placeholders : Int32
+  mut images_omitted : Int32
+}
+
+///|
 priv struct SlideContext {
   pkg : @opc.Package
   part : String
-  fonts : @fonts.FontRegistry
+  fonts : PresentationFonts
+  counts : PreviewCounts
   theme : @theme.Theme?
+  table_styles : @xml.XmlElement?
   mapping : @slide_master.ColorMapping?
   model : @pagelayout.PageModel
   font_fallbacks : Map[String, Array[String]]
@@ -255,9 +267,9 @@ fn emu(value : @units.Emu) -> Double {
 /// incomplete slide is returned. Previews can pass `skip_unsupported=true`:
 /// features with a close approximation (effects, auto-fit, text decorations,
 /// line ends, pattern fills, unknown geometry, missing individual glyphs)
-/// are drawn approximately, and shapes that cannot be drawn at all (tables,
-/// charts, SmartArt) are left out. A shape whose own source data is invalid is
-/// also left out. Each is listed in `unsupported`. Package, slide XML and
+/// are drawn approximately. Charts and SmartArt use a cached drawing or
+/// a labeled placeholder. Undrawable or malformed shapes are omitted.
+/// Each is listed in `unsupported`. Package, slide XML and
 /// missing font-family failures (including unsupported embedded font
 /// containers) still raise in both modes.
 pub fn layout_presentation(
@@ -276,8 +288,10 @@ pub fn layout_presentation(
     root.name.local_name == "presentation" else {
     raise InvalidPresentation("office-document part is not a presentation")
   }
-  let fonts = fonts.unwrap_or(@fonts.FontRegistry::new()).clone()
-  register_embedded_fonts(pkg, main, root, fonts)
+  let catalog = fonts.unwrap_or(@fonts.FontRegistry::new()).clone()
+  register_embedded_fonts(pkg, main, root, catalog)
+  let fonts = PresentationFonts::{ catalog, }
+  let counts = PreviewCounts::{ chart_placeholders: 0, images_omitted: 0, }
   let model = @pagelayout.PageModel::new()
   let font_substitutions : Map[String, Unit] = Map([])
   let unsupported : Map[String, PresentationFinding] = Map([])
@@ -290,6 +304,10 @@ pub fn layout_presentation(
       }
       Some(KinsokuSettings::{ language: language.to_lower(), no_start, no_end, })
     }
+    None => None
+  }
+  let table_styles = match related(pkg, main, @opc.rt_table_styles) {
+    Some(part) => pkg.part_by_name(part).map(part => parse_root(part.bytes()))
     None => None
   }
   let parts : Array[String] = []
@@ -381,7 +399,9 @@ pub fn layout_presentation(
       pkg,
       part,
       fonts,
+      counts,
       theme,
+      table_styles,
       mapping,
       model,
       font_fallbacks,
@@ -447,7 +467,9 @@ pub fn layout_presentation(
   substitutions.sort()
   {
     model,
-    fonts,
+    fonts: fonts.catalog,
+    chart_placeholders: counts.chart_placeholders,
+    images_omitted: counts.images_omitted,
     slide_parts: parts,
     font_substitutions: substitutions,
     unsupported: unsupported.values().to_array(),

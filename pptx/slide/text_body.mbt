@@ -551,6 +551,7 @@ pub extend Bullet with Eq::{not_equal, equal}
 /// - `level` — `lvl` indentation level (0-8 for normal lists).
 /// - `alignment` (`algn`) — horizontal alignment.
 /// - `margin_left` (`marL`) — left margin in EMU.
+/// - `margin_right` (`marR`) — right margin in EMU, independent of the body inset.
 /// - `indent` — first-line indent in EMU; negative = hanging indent.
 /// - `line_spacing` (`<a:lnSpc>`) — line height, percent or absolute points.
 /// - `space_before` (`<a:spcBef>`) — extra space above the paragraph.
@@ -568,6 +569,7 @@ pub(all) struct ParagraphProperties {
   level : Int32
   alignment : TextAlignment?
   margin_left : @units.Emu?
+  margin_right : @units.Emu?
   indent : @units.Emu?
   line_spacing : TextSpacing?
   space_before : TextSpacing?
@@ -697,6 +699,7 @@ pub fn ParagraphProperties::default() -> ParagraphProperties {
     level: 0,
     alignment: None,
     margin_left: None,
+    margin_right: None,
     indent: None,
     line_spacing: None,
     space_before: None,

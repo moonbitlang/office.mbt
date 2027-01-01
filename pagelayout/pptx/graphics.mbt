@@ -73,7 +73,7 @@ fn color(
         g *= factor
         b *= factor
       }
-      LumMod(percent) => {
+      LumMod(percent) | LumOff(percent) => {
         let cr = if is_finite(r) { r.to_int().clamp(min=0, max=255) } else { 0 }
         let cg = if is_finite(g) { g.to_int().clamp(min=0, max=255) } else { 0 }
         let cb = if is_finite(b) { b.to_int().clamp(min=0, max=255) } else { 0 }
@@ -81,7 +81,11 @@ fn color(
         let updated = @units.HslColor::new(
           hsl.hue,
           hsl.saturation,
-          hsl.lightness * percent.value() / 100.0,
+          if transform is LumOff(_) {
+            hsl.lightness + percent.value()
+          } else {
+            hsl.lightness * percent.value() / 100.0
+          },
         ).to_rgb()
         r = updated.r.to_double()
         g = updated.g.to_double()
@@ -498,6 +502,40 @@ fn triangle_segments(
 }
 
 ///|
+fn right_arrow_segments(
+  context : SlideContext,
+  width : Double,
+  height : Double,
+  adjusts : Array[@slide.ShapeAdjustValue],
+  shape_id : Int32,
+) -> Array[@pagelayout.PathSegment] raise {
+  // DrawingML adj1 is relative to height, adj2 to the shorter side.
+  let shaft = adjust_fraction(
+    context,
+    adjusts,
+    "adj1",
+    0.5,
+    min=0,
+    max=1,
+    shape_id,
+  )
+  let head = adjust_fraction_unclamped(context, adjusts, "adj2", 0.5, shape_id)
+  let base = width -
+    @cmp.maximum(0.0, @cmp.minimum(width, head * @cmp.minimum(width, height)))
+  let inset = height * (1.0 - shaft) / 2.0
+  [
+    MoveTo(0, inset),
+    LineTo(base, inset),
+    LineTo(base, 0),
+    LineTo(width, height / 2),
+    LineTo(base, height),
+    LineTo(base, height - inset),
+    LineTo(0, height - inset),
+    Close,
+  ]
+}
+
+///|
 fn rt_triangle_segments(
   width : Double,
   height : Double,
@@ -902,87 +940,24 @@ fn[T] merge_option(primary : T?, fallback : T?) -> T? {
 }
 
 ///|
-/// Resolve a connector's effective stroke, inheriting from `<p:style><a:lnRef>`
-/// against the slide's theme `lnStyleLst` when `<p:spPr><a:ln>` does not supply
-/// its own fill.
-fn resolve_connector_stroke(
-  context : SlideContext,
-  connector : @slide.Connector,
-) -> @oxml.Stroke? raise {
-  if connector.stroke is Some(stroke) && stroke.fill is Some(_) {
-    return Some(stroke)
-  }
-  let ln_ref = connector.extension
-    .iter()
-    .find_first(el => el.name.local_name == "style")
-    .bind(style => child(style, "lnRef"))
-  guard ln_ref is Some(ln_ref) else { return connector.stroke }
-  let index = attribute(ln_ref, "idx")
-    .map(raw => @string.parse_int(raw) catch { _ => 0 })
-    .unwrap_or(0)
-  guard index > 0 else { return connector.stroke }
-  guard context.theme is Some(theme) && theme.format_scheme() is Some(format) else {
-    raise InvalidPresentation(
-      "connector style without a theme format scheme for object \{connector.id}",
-    )
-  }
-  guard child(format, "lnStyleLst")
-    .map(element_children)
-    .bind(lines => lines.get(index - 1))
-    is Some(line_element) else {
-    raise InvalidPresentation("connector line style index \{index} is missing")
-  }
-  let styled_line = match element_children(ln_ref).get(0) {
-    Some(color_element) => {
-      let color_reader = @xml.XmlReader::new(
-        @xml.decode_xml_bytes(Bytes::from_array(xml_bytes(color_element))),
-      )
-      guard color_reader.next() is Some(StartElement(name, attributes)) else {
-        raise InvalidPresentation("invalid connector lnRef color")
-      }
-      let placeholder = @oxml.parse_color_element(
-        color_reader, name, attributes,
-      )
-      let (resolved, alpha) = color(context, placeholder)
-      substitute_ph_clr(line_element, resolved, alpha)
-    }
-    None => line_element
-  }
-  let reader = @xml.XmlReader::new(
-    @xml.decode_xml_bytes(Bytes::from_array(xml_bytes(styled_line))),
-  )
-  guard reader.next() is Some(StartElement(_, attributes)) else {
-    raise InvalidPresentation("invalid theme line style")
-  }
-  let base = @oxml.parse_stroke(reader, attributes)
-  match connector.stroke {
-    Some(own) =>
-      Some({
-        width: merge_option(own.width, base.width),
-        cap: merge_option(own.cap, base.cap),
-        compound: merge_option(own.compound, base.compound),
-        alignment: merge_option(own.alignment, base.alignment),
-        fill: merge_option(own.fill, base.fill),
-        dash: merge_option(own.dash, base.dash),
-        join: merge_option(own.join, base.join),
-        head_end: merge_option(own.head_end, base.head_end),
-        tail_end: merge_option(own.tail_end, base.tail_end),
-        extension: own.extension,
-      })
-    None => Some(base)
-  }
-}
-
-///|
 fn draw_shape(
   context : SlideContext,
   shape : @slide.Shape,
   ops : Array[@pagelayout.GraphicOp],
   depth~ : Int32 = 0,
 ) -> Unit raise {
+  let start = ops.length()
   skippable(context, ops, context => {
     draw_shape_content(context, shape, ops, depth)
   })
+  if context.skip_unsupported {
+    match shape {
+      Picture(_) if ops.length() == start => context.counts.images_omitted += 1
+      GraphicFrame({ content: ChartContent(_) | ChartExContent(_), .. }) if ops.length() >
+        start => context.counts.chart_placeholders += 1
+      _ => ()
+    }
+  }
 }
 
 ///|
@@ -1053,6 +1028,14 @@ fn draw_shape_content(
           ]
         Some(Preset(RtTriangle, _)) =>
           [(rt_triangle_segments(width, height), PathFillNorm, true)]
+        Some(Preset(RightArrow, adjusts)) =>
+          [
+            (
+              right_arrow_segments(context, width, height, adjusts, shape.id),
+              PathFillNorm,
+              true,
+            ),
+          ]
         Some(Preset(Diamond, _)) =>
           [(diamond_segments(width, height), PathFillNorm, true)]
         Some(Custom(custom)) =>
@@ -1077,7 +1060,17 @@ fn draw_shape_content(
           [([Rectangle(0.0, 0.0, width, height)], PathFillNorm, true)]
         }
       }
-      let has_visible_fill = match shape.fill {
+      let fill = match shape.fill {
+        Some(_) as fill => fill
+        None =>
+          match style_reference(shape.extension, "fillRef") {
+            Some((index, placeholder)) =>
+              theme_fill(context, index, placeholder)
+            None => None
+          }
+      }
+      let stroke = styled_stroke(context, shape.extension, shape.stroke)
+      let has_visible_fill = match fill {
         Some(NoFill) | None => false
         Some(_) => true
       }
@@ -1085,7 +1078,7 @@ fn draw_shape_content(
         let (segments, fill_mode, stroke_enabled) = subpath
         let effective_fill = match fill_mode {
           PathFillNone => None
-          PathFillNorm => shape.fill
+          PathFillNorm => fill
           PathFillLighten
           | PathFillLightenLess
           | PathFillDarken
@@ -1096,7 +1089,7 @@ fn draw_shape_content(
                 "shaded custom path fill in \{context.part}, object \{shape.id}",
               )
             }
-            shape.fill
+            fill
           }
         }
         paint_path(
@@ -1106,7 +1099,7 @@ fn draw_shape_content(
           segments,
           effective_fill,
           if stroke_enabled {
-            shape.stroke
+            stroke
           } else {
             None
           },
@@ -1190,7 +1183,14 @@ fn draw_shape_content(
         }),
       )
       ops.push(Restore)
-      paint_path(context, ops, box, clip_segments, None, picture.stroke)
+      paint_path(
+        context,
+        ops,
+        box,
+        clip_segments,
+        None,
+        styled_stroke(context, picture.extension, picture.stroke),
+      )
       ops.push(Restore)
     }
     Group(group) => {
@@ -1237,7 +1237,7 @@ fn draw_shape_content(
       }
       let box = begin_transform(ops, transform)
       let { width, height, .. } = box
-      let stroke = resolve_connector_stroke(context, connector)
+      let stroke = styled_stroke(context, connector.extension, connector.stroke)
       let subpaths = connector_subpaths(
         context,
         connector.geometry,
@@ -1253,19 +1253,11 @@ fn draw_shape_content(
       }
       ops.push(Restore)
     }
-    GraphicFrame(frame) => {
-      let kind = match frame.content {
-        TableContent(_) => "table"
-        ChartContent(_) | ChartExContent(_) => "chart"
-        OtherGraphic(uri, _) if uri == @oxml.graphic_data_diagram_uri =>
-          "SmartArt diagram"
-        OtherGraphic(uri, _) if uri.has_suffix("/ole") => "embedded object"
-        OtherGraphic(uri, _) => "graphic frame \{uri}"
+    GraphicFrame(frame) =>
+      match frame.content {
+        TableContent(table) => draw_table(context, frame, table, ops)
+        _ => draw_frame_preview(context, frame, ops, depth)
       }
-      raise Unsupported(
-        "unimplemented \{kind} in \{context.part}, object \{frame.id}",
-      )
-    }
     Unknown(element) =>
       raise Unsupported(
         "unimplemented shape \{element.name.local_name} in \{context.part}",

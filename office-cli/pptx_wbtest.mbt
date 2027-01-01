@@ -1,6 +1,6 @@
 ///|
-/// Synthetic text-only deck, generated from rectangles and plain DrawingML.
-fn cli_slide_probe() -> Bytes raise {
+/// Synthetic deck with an optional extra object on the second slide.
+fn cli_slide_probe(extra~ : String = "") -> Bytes raise {
   let archive = @zip.Archive::Archive()
   archive.insert(
     "[Content_Types].xml",
@@ -35,7 +35,9 @@ fn cli_slide_probe() -> Bytes raise {
   archive.insert(
     "ppt/slides/slide2.xml",
     @utf8.encode(
-      "<p:sld xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><p:cSld><p:bg><p:bgPr><a:solidFill><a:srgbClr val=\"F1F5F9\"/></a:solidFill></p:bgPr></p:bg><p:spTree><p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/><a:chOff x=\"0\" y=\"0\"/><a:chExt cx=\"0\" cy=\"0\"/></a:xfrm></p:grpSpPr><p:sp><p:nvSpPr><p:cNvPr id=\"2\" name=\"Text 2\"/><p:cNvSpPr txBox=\"1\"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"571500\" y=\"571500\"/><a:ext cx=\"7874000\" cy=\"889000\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr><p:txBody><a:bodyPr lIns=\"0\" rIns=\"0\" tIns=\"0\" bIns=\"0\"/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\" sz=\"3200\"><a:solidFill><a:srgbClr val=\"142F55\"/></a:solidFill><a:latin typeface=\"Arial\"/></a:rPr><a:t>Second slide 中文</a:t></a:r></a:p></p:txBody></p:sp><p:sp><p:nvSpPr><p:cNvPr id=\"3\" name=\"Text 3\"/><p:cNvSpPr txBox=\"1\"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"571500\" y=\"1651000\"/><a:ext cx=\"7747000\" cy=\"762000\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr><p:txBody><a:bodyPr lIns=\"0\" rIns=\"0\" tIns=\"0\" bIns=\"0\"/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\" sz=\"2000\"><a:solidFill><a:srgbClr val=\"142F55\"/></a:solidFill><a:latin typeface=\"Arial\"/></a:rPr><a:t>Search, zoom and page navigation</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>",
+      "<p:sld xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><p:cSld><p:bg><p:bgPr><a:solidFill><a:srgbClr val=\"F1F5F9\"/></a:solidFill></p:bgPr></p:bg><p:spTree><p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/><a:chOff x=\"0\" y=\"0\"/><a:chExt cx=\"0\" cy=\"0\"/></a:xfrm></p:grpSpPr><p:sp><p:nvSpPr><p:cNvPr id=\"2\" name=\"Text 2\"/><p:cNvSpPr txBox=\"1\"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"571500\" y=\"571500\"/><a:ext cx=\"7874000\" cy=\"889000\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr><p:txBody><a:bodyPr lIns=\"0\" rIns=\"0\" tIns=\"0\" bIns=\"0\"/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\" sz=\"3200\"><a:solidFill><a:srgbClr val=\"142F55\"/></a:solidFill><a:latin typeface=\"Arial\"/></a:rPr><a:t>Second slide 中文</a:t></a:r></a:p></p:txBody></p:sp><p:sp><p:nvSpPr><p:cNvPr id=\"3\" name=\"Text 3\"/><p:cNvSpPr txBox=\"1\"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"571500\" y=\"1651000\"/><a:ext cx=\"7747000\" cy=\"762000\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr><p:txBody><a:bodyPr lIns=\"0\" rIns=\"0\" tIns=\"0\" bIns=\"0\"/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\" sz=\"2000\"><a:solidFill><a:srgbClr val=\"142F55\"/></a:solidFill><a:latin typeface=\"Arial\"/></a:rPr><a:t>Search, zoom and page navigation</a:t></a:r></a:p></p:txBody></p:sp>" +
+      extra +
+      "</p:spTree></p:cSld></p:sld>",
     ),
   )
   @zip.write(archive)
@@ -110,5 +112,92 @@ async test "a Word package renamed to PPTX is rejected before producing slides" 
       _ => fail("renamed DOCX was rendered as a presentation")
     }
     assert_eq(@afs.read_binary(path), bytes)
+  }
+}
+
+///|
+test "PPTX offline font retains all CJK outlines shared by regular, bold and italic" {
+  let model = @pagelayout.PageModel::new()
+  let family = "Noto Sans SC"
+  for
+    (text, bold, italic) in [
+      ("中", false, false),
+      ("語", true, false),
+      ("測", false, true),
+    ] {
+    let font = model.add_font({ family, bold, italic, })
+    model.pages.push({
+      width_pt: 100,
+      height_pt: 100,
+      items: [
+        Text({
+          font,
+          text,
+          size_pt: 12,
+          advances_pt: [12],
+          x_pt: 10,
+          baseline_pt: 22,
+          color: @pagelayout.black,
+        }),
+      ],
+    })
+  }
+  let catalog = pptx_offline_fonts(model, @layout_fonts.FontRegistry::new())
+  let expected = @fontoutlines.browser_sfnt(family, codepoints=[
+    '中'.to_int(),
+    '語'.to_int(),
+    '測'.to_int(),
+  ])
+  assert_true(expected is Some(_))
+  for font in model.fonts {
+    guard catalog.registered_face(family, bold=font.bold, italic=font.italic)
+      is Some(face) else {
+      fail("missing embedded CJK face")
+    }
+    assert_true(face.sfnt == expected)
+  }
+}
+
+///|
+async test "PPTX HTML counts placeholders and omitted pictures while PDF and SVG layout stays strict" {
+  let extra =
+    #|<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="9" name="Chart"/>
+    #|<p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm>
+    #|<a:off x="0" y="0"/><a:ext cx="1270000" cy="1270000"/></p:xfrm>
+    #|<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart">
+    #|<c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="missing"/>
+    #|</a:graphicData></a:graphic></p:graphicFrame>
+    #|<p:pic><p:nvPicPr><p:cNvPr id="10" name="Missing"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr>
+    #|<p:blipFill><a:blip r:embed="rPic"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr/></p:pic>
+  @async.with_task_group() <| group => {
+    let directory = @afs.tmpdir(prefix="office-pptx-frames-")
+    group.add_defer() <| () => {
+      @async.protect_from_cancel(() => @afs.remove(directory, recursive=true))
+    }
+    let path = write_probe_package(
+      directory,
+      "frames.pptx",
+      cli_slide_probe(extra~),
+    )
+    let source = read_office_package(path, presentation_render=true)
+    let matches = preview_command().parse(argv=[
+      path,
+      "--output",
+      directory + "/frames.html",
+    ])
+    let (html, stats) = office_preview_render_pptx(source, matches)
+    assert_eq(stats.charts_placeholder, 1)
+    assert_eq(stats.charts_rendered, 0)
+    assert_eq(stats.images_omitted, 1)
+    assert_eq(stats.slides_rendered, Some(2))
+    assert_true(html.contains(">Chart</text>"))
+    assert_true(html.contains("placeholder for chart"))
+    assert_true(stats.warnings.any(w => w.contains("picture has no position")))
+    try office_pptx_layout(source, matches) catch {
+      CliFailure(error) => assert_eq(error.code, "office.pptx.render_failed")
+      error => raise error
+    } noraise {
+      _ => fail("strict export must not draw a chart placeholder")
+    }
   }
 }

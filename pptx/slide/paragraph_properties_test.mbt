@@ -459,3 +459,20 @@ test "pPr hundredth-point spacing survives serialization" {
     content="Some(Points(Pt(1.13)))",
   )
 }
+
+///|
+test "pPr: right margin alone round-trips including an explicit zero" {
+  for
+    (source, expected) in [
+      ("", None),
+      ("<a:pPr marR=\"0\"/>", Some(@units.Emu::Emu(0L))),
+      ("<a:pPr marR=\"457200\"/>", Some(Emu(457200L))),
+    ] {
+    let slide = @slide.Slide::parse(slide_with_ppr(source))
+    assert_eq(ppr_of(slide).margin_right, expected)
+    assert_eq(
+      ppr_of(@slide.Slide::parse(slide.serialize())).margin_right,
+      expected,
+    )
+  }
+}

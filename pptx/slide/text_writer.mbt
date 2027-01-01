@@ -207,6 +207,7 @@ fn needs_p_pr(p : ParagraphProperties) -> Bool {
   p.level != 0 ||
   p.alignment is Some(_) ||
   p.margin_left is Some(_) ||
+  p.margin_right is Some(_) ||
   p.indent is Some(_) ||
   p.line_spacing is Some(_) ||
   p.space_before is Some(_) ||
@@ -232,6 +233,10 @@ fn write_paragraph_props_with_wrapper(
   }
   match p.margin_left {
     Some(Emu(n)) => w.attribute(@xml.QName::unqualified("marL"), n.to_string())
+    None => ()
+  }
+  match p.margin_right {
+    Some(Emu(n)) => w.attribute(@xml.QName::unqualified("marR"), n.to_string())
     None => ()
   }
   match p.indent {

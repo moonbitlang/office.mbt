@@ -101,11 +101,13 @@ test "write_color: every modeled transform variant" {
     "<a:shade val=\"20000\"/>" +
     "<a:satMod val=\"30000\"/>" +
     "<a:lumMod val=\"40000\"/>" +
+    "<a:lumOff val=\"-15000\"/>" +
     "<a:alpha val=\"50000\"/>" +
     "</a:schemeClr>"
   let c0 = parse_inner_color(xml)
   let c1 = roundtrip_color(xml)
   debug_inspect(c0 == c1, content="true")
+  assert_true(c1.transforms[4] is LumOff(Percentage(-15.0)))
 }
 
 ///|

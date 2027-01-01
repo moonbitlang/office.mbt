@@ -213,6 +213,7 @@ fn parse_paragraph_properties(
   let level = parse_int_attr_default(attrs, "lvl", 0)
   let alignment = parse_enum_attr(attrs, "algn", TextAlignment::from_xml)
   let margin_left = parse_emu_attr(attrs, "marL")
+  let margin_right = parse_emu_attr(attrs, "marR")
   let indent = parse_emu_attr(attrs, "indent")
   let rtl = @oxml.bool_attr_opt(attrs, "rtl")
   let mut line_spacing : TextSpacing? = None
@@ -314,6 +315,7 @@ fn parse_paragraph_properties(
     level,
     alignment,
     margin_left,
+    margin_right,
     indent,
     line_spacing,
     space_before,

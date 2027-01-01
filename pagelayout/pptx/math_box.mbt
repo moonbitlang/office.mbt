@@ -89,15 +89,25 @@ fn math_glyphs(
   context : SlideContext,
   style : MathStyle,
   text : String,
+  display_integral~ : Bool = false,
 ) -> MathBox raise {
   let box = MathBox::empty()
   let properties = style.properties.with_font_size(Pt(style.em()))
-  let gap = match text {
-    "=" | "≈" | "≠" | "≥" | "≤" | "<" | ">" => style.em() * 0.2
+  // The exporter may include a trailing space in a relation run ("= ").
+  // Keep authored spaces and apply relation spacing to the operator itself.
+  let gap = match text.trim().to_owned() {
+    "=" | "≈" | "≠" | "≥" | "≤" | "<" | ">" | "∈" | "∉" =>
+      style.em() * 5 / 18
+    "+" | "×" | "÷" | "±" => style.em() * 4 / 18
     _ => 0.0
   }
   box.width = gap
-  for run in measure_runs(context, properties, text, math=true) {
+  let role : TextRole = if display_integral {
+    DisplayIntegral
+  } else {
+    Equation
+  }
+  for run in measure_runs(context, properties, text, role~) {
     let face = run.style.face
     let size = run.style.size
     box.pieces.push((box.width, 0, Glyphs(run)))
@@ -130,6 +140,7 @@ fn math_scripts(
   em : Double,
   stacked~ : Bool = false,
   upper_shift~ : Double = 0.0,
+  lower_shift~ : Double = 0.0,
 ) -> MathBox {
   let result = MathBox::empty()
   if stacked {
@@ -156,8 +167,11 @@ fn math_scripts(
     } else {
       0.0
     }
-    result.place(lower, x, drop + extra)
+    result.place(lower, x - lower_shift, drop + extra)
     result.place(upper, x + upper_shift, -rise - extra)
+    if !lower.pieces.is_empty() || !upper.pieces.is_empty() {
+      result.width += 0.04 * em
+    }
   }
   result
 }

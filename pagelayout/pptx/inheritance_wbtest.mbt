@@ -117,3 +117,63 @@ test "background, master artwork and layout artwork retain their paint order" {
     content="[\"#0000ff\", \"#00ff00\"]",
   )
 }
+
+///|
+test "picture placeholder inherits only geometry from its matching layout slot" {
+  let template = source_shape("", fill="<a:ln w=\"25400\"/>").replace(
+    old="<p:nvPr/>",
+    new="<p:nvPr><p:ph type=\"pic\" idx=\"3\"/></p:nvPr>",
+  )
+  let layout = parse_root(@utf8.encode(source_slide(template)).to_fixedarray())
+  fn picture(index : Int32, own : String) -> @slide.Picture raise {
+    let shape =
+      $|<p:pic><p:nvPicPr><p:cNvPr id="7" name="image"/><p:cNvPicPr/>
+      $|<p:nvPr><p:ph idx="\{index}"/></p:nvPr></p:nvPicPr>
+      $|<p:blipFill><a:blip xmlns:r="\{@oxml.office_relationships_ns}" r:embed="rImg"/></p:blipFill>
+      $|<p:spPr>\{own}<a:prstGeom prst="ellipse"><a:avLst/></a:prstGeom></p:spPr></p:pic>
+    let root = parse_root(@utf8.encode(source_slide(shape)).to_fixedarray())
+    guard resolved_slide(root, Some(layout), None, None).shapes
+      is [Picture(pic)] else {
+      fail("missing picture")
+    }
+    pic
+  }
+  let inherited = picture(3, "")
+  assert_eq(inherited.transform.unwrap().extent.cx, Emu(1270000L))
+  assert_true(inherited.geometry is Some(Preset(Ellipse, _)))
+  assert_true(inherited.stroke is None)
+  let own = picture(3, "<a:xfrm><a:ext cx=\"25400\" cy=\"12700\"/></a:xfrm>")
+  assert_eq(own.transform.unwrap().extent.cx, Emu(25400L))
+  assert_true(picture(4, "").transform is None)
+}
+
+///|
+test "positionless table and chart frames can use a shape placeholder" {
+  let template = source_shape("").replace(
+    old="<p:nvPr/>",
+    new="<p:nvPr><p:ph type=\"obj\" idx=\"5\"/></p:nvPr>",
+  )
+  let layout = parse_root(@utf8.encode(source_slide(template)).to_fixedarray())
+  let xfrm =
+    #|<p:xfrm><a:off x="0" y="0"/><a:ext cx="1270000" cy="1270000"/></p:xfrm>
+  let table = table_frame(4)
+    .replace(old=xfrm, new="")
+    .replace(old="<p:nvPr/>", new="<p:nvPr><p:ph idx=\"5\"/></p:nvPr>")
+  let chart = test_frame(
+      5,
+      @oxml.graphic_data_chart_uri,
+      "<c:chart xmlns:c=\"\{@oxml.chart_ns}\" xmlns:r=\"\{@oxml.office_relationships_ns}\" r:id=\"r1\"/>",
+    )
+    .replace(old="<p:nvPr/>", new="<p:nvPr><p:ph idx=\"5\"/></p:nvPr>")
+    .replace(old=xfrm, new="<p:xfrm><a:off x=\"12700\" y=\"25400\"/></p:xfrm>")
+  let root = parse_root(
+    @utf8.encode(source_slide(table + chart)).to_fixedarray(),
+  )
+  let slide = resolved_slide(root, Some(layout), None, None)
+  guard slide.shapes is [GraphicFrame(a), GraphicFrame(b)] else {
+    fail("frames missing")
+  }
+  assert_eq(a.transform.unwrap().extent.cx, Emu(1270000L))
+  assert_eq(b.transform.unwrap().extent.cy, Emu(1270000L))
+  assert_eq(b.transform.unwrap().offset.x, Emu(12700L))
+}

@@ -215,6 +215,66 @@ fn resolved_body(
 }
 
 ///|
+/// Resolve each cell's own paragraph and list defaults before parsing.
+/// Table styles sit below these values. Parent shape placeholders do not
+/// supply individual cell properties.
+fn resolved_frame(
+  frame : @xml.XmlElement,
+  parents : Array[@xml.XmlElement],
+) -> @xml.XmlElement raise {
+  let path : ReadOnlyArray[String] = [
+    "graphic", "graphicData", "tbl", "tr", "tc", "txBody",
+  ]
+  fn descend(
+    element : @xml.XmlElement,
+    index : Int32,
+  ) -> @xml.XmlElement raise {
+    if index == path.length() {
+      return resolved_body(element, [], [])
+    }
+    let children = element.children.map(node => {
+      match node {
+        Element(child) if child.name.uri == @oxml.drawing_ns &&
+          child.name.local_name == path[index] =>
+          @xml.XmlNode::Element(descend(child, index + 1))
+        _ => node
+      }
+    })
+    { ..element, children, }
+  }
+  let frame = descend(frame, 0)
+  // A frame uses p:xfrm directly. Its matching placeholder can be an
+  // ordinary shape, which stores the same transform under p:spPr.
+  let mut inherited = None
+  for parent in parents {
+    if child(child(parent, "spPr").unwrap_or(parent), "xfrm") is Some(xfrm) {
+      inherited = Some(merge_properties(inherited, xfrm))
+    }
+  }
+  guard inherited is Some(base) else { return frame }
+  let children : Array[@xml.XmlNode] = []
+  let mut placed = false
+  for node in frame.children {
+    if node is Element(el) && el.name.local_name == "xfrm" {
+      children.push(Element(merge_properties(Some(base), el)))
+      placed = true
+    } else {
+      if !placed && node is Element(el) && el.name.local_name == "graphic" {
+        children.push(
+          Element({
+            ..base,
+            name: @xml.QName::new(@oxml.presentation_ns, "xfrm"),
+          }),
+        )
+        placed = true
+      }
+      children.push(node)
+    }
+  }
+  { ..frame, children, }
+}
+
+///|
 fn resolved_shape(
   shape : @xml.XmlElement,
   layout : @xml.XmlElement?,
@@ -228,6 +288,9 @@ fn resolved_shape(
     master=true,
   )
   let parents = [master_shape, layout_shape].filter_map(value => value)
+  if shape.name.local_name == "graphicFrame" {
+    return resolved_frame(shape, parents)
+  }
   let styles : Array[@xml.XmlElement] = []
   if defaults is Some(style) {
     styles.push(style)
@@ -264,7 +327,19 @@ fn resolved_shape(
   let mut shape_properties = None
   for parent in parents {
     if child(parent, "spPr") is Some(properties) {
-      shape_properties = Some(merge_properties(shape_properties, properties))
+      // Picture placeholders use the layout's position but supply their
+      // own crop, shape geometry, fill and effects.
+      let inherited = if shape.name.local_name == "pic" {
+        {
+          ..properties,
+          children: properties.children.filter(node => {
+            node is Element(element) && element.name.local_name == "xfrm"
+          }),
+        }
+      } else {
+        properties
+      }
+      shape_properties = Some(merge_properties(shape_properties, inherited))
     }
   }
   let children : Array[@xml.XmlNode] = []
@@ -284,9 +359,13 @@ fn resolved_shape(
             ),
           ),
         )
-      Element(element) if element.name.local_name == "grpSp" ||
-        element.name.local_name == "sp" =>
-        children.push(Element(resolved_shape(element, None, master, defaults)))
+      Element(element) if element.name.local_name == "graphicFrame" ||
+        element.name.local_name == "grpSp" ||
+        element.name.local_name == "sp" ||
+        element.name.local_name == "pic" =>
+        children.push(
+          Element(resolved_shape(element, layout, master, defaults)),
+        )
       _ => children.push(node)
     }
   }
@@ -318,7 +397,9 @@ fn resolved_slide(
       let shapes : Array[@xml.XmlNode] = []
       for node in tree.children {
         match node {
-          Element(shape) if shape.name.local_name == "sp" ||
+          Element(shape) if shape.name.local_name == "graphicFrame" ||
+            shape.name.local_name == "sp" ||
+            shape.name.local_name == "pic" ||
             shape.name.local_name == "grpSp" =>
             shapes.push(
               Element(resolved_shape(shape, layout, master, defaults)),

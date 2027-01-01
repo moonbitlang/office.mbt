@@ -590,6 +590,7 @@ pub(all) struct ParagraphProperties {
   level : Int32
   alignment : TextAlignment?
   margin_left : @units.Emu?
+  margin_right : @units.Emu?
   indent : @units.Emu?
   line_spacing : TextSpacing?
   space_before : TextSpacing?
