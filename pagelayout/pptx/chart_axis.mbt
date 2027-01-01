@@ -212,6 +212,13 @@ fn PlotScale::minor_ticks(
 }
 
 ///|
+/// Distance from the value axis to the adjacent label edge, in points.
+/// Keep the outer frame calculation and both label anchors in sync.
+fn axis_label_gap(size : Double) -> Double {
+  size * 0.928
+}
+
+///|
 fn chart_axes(
   context : SlideContext,
   ops : Array[@pagelayout.GraphicOp],
@@ -238,11 +245,11 @@ fn chart_axes(
     let (px, py) = box.position(x, y)
     axis_tick(lines, px, py, dir, 0, s, spec.major_tick_mark)
     if spec.tick_lbl_pos != Some(NoLbl) {
-      vector_label(
+      chart_caption(
         context,
         ops,
         tick_text(tick),
-        px + dir * s * 0.92,
+        px + dir * axis_label_gap(s),
         py + s * (if box.view is Some(_) { 0.39 } else { 0.31 }),
         s,
         @pagelayout.black,
@@ -293,7 +300,7 @@ fn chart_categories(
         let x = box.left + axis.unit(t) * box.width
         tick(x, false)
         if labels {
-          vector_label(
+          chart_caption(
             context,
             ops,
             tick_text(t),
@@ -320,7 +327,7 @@ fn chart_categories(
         tick(centre, true)
         if labels && i % stride == 0 {
           let (px, py) = box.position(centre, y)
-          vector_label(
+          chart_caption(
             context,
             ops,
             category,

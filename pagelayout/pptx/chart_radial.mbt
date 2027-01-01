@@ -176,7 +176,7 @@ fn draw_radar(
   let mut widest = 0.0
   if show_categories {
     for category in categories {
-      let label = measure_label(context, category, size)
+      let label = measure_label(context, category, size, layout=ChartCaption)
       names.push(label)
       widest = @cmp.maximum(widest, label.width)
     }
@@ -256,7 +256,7 @@ fn draw_radar(
         tick(v, false)
         if i == 0 && values_axis.tick_lbl_pos != Some(NoLbl) {
           let (px, py) = project(i, radius * axis.unit(v))
-          vector_label(
+          chart_caption(
             context,
             ops,
             tick_text(v),
@@ -278,7 +278,7 @@ fn draw_radar(
       let centred = (tx - cx).abs() < 0.001
       let anchor = if centred { 0.5 } else if tx > cx { 0.0 } else { 1.0 }
       let baseline = if centred && ty < cy {
-        ty - size * 0.4
+        ty - size * 0.38
       } else if centred {
         ty + size
       } else {

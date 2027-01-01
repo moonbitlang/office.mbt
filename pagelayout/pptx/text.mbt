@@ -1172,6 +1172,7 @@ fn measure_runs(
   text : String,
   role~ : TextRole = Ordinary,
   kern~ : Bool = false,
+  fractional~ : Bool = false,
 ) -> Array[MeasuredRun] raise {
   let runs : Array[MeasuredRun] = []
   let mut active_style : TextStyle? = None
@@ -1244,7 +1245,13 @@ fn measure_runs(
     } else {
       raw_advance
     }
-    active_advances.push(pptx_advance(measured))
+    active_advances.push(
+      if fractional {
+        measured
+      } else {
+        pptx_advance(measured)
+      },
+    )
     if code > 0xffff {
       active_advances.push(0.0)
     }

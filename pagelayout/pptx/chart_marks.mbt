@@ -129,7 +129,7 @@ fn chart_label(
   }
   guard !parts.is_empty() else { return }
   let text = parts.join(labels.separator.unwrap_or(", "))
-  let label = measure_label(context, text, size)
+  let label = measure_label(context, text, size, layout=ChartValue)
   let by = match labels.d_lbl_pos {
     Some(DLblTop | DLblOutEnd) => y - size * 0.5
     Some(DLblBottom | DLblInEnd) => y + size * 1.5
@@ -137,7 +137,7 @@ fn chart_label(
   }
   let key = labels.show_legend_key.unwrap_or(true)
   let key_width = size * (if plot.kind is Line(..) { 1.92 } else { 0.55 })
-  let reserve = if key { key_width + size * 0.82 } else { 0.0 }
+  let reserve = if key { (key_width + size * 0.82).round() } else { 0.0 }
   let max_width = @cmp.maximum(size, width - reserve)
   let left = x + (reserve - @cmp.minimum(label.width, max_width)) / 2
   if key {

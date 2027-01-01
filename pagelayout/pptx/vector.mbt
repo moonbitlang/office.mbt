@@ -63,8 +63,16 @@ priv struct VectorLabel {
 }
 
 ///|
-/// Use the same advances for layout of the surrounding symbol and for
-/// drawing the label. Byte or character counts fail for proportional text.
+priv enum LabelLayout {
+  DrawingLabel
+  ChartCaption
+  ChartValue
+}
+
+///|
+/// Measure chart padding and anchors with the full font advances. Axis,
+/// legend and title glyphs snap their cumulative origins to whole points
+/// relative to the anchor. Individual data labels keep fractional origins.
 fn measure_label(
   context : SlideContext,
   text : String,
@@ -74,6 +82,7 @@ fn measure_label(
   bold~ : Bool = false,
   outline? : @oxml.Stroke,
   kern~ : Bool = false,
+  layout~ : LabelLayout = DrawingLabel,
 ) -> VectorLabel raise {
   let props = @slide.RunProperties::default()
     .with_font(family)
@@ -89,11 +98,16 @@ fn measure_label(
     },
     text,
     kern~,
+    fractional=!(layout is DrawingLabel),
   )
   let mut width = 0.0
   for run in runs {
-    for advance in run.advances {
-      width += advance
+    for i, advance in run.advances {
+      let end = width + advance
+      if layout is ChartCaption {
+        run.advances[i] = end.round() - width.round()
+      }
+      width = end
     }
   }
   { runs, width, }
@@ -139,7 +153,7 @@ fn VectorLabel::draw(
 }
 
 ///|
-fn vector_label(
+fn chart_caption(
   context : SlideContext,
   ops : Array[@pagelayout.GraphicOp],
   text : String,
@@ -155,7 +169,7 @@ fn vector_label(
   if text == "" {
     return
   }
-  measure_label(context, text, size, ink~, family~, bold~).draw(
+  measure_label(context, text, size, ink~, family~, bold~, layout=ChartCaption).draw(
     context,
     ops,
     x,

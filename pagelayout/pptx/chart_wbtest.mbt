@@ -531,3 +531,42 @@ test "line keys follow the marker setting and keep the line at either side" {
     }
   }
 }
+
+///|
+test "chart captions snap cumulative origins but data labels keep fractional widths" {
+  let plot = chart_sample("barChart", "<c:barDir val=\"col\"/>", label=true)
+  let decorations =
+    #|<c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>Totals</a:t></a:r></a:p></c:rich></c:tx></c:title>
+    #|<c:legend><c:legendPos val="b"/></c:legend>
+  let ops = chart_ops(plot + sample_chart_axes(), view=decorations)
+  let runs = ops.filter_map(op => {
+    match op {
+      Text(run) => Some(run)
+      _ => None
+    }
+  })
+  guard runs.iter().find_first(r => r.text == "Series0") is Some(key) &&
+    runs.iter().find_first(r => r.text == "Series0, Jan, 1") is Some(label) else {
+    fail("missing chart labels")
+  }
+  let mut width = 0.0
+  let mut snapped = 0.0
+  for i, a in key.advances_pt {
+    width += label.advances_pt[i]
+    snapped += a
+    assert_eq(snapped, width.round())
+  }
+  assert_true((width - snapped).abs() > 0.001)
+  let mut baseline = 0.0
+  for op in ops {
+    if op is Transform(matrix) {
+      baseline = matrix.f
+    }
+    if op is Text(run) && run.text == "Totals" {
+      let unit = 100.0 / 16.0
+      assert_true((baseline - unit * 1.11 - 0.75 * run.size_pt).abs() < 1.0e-6)
+      return
+    }
+  }
+  fail("missing chart title")
+}

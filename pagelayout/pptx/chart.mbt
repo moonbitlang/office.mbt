@@ -41,7 +41,8 @@ fn draw_chart(
       { legend_pos: None | Some(LegendRight | LegendTopRight | LegendLeft), .. },
     )
   let top = key is Some({ legend_pos: Some(LegendTop), .. })
-  let inset = size * 1.11
+  let inset = size * 1.1
+  let vertical_inset = size * 1.11
   // With no explicit layout, Office overlays an auto-positioned title and
   // key on the plot's outer margins.
   let reserve = if side { frame.width * 0.22 } else { 0.0 }
@@ -58,9 +59,9 @@ fn draw_chart(
   let outer = PlotBox::{
     view: None,
     left: left + inset,
-    top: inset + (if top { key_space } else { 0.0 }),
+    top: vertical_inset + (if top { key_space } else { 0.0 }),
     width: frame.width - 2 * inset - reserve,
-    height: frame.height - 2 * inset - key_space,
+    height: frame.height - 2 * vertical_inset - key_space,
     size,
   }
   let plot = plots[0]
@@ -137,10 +138,12 @@ fn draw_chart(
         for tick in scales[id].ticks() {
           width = @cmp.maximum(
             width,
-            measure_label(context, tick_text(tick), size).width,
+            measure_label(context, tick_text(tick), size, layout=ChartCaption).width,
           )
         }
-        let margin = size * 0.46 + width
+        // Labels begin 0.65 em from the frame edge. The free side keeps
+        // the full inset, including when only the left axis is visible.
+        let margin = size * 0.65 + width + axis_label_gap(size) - inset
         if axes[id].ax_pos == Some(Right) {
           r = margin
         } else {
@@ -154,7 +157,8 @@ fn draw_chart(
         let end = if x_axis.reversed { x_axis.low } else { x_axis.high }
         r = @cmp.maximum(
           r,
-          measure_label(context, tick_text(end), size).width / 2,
+          measure_label(context, tick_text(end), size, layout=ChartCaption).width /
+          2,
         )
       }
       // A projected frame reserves half a line above and below the
@@ -220,13 +224,14 @@ fn draw_chart(
     }
   }
   if !title.is_empty() && body.auto_title_deleted != Some(true) {
-    vector_label(
+    let title_size = size * 1.8
+    chart_caption(
       context,
       ops,
       title,
       outer.left + outer.width / 2,
-      outer.top + size * 1.25,
-      size * 1.8,
+      outer.top + title_size * 0.75,
+      title_size,
       @pagelayout.black,
       anchor=0.5,
       family="Arial",
@@ -254,12 +259,17 @@ fn draw_legend(
   for plot in plots {
     if plot.kind is (Pie(..) | SplitPie(..)) {
       for i, name in plot.series[0].categories {
-        let label = measure_label(context, name, size)
+        let label = measure_label(context, name, size, layout=ChartCaption)
         entries.push((label, chart_color(context, i), plot.kind, i))
       }
     } else {
       for series in plot.series {
-        let label = measure_label(context, series.label, size)
+        let label = measure_label(
+          context,
+          series.label,
+          size,
+          layout=ChartCaption,
+        )
         entries.push((label, series.color, plot.kind, series.order))
       }
     }
