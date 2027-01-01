@@ -87,4 +87,36 @@ test "narrow fallback variables keep their bearings across math run boundaries" 
   let split = positions("e</m:t></m:r><m:r><m:t>r</m:t></m:r><m:r><m:t>t")
   assert_eq(split.length(), 3)
   assert_eq(positions("ert"), split)
+  let spaced = positions("1&#x2009;2")
+  assert_eq(spaced.length(), 3)
+  assert_eq(spaced[2] - spaced[1], 3.0)
+  assert_eq(
+    spaced,
+    positions("1</m:t></m:r><m:r><m:t>&#x2009;</m:t></m:r><m:r><m:t>2"),
+  )
+}
+
+///|
+test "registered italic correction is independent of OMML formatting boundaries" {
+  let fonts = @fonts.FontRegistry::new()
+  fonts.register("Cambria Math", @testfonts.probe_math_ttf()) |> ignore
+  fn advances(content : String) -> Array[Double] raise {
+    let math =
+      $|<m:oMath><m:r><m:t>\{content}</m:t></m:r></m:oMath>
+    let end_properties =
+      #|<a:endParaRPr sz="2000" i="1"><a:latin typeface="Cambria Math"/></a:endParaRPr>
+    let layout = layout_presentation(
+      equation_deck(math, end_properties~),
+      fonts~,
+    )
+    let widths = []
+    for run in text_runs(layout.model, 0) {
+      widths.append(run.advances_pt)
+    }
+    widths
+  }
+  // The synthetic mathematical italic A has a 50/1000 em correction.
+  let split = advances("A</m:t></m:r><m:r><m:t>A")
+  assert_eq(split, [14.0, 14.0])
+  assert_eq(advances("AA"), split)
 }

@@ -189,6 +189,47 @@ fn math_text_advances(run : MeasuredRun, script~ : Bool) -> Unit {
 }
 
 ///|
+/// OMML formatting boundaries do not change a variable's right bearing
+/// or the width of a thin space. Store the advance on the first UTF-16
+/// unit of each scalar, matching measure_runs.
+fn math_spacing(context : SlideContext, run : MeasuredRun) -> Unit {
+  let face = run.style.face
+  let size = run.style.size
+  let registered = run.style.math_role != Ordinary
+  let bundled = face.family is (MathSymbols | MathScript)
+  if !bundled && !registered {
+    return
+  }
+  let mut i = 0
+  for ch in run.text {
+    let cp = ch.to_int()
+    if ch == '\u2009' {
+      // Three math units, or a sixth of the surrounding em.
+      run.advances[i] = if registered {
+        pptx_advance(size / 6)
+      } else {
+        size / 6
+      }
+    } else if run.style.math_role is (DisplayIntegral | EquationFence(_)) {
+      run.advances[i] = face.advance_pt(cp, size)
+    } else if bundled && face.italic {
+      let target = size * 10 / 18
+      let limit = if face.family == MathScript { size / 18 } else { size / 12 }
+      run.advances[i] += @cmp.maximum(
+        0.0,
+        @cmp.minimum(target - run.advances[i], limit),
+      )
+    } else if registered &&
+      face.italic &&
+      context.fonts.cambria is Some(info) &&
+      face.glyph_id(cp) is Some(id) {
+      run.advances[i] += info.italic_correction(id, size)
+    }
+    i += if cp > 0xffff { 2 } else { 1 }
+  }
+}
+
+///|
 fn math_glyphs(
   context : SlideContext,
   style : MathStyle,
@@ -223,37 +264,7 @@ fn math_glyphs(
       properties.latin is Some({ typeface: "Cambria Math", .. }) {
       math_text_advances(run, script=style.script_depth != 0)
     }
-    let registered = run.style.math_role != Ordinary
-    let bundled = face.family is (MathSymbols | MathScript)
-    if bundled && face.italic {
-      // Apply the same right bearing to adjacent variables whether the
-      // exporter grouped them in one m:r or split them across runs.
-      let target = size * 10 / 18
-      let limit = if face.family == MathScript { size / 18 } else { size / 12 }
-      for i, advance in run.advances {
-        run.advances[i] += @cmp.maximum(
-          0.0,
-          @cmp.minimum(target - advance, limit),
-        )
-      }
-    } else if (bundled || registered) && run.advances.length() == 1 {
-      if run.text == "\u2009" {
-        // A thin math space is 3 mu (one sixth of the surrounding em).
-        run.advances[0] = if registered {
-          pptx_advance(size / 6)
-        } else {
-          size / 6
-        }
-      } else if run.style.math_role is (DisplayIntegral | EquationFence(_)) {
-        // The displayed operator or fence uses its full variant advance.
-        run.advances[0] = face.advance_pt(run.text[0].to_int(), size)
-      } else if registered &&
-        face.italic &&
-        context.fonts.cambria is Some(info) &&
-        face.glyph_id(run.text[0].to_int()) is Some(id) {
-        run.advances[0] += info.italic_correction(id, size)
-      }
-    }
+    math_spacing(context, run)
     box.pieces.push((box.width, 0, Glyphs(run)))
     // Cambria's hhea covers ordinary text only. The display cut must
     // reserve the hooks, and script boxes use the typographic metrics.
