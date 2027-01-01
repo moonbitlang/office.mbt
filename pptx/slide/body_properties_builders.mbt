@@ -65,6 +65,15 @@ pub fn BodyProperties::with_anchor(
 }
 
 ///|
+/// Use the compatible line-spacing calculation for this frame.
+pub fn BodyProperties::with_compatible_line_spacing(
+  self : BodyProperties,
+  value : Bool,
+) -> BodyProperties {
+  { ..self, compatible_line_spacing: Some(value), }
+}
+
+///|
 /// Return a copy with the autofit behaviour (`<a:noAutofit/>`,
 /// `<a:normAutofit/>` or `<a:spAutoFit/>`).
 pub fn BodyProperties::with_auto_fit(

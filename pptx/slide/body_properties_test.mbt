@@ -273,3 +273,28 @@ test "BodyProperties::with_insets keeps omitted sides" {
     ),
   )
 }
+
+///|
+test "compatible line spacing preserves absent, disabled and enabled states" {
+  for
+    (attr, expected) in [
+      ("", None),
+      (" compatLnSpc=\"0\"", Some(false)),
+      (" compatLnSpc=\"true\"", Some(true)),
+    ] {
+    let slide = @slide.Slide::parse(
+      slide_with_txbody_inner("<a:bodyPr" + attr + "/><a:p/>"),
+    )
+    let properties = txbody_of(slide).body_properties.unwrap()
+    assert_eq(properties.compatible_line_spacing, expected)
+    let parsed = @slide.Slide::parse(slide.serialize())
+    let back = txbody_of(parsed).body_properties.unwrap()
+    assert_eq(back.compatible_line_spacing, expected)
+    if expected is Some(value) {
+      assert_true(
+        properties ==
+        @slide.BodyProperties::default().with_compatible_line_spacing(value),
+      )
+    }
+  }
+}

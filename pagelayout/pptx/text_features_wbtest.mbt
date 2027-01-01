@@ -264,3 +264,28 @@ test "a Calibri superscript sits on the original em and uses a two-thirds script
   assert_eq(runs[0].width_pt(), 7.375)
   assert_eq(runs[1].size_pt, 10)
 }
+
+///|
+test "compatible spacing keeps an em grid across blank, CJK and Gothic lines" {
+  let body =
+    #|<p:txBody><a:bodyPr tIns="0" wrap="none" compatLnSpc="1"/>
+    #|<a:lstStyle><a:defPPr><a:defRPr sz="1100"><a:latin typeface="Calibri"/></a:defRPr></a:defPPr></a:lstStyle>
+    #|<a:p><a:r><a:rPr sz="1000"><a:latin typeface="Arial"/></a:rPr><a:t>A</a:t></a:r></a:p>
+    #|<a:p><a:endParaRPr sz="1000"><a:latin typeface="Arial"/></a:endParaRPr></a:p>
+    #|<a:p><a:r><a:t>B</a:t></a:r></a:p>
+    #|<a:p><a:r><a:t>中</a:t></a:r></a:p>
+    #|<a:p><a:r><a:rPr sz="1000"><a:latin typeface="Arial"/></a:rPr><a:t>𐌲</a:t></a:r></a:p>
+    #|<a:p><a:r><a:t>C</a:t></a:r></a:p></p:txBody>
+  let runs = text_runs(text_feature_slide(body).model, 0)
+  assert_eq(runs.map(r => r.baseline_pt), [10.0, 34.0, 48.0, 60.0, 73.0])
+  let ordinary = body.replace(old=" compatLnSpc=\"1\"", new="")
+  let disabled = body.replace(old="compatLnSpc=\"1\"", new="compatLnSpc=\"0\"")
+  let offsets = text_runs(text_feature_slide(ordinary).model, 0).map(r => {
+    r.baseline_pt
+  })
+  assert_eq(
+    text_runs(text_feature_slide(disabled).model, 0).map(r => r.baseline_pt),
+    offsets,
+  )
+  assert_true(offsets != runs.map(r => r.baseline_pt))
+}

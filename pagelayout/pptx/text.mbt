@@ -525,6 +525,7 @@ fn TextStyle::line_metrics(
   self : TextStyle,
   ink~ : Bool = false,
   fitted~ : Bool = false,
+  compatible~ : Bool = false,
 ) -> LineMetrics {
   let size = if !ink &&
     (
@@ -537,6 +538,18 @@ fn TextStyle::line_metrics(
   }
   // Non-Latin substitutes may use different ink and fitted line metrics.
   let em = if fitted && size >= 1 { size.round() } else { size }
+  if compatible {
+    // Compatibility spacing uses the requested em, including on empty
+    // lines and lines rendered entirely by a script fallback. Use the
+    // base Latin face for the baseline even when it lacks those glyphs.
+    let ascent = if self.source.latin is Some({ typeface: "Arial", .. }) {
+      em
+    } else {
+      0.94 * em
+    }
+    let leading = 1.2 * em
+    return { ascent, descent: leading - ascent, leading, nominal: true, }
+  }
   let (ascent, descent, leading) = match self.face.family {
     "Noto Sans SC" | "Klee" | "Klee One" | "簡宋" | "SimSong" =>
       (0.92 * em, 0.2 * em, 1.2 * em)
@@ -809,6 +822,9 @@ fn measure_text(
       while next_span < spans.length() && spans[next_span].end <= range.start {
         next_span += 1
       }
+      // An explicit point height overrides compatibility spacing.
+      let compatible = properties.compatible_line_spacing == Some(true) &&
+        !(p.line_spacing is Some(Points(_)))
       let mut on_grid = !has_equations
       let mut math_em = 0.0
       let mut ascent = 0.0
@@ -836,8 +852,12 @@ fn measure_text(
           continue
         }
         on_grid = on_grid &&
-          (span.style.calibri_layout || span.style.face.family == TextMarkers)
-        let metrics = span.style.line_metrics(fitted=scale < 1)
+          (
+            compatible ||
+            span.style.calibri_layout ||
+            span.style.face.family == TextMarkers
+          )
+        let metrics = span.style.line_metrics(fitted=scale < 1, compatible~)
         descent = @cmp.maximum(descent, metrics.descent)
         ascent = @cmp.maximum(ascent, metrics.ascent)
         natural_height = @cmp.maximum(natural_height, metrics.leading)
@@ -859,8 +879,8 @@ fn measure_text(
         } else {
           end_style
         }
-        on_grid = on_grid && mark.calibri_layout
-        let metrics = mark.line_metrics(fitted=scale < 1)
+        on_grid = on_grid && (compatible || mark.calibri_layout)
+        let metrics = mark.line_metrics(fitted=scale < 1, compatible~)
         descent = metrics.descent
         ascent = metrics.ascent
         natural_height = metrics.leading

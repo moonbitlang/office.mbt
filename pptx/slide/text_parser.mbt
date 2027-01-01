@@ -92,6 +92,7 @@ fn parse_body_properties(
     vertical_text,
     wrap,
     anchor,
+    compatible_line_spacing: parse_bool_attr(attrs, "compatLnSpc"),
     left_inset,
     top_inset,
     right_inset,
