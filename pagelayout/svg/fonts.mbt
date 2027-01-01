@@ -78,8 +78,15 @@ fn svg_family(name : String) -> String {
 }
 
 ///|
-fn local_cjk_family(family : String) -> Bool {
-  family != "Noto Sans SC" && @fonts.resolve_family(family) == "Noto Sans SC"
+fn local_fallback(family : String) -> String? {
+  if family.to_lower() is ("calibri" | "calibri light") {
+    Some("Carlito")
+  } else if family != "Noto Sans SC" &&
+    @fonts.resolve_family(family) == "Noto Sans SC" {
+    Some("Noto Sans SC")
+  } else {
+    None
+  }
 }
 
 ///|
@@ -114,7 +121,7 @@ fn emit_fonts(
   let faces : Map[String, @fonts.RegisteredFace] = Map([])
   for font_id, _ in used {
     let font = model.fonts[font_id]
-    let family = if local_cjk_family(font.family) {
+    let family = if local_fallback(font.family) is Some(_) {
       fonts.resolve_family(font.family)
     } else {
       font.family

@@ -311,9 +311,12 @@ test "pitchFamily substitution hints pick bundled monospace, serif and sans face
     allow_bundled_fallbacks=true,
   )
   assert_eq(layout.model.validate(), [])
+  // The model can retain a local name for SVG. Resolve it through the
+  // same catalog as the PDF writer to check the actual measured family.
   let run_families = text_runs(layout.model, 0).map(run => {
-    (run.text, layout.model.fonts[run.font].family)
+    (run.text, layout.fonts.resolve_family(layout.model.fonts[run.font].family))
   })
+  assert_true(layout.font_substitutions.contains("Calibri → Carlito"))
   assert_eq(run_families, [
     ("x", "Liberation Mono"),
     ("y", "Liberation Serif"),
@@ -501,4 +504,31 @@ test "authored Calibri uses the same kerning threshold with a registered face" {
   assert_eq(kerned.advances_pt[0], plain.advances_pt[0] - 1.2)
   assert_eq(kerned.advances_pt[1], plain.advances_pt[1])
   assert_eq(plain.advances_pt, render("kern=\"1300\"").advances_pt)
+}
+
+///|
+test "implicit Calibri exposes the installed family without moving text or changing explicit fallbacks" {
+  for family in ["Calibri", "Calibri Light"] {
+    let body =
+      $|<p:txBody><a:bodyPr wrap="none"/><a:p><a:r><a:rPr b="1" sz="1800">
+      $|<a:latin typeface="\{family}"/></a:rPr><a:t>Test A</a:t></a:r></a:p></p:txBody>
+    let bytes = source_package([source_slide(source_shape(body))], [0])
+    let implicit = layout_presentation(bytes, allow_bundled_fallbacks=true)
+    let svg = @svg.render_page(implicit.model, 0, fonts=implicit.fonts)
+    assert_true(svg.contains("font-family=\"\{family}, Carlito\""))
+    let chain : Map[String, Array[String]] = Map([])
+    chain[family] = ["Carlito"]
+    let explicit = layout_presentation(
+      bytes,
+      allow_bundled_fallbacks=true,
+      font_fallbacks=chain,
+    )
+    let plain = @svg.render_page(explicit.model, 0, fonts=explicit.fonts)
+    assert_true(plain.contains("font-family=\"Carlito\""))
+    let first = text_runs(implicit.model, 0)[0]
+    let second = text_runs(explicit.model, 0)[0]
+    assert_eq(first.advances_pt, second.advances_pt)
+    assert_eq(first.baseline_pt, second.baseline_pt)
+    assert_true(implicit.model.fonts[first.font].bold)
+  }
 }

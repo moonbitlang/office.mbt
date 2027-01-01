@@ -123,16 +123,16 @@ fn emit_text(
   sb.write_string(num(run.baseline_pt))
   sb.write_string("\" font-family=\"")
   sb.write_string(svg_family(font.family))
-  // A presentation can preserve an authored CJK face for local display
+  // A presentation can preserve the authored face for local display
   // while laying out against its metric fallback. Glyph positions are
   // explicit so using the installed face cannot reflow the line.
-  if local_cjk_family(font.family) {
+  if local_fallback(font.family) is Some(fallback) {
     // The family in macOS font menus can be the localized name. Some
     // browsers expose only its English name in the CSS font list.
     if font.family == "簡宋" {
       sb.write_string(", SimSong")
     }
-    sb.write_string(", Noto Sans SC")
+    sb.write_string(", " + fallback)
   }
   sb.write_string("\" font-size=\"")
   sb.write_string(num(run.size_pt))

@@ -330,11 +330,16 @@ fn text_style(
     context.font_substitutions[family + " → " + face.family] = ()
   }
   let (color, alpha) = text_paint(context, properties)
-  // CJK ideographs occupy their authored grid even when only the bundled
-  // fallback is installed. Retain the preferred family for local SVG
-  // viewers. Explicit face/chain choices always take priority.
-  let prefer_local = cjk &&
-    face.family == "Noto Sans SC" &&
+  // These substitutions use the same advance grid as the authored face.
+  // Retain the preferred name for SVG viewers when the application did
+  // not supply a face or choose a fallback chain.
+  let prefer_local = (
+      (cjk && face.family == "Noto Sans SC") ||
+      (
+        family.to_lower() is ("calibri" | "calibri light") &&
+        face.family == "Carlito"
+      )
+    ) &&
     family != face.family &&
     @fonts.resolve_family(family) == face.family &&
     !fonts.is_registered(family) &&
