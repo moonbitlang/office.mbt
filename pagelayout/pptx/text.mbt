@@ -10,6 +10,7 @@ priv struct TextStyle {
   language : String
   source : @slide.RunProperties
   calibri_layout : Bool
+  marker_layout : Bool
   math_role : TextRole
 }
 
@@ -244,6 +245,8 @@ fn text_style(
       face = serif
     }
   }
+  let triangle = role == Ordinary &&
+    codepoint is (0x25b6..<=0x25b9 | 0x25c0..<=0x25c3)
   if codepoint != 10 && (substitute_math || !face.has_char(codepoint)) {
     for candidate in context.font_fallbacks.get(family).unwrap_or([]) {
       if !fonts.is_registered(candidate) &&
@@ -270,6 +273,22 @@ fn text_style(
       face = fonts.cjk_fallback(bold~, italic~)
     }
     if !face.has_char(codepoint) && context.allow_bundled_fallbacks {
+      // Preserve the user's fallback list first. If the corresponding
+      // Office symbol face was supplied, use its actual glyph advances.
+      let preferred = if triangle {
+        Some("Segoe UI Symbol")
+      } else if codepoint is (0x10330..<=0x1034f) {
+        Some("Segoe UI Historic")
+      } else {
+        None
+      }
+      if preferred is Some(name) &&
+        fonts.registered_face(name) is Some(symbols) &&
+        symbols.metrics.has_char(codepoint) {
+        face = symbols.metrics
+      }
+    }
+    if !face.has_char(codepoint) && context.allow_bundled_fallbacks {
       for candidate in @fonts.bundled_families() {
         let fallback = fonts.face(candidate, bold~, italic~)
         if fallback.has_char(codepoint) {
@@ -280,8 +299,7 @@ fn text_style(
       if !face.has_char(codepoint) {
         let symbols = match codepoint {
           0x10330..<=0x1034f => Some(GothicSymbols)
-          0x25b6..<=0x25b9 | 0x25c0..<=0x25c3 if role == Ordinary =>
-            Some(TextMarkers)
+          _ if triangle => Some(TextMarkers)
           0x25a0..<=0x25ff => Some(MathSymbols)
           _ => None
         }
@@ -357,6 +375,8 @@ fn text_style(
     },
     face,
     calibri_layout,
+    marker_layout: face.family == TextMarkers ||
+    (triangle && face.family == "Segoe UI Symbol" && family != face.family),
     size,
     spacing: properties.character_spacing
     .map(spacing => spacing.value())
@@ -448,6 +468,7 @@ fn append_text(
     let style = match active_style {
       Some(current) if current.font == resolved.font &&
         current.size == resolved.size &&
+        current.marker_layout == resolved.marker_layout &&
         active_cjk == is_cjk => current
       _ => {
         flush_span()
@@ -553,7 +574,9 @@ fn TextStyle::line_metrics(
   let (ascent, descent, leading) = match self.face.family {
     "Noto Sans SC" | "Klee" | "Klee One" | "簡宋" | "SimSong" =>
       (0.92 * em, 0.2 * em, 1.2 * em)
-    TextMarkers => (0.96 * em, 0.25 * em, 1.2 * em)
+    // A substituted directional mark must not impose the extents of
+    // the entire symbol font on a line of ordinary text.
+    _ if self.marker_layout => (0.96 * em, 0.25 * em, 1.2 * em)
     _ if self.calibri_layout && self.face.ascender > self.face.descender => {
       // Fit the hhea ascent/descent ratio into Office's 1.2 em line box.
       let asc = self.face.ascent_pt(em)
@@ -852,11 +875,7 @@ fn measure_text(
           continue
         }
         on_grid = on_grid &&
-          (
-            compatible ||
-            span.style.calibri_layout ||
-            span.style.face.family == TextMarkers
-          )
+          (compatible || span.style.calibri_layout || span.style.marker_layout)
         let metrics = span.style.line_metrics(fitted=scale < 1, compatible~)
         descent = @cmp.maximum(descent, metrics.descent)
         ascent = @cmp.maximum(ascent, metrics.ascent)
@@ -1268,6 +1287,7 @@ fn measure_runs(
     let style = match active_style {
       Some(current) if current.font == resolved.font &&
         current.size == resolved.size &&
+        current.marker_layout == resolved.marker_layout &&
         active_cjk == is_cjk => current
       _ => {
         flush_run()

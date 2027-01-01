@@ -289,3 +289,37 @@ test "compatible spacing keeps an em grid across blank, CJK and Gothic lines" {
   )
   assert_true(offsets != runs.map(r => r.baseline_pt))
 }
+
+///|
+test "a supplied symbol face contributes the marker advance without enlarging the line" {
+  let fonts = @fonts.FontRegistry::new()
+  for
+    (name, cp) in [("Segoe UI Symbol", 0x25b8), ("Segoe UI Historic", 0x10332)] {
+    let face = @fonts.FaceMetrics::new(
+      family=name,
+      units_per_em=1000,
+      ascender=1200,
+      descender=-300,
+      line_gap=0,
+      advances=[500, 750],
+      cmap=Map([(cp, 1)]),
+    )
+    fonts.register_standard(name, face, standard="Helvetica") |> ignore
+  }
+  let body =
+    #|<p:txBody><a:bodyPr tIns="0" lIns="0" wrap="none"/><a:lstStyle>
+    #|<a:defPPr><a:defRPr sz="1800"><a:latin typeface="Calibri"/></a:defRPr></a:defPPr></a:lstStyle>
+    #|<a:p><a:r><a:t>▸A</a:t></a:r><a:br/><a:r><a:t>B</a:t></a:r></a:p>
+    #|<a:p><a:r><a:t>𐌲</a:t></a:r></a:p></p:txBody>
+  let result = layout_presentation(
+    source_package([source_slide(source_shape(body))], [0]),
+    fonts~,
+    allow_bundled_fallbacks=true,
+  )
+  let runs = text_runs(result.model, 0)
+  assert_eq(result.model.fonts[runs[0].font].family, "Segoe UI Symbol")
+  assert_eq(result.model.fonts[runs[3].font].family, "Segoe UI Historic")
+  assert_eq(runs[1].x_pt, 13.5)
+  assert_eq(runs[3].width_pt(), 13.5)
+  assert_eq((runs[1].baseline_pt, runs[2].baseline_pt), (17.0, 38.0))
+}

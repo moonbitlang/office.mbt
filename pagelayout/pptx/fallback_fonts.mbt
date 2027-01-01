@@ -112,7 +112,8 @@ fn PresentationFonts::supplement(
   // for browsers without the installed face and for offline PDF output.
   let (chunks, local_name) = match (family, bold, italic) {
     (GothicSymbols, false, false) => (gothic_outline_armoured(), None)
-    (TextMarkers, false, false) => (markers_outline_armoured(), None)
+    (TextMarkers, false, false) =>
+      (markers_outline_armoured(), Some("SegoeUISymbol"))
     (MathSymbols, false, false) => (math_outline_armoured(), None)
     (MathSymbols, false, true) => (math_italic_outline_armoured(), None)
     (MathScript, false, false) => (math_script_outline_armoured(), None)
