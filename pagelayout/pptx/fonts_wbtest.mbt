@@ -410,3 +410,25 @@ test "local CJK families can precede the bundled face but never override an expl
     assert_false(svg.contains(family + ", Noto Sans SC"))
   }
 }
+
+///|
+test "Calibri fallback uses default title kerning while honoring authored thresholds" {
+  fn width(size : Int32, threshold : String) -> Double raise {
+    let body =
+      $|<p:txBody><a:bodyPr lIns="0" wrap="none"/><a:p>
+      $|<a:r><a:rPr sz="\{size}" \{threshold}><a:latin typeface="Calibri"/></a:rPr><a:t>T</a:t></a:r>
+      $|<a:r><a:rPr sz="\{size}" \{threshold}><a:latin typeface="Calibri"/></a:rPr><a:t>e</a:t></a:r>
+      $|</a:p></p:txBody>
+    let result = layout_presentation(
+      source_package([source_slide(source_shape(body))], [0]),
+      allow_bundled_fallbacks=true,
+    )
+    text_runs(result.model, 0)[0].advances_pt[0]
+  }
+  let no_kern = width(4400, "kern=\"0\"")
+  assert_eq(width(4400, "kern=\"4500\""), no_kern)
+  assert_eq(width(4400, ""), no_kern - 3.91)
+  assert_eq(width(4400, "kern=\"1200\""), no_kern - 3.91)
+  assert_eq(width(1100, ""), width(1100, "kern=\"0\""))
+  assert_eq(width(1200, ""), width(1200, "kern=\"100\""))
+}

@@ -9,6 +9,7 @@ priv struct TextStyle {
   underline : Bool
   language : String
   source : @slide.RunProperties
+  calibri_substitute : Bool
 }
 
 ///|
@@ -310,6 +311,9 @@ fn text_style(
       { family: if prefer_local { family } else { face.family }, bold, italic, }
     },
     face,
+    calibri_substitute: face.family == "Carlito" &&
+    family.to_lower() is ("calibri" | "calibri light") &&
+    !fonts.is_registered(face.family),
     size: properties.font_size.map(size => size.value()).unwrap_or(18.0) *
     (if properties.baseline is Some(shift) && shift.value() != 0 {
       0.65
@@ -414,8 +418,8 @@ fn append_text(
       if kerning.previous is Some((previous, previous_style, previous_index)) &&
         previous_style.font == style.font &&
         previous_style.size == style.size &&
-        kerning_enabled(properties, style.size) &&
-        kerning_enabled(previous_style.source, previous_style.size) {
+        style.kerning_enabled() &&
+        previous_style.kerning_enabled() {
         let adjustment = (style.face.kerning_pt(previous, code, style.size) *
           100).round() /
           100
@@ -1153,12 +1157,12 @@ fn pptx_break_at(
 }
 
 ///|
-/// A zero or omitted threshold disables kerning. Positive values enable it
-/// from that point size onward, including at a run boundary of the same face.
-fn kerning_enabled(properties : @slide.RunProperties, size : Double) -> Bool {
-  match properties.kerning {
-    Some(threshold) => threshold.value() > 0 && size >= threshold.value()
-    None => false
+/// Calibri uses Office's 12 pt threshold even in a theme without text
+/// styles. Keep explicit thresholds (including zero) and custom faces intact.
+fn TextStyle::kerning_enabled(self : TextStyle) -> Bool {
+  match self.source.kerning {
+    Some(threshold) => threshold.value() > 0 && self.size >= threshold.value()
+    None => self.calibri_substitute && self.size >= 12
   }
 }
 

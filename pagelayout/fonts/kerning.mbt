@@ -1,4 +1,42 @@
 ///|
+priv enum Kerning {
+  Pairs(Map[(Int32, Int32), Int32])
+  Classes(Bytes, Int32, Int32)
+}
+
+///|
+/// Only the static, paired Carlito metrics use this table. Its two class
+/// indices per glyph and signed adjustment matrix are emitted together by
+/// gen_font_metrics.py. Registered fonts keep their own legacy kern table.
+fn bundled_class_kerning(data : Bytes) -> Kerning raise {
+  let glyphs = read_i16(data, 0)
+  let rows = read_i16(data, 2)
+  let cols = read_i16(data, 4)
+  guard glyphs > 0 &&
+    rows > 0 &&
+    cols > 0 &&
+    data.length() == 6 + 4 * glyphs + 2 * rows * cols else {
+    fail("invalid bundled kerning dimensions")
+  }
+  Classes(data, glyphs, cols)
+}
+
+///|
+fn Kerning::adjustment(self : Kerning, left : Int32, right : Int32) -> Int32 {
+  match self {
+    Pairs(pairs) => pairs.get((left, right)).unwrap_or(0)
+    Classes(data, glyphs, cols) => {
+      guard left >= 0 && right >= 0 && left < glyphs && right < glyphs else {
+        return 0
+      }
+      let row = try! read_i16(data, 6 + 4 * left)
+      let col = try! read_i16(data, 8 + 4 * right)
+      try! read_i16(data, 6 + 4 * glyphs + 2 * (row * cols + col))
+    }
+  }
+}
+
+///|
 /// Horizontal, format-0 TrueType kerning. Glyph-pair keys keep the table compact
 /// and avoid expanding it through every Unicode alias in the cmap.
 fn parse_legacy_kerning(data : Bytes) -> Map[(Int32, Int32), Int32] raise {

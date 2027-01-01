@@ -40,7 +40,7 @@ pub struct FaceMetrics {
   priv strikeout : (Int32, Int32)?
   priv advances : Array[Int32]
   priv cmap : Map[Int32, Int32]
-  priv kerning : Map[(Int32, Int32), Int32]
+  priv kerning : Kerning
 }
 
 ///|
@@ -137,7 +137,7 @@ pub fn FaceMetrics::new(
     strikeout: None,
     advances: advances.copy(),
     cmap: cmap.copy(),
-    kerning: Map([]),
+    kerning: Pairs(Map([])),
   }
 }
 
@@ -182,8 +182,8 @@ pub fn FaceMetrics::advance_pt(
 }
 
 ///|
-/// Horizontal adjustment from a legacy TrueType `kern` pair, in points.
-/// Fonts without that table (and caller-constructed AFM metrics) return zero.
+/// Horizontal pair adjustment in points, from bundled class positioning
+/// or a registered face's legacy TrueType kerning. Absent pairs return zero.
 pub fn FaceMetrics::kerning_pt(
   self : FaceMetrics,
   left : Int32,
@@ -193,7 +193,7 @@ pub fn FaceMetrics::kerning_pt(
   guard self.glyph_id(left) is Some(left) && self.glyph_id(right) is Some(right) else {
     return 0
   }
-  self.kerning.get((left, right)).unwrap_or(0).to_double() *
+  self.kerning.adjustment(left, right).to_double() *
   size_pt /
   self.units_per_em.to_double()
 }
@@ -297,12 +297,22 @@ fn parse_face(
   italic : Bool,
   chunks : Array[Bytes],
 ) -> FaceMetrics raise {
-  let joined = Buffer()
-  for chunk in chunks {
-    joined.write_bytesview(chunk)
+  fn unpack(chunks : Array[Bytes]) -> Bytes raise {
+    let joined = Buffer()
+    for chunk in chunks {
+      joined.write_bytesview(chunk)
+    }
+    @flate.pdf_flate_decode_view(joined.contents())
   }
-  let data : Bytes = @flate.pdf_flate_decode_view(joined.contents())
-  parse_sfnt(family, bold, italic, data)
+  let face = parse_sfnt(family, bold, italic, unpack(chunks))
+  guard family == "Carlito" else { return face }
+  let pairs = match (bold, italic) {
+    (false, false) => carlito_regular_pairs_compressed()
+    (false, true) => carlito_italic_pairs_compressed()
+    (true, false) => carlito_bold_pairs_compressed()
+    (true, true) => carlito_bold_italic_pairs_compressed()
+  }
+  { ..face, kerning: bundled_class_kerning(unpack(pairs)), }
 }
 
 ///|
@@ -388,7 +398,7 @@ fn parse_sfnt(
     strikeout,
     advances: metrics.advance_widths,
     cmap,
-    kerning: parse_legacy_kerning(data),
+    kerning: Pairs(parse_legacy_kerning(data)),
   }
 }
 

@@ -93,3 +93,35 @@ test "FaceMetrics::new refuses metrics a face could not measure with" {
     content="invalid face metrics for Probe: glyph 1 advances by -1",
   )
 }
+
+///|
+test "bundled Carlito retains style-specific horizontal pair positioning" {
+  for
+    (bold, italic, expected) in [
+      (false, false, -182.0),
+      (true, false, -177.0),
+      (false, true, -173.0),
+      (true, true, -154.0),
+    ] {
+    let face = @fonts.face("Carlito", bold~, italic~)
+    assert_eq(face.kerning_pt(84, 101, 2048), expected)
+    assert_eq(face.kerning_pt(84, 101, 32), expected / 64)
+    // A non-ASCII e with an acute accent shares the e class.
+    assert_eq(face.kerning_pt(84, 233, 2048), expected)
+    assert_eq(face.kerning_pt(84, 0x10ffff, 32), 0)
+  }
+  let face = @fonts.face("Carlito")
+  assert_eq(face.kerning_pt(120, 116, 2048), 6)
+  assert_eq(face.kerning_pt(116, 116, 2048), -29)
+  // An explicit face with that name must never pick up bundled pairs.
+  let custom = @fonts.FaceMetrics::new(
+    family="Carlito",
+    units_per_em=1000,
+    ascender=800,
+    descender=-200,
+    line_gap=0,
+    advances=[500, 500, 500],
+    cmap=Map([(84, 1), (101, 2)]),
+  )
+  assert_eq(custom.kerning_pt(84, 101, 32), 0)
+}
