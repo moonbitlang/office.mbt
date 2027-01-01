@@ -114,11 +114,20 @@ fn text_paint(
 }
 
 ///|
+#derive(Eq)
+priv enum TextRole {
+  Ordinary
+  Equation
+  DisplayIntegral
+}
+
+///|
 fn text_style(
   context : SlideContext,
   properties : @slide.RunProperties,
   cjk : Bool,
   codepoint~ : Int32 = 32,
+  role~ : TextRole = Ordinary,
 ) -> TextStyle raise {
   if properties.underline is Some(kind) && kind != UlNone && kind != UlSingle {
     approximate(context, "underline style in \{context.part}")
@@ -180,47 +189,69 @@ fn text_style(
   } else {
     raw_family
   }
+  let fonts = context.fonts.catalog
   let mut primary_family = family
-  if !context.fonts.is_registered(primary_family) &&
+  let mut substitute_math = false
+  let mut substitute_georgia = false
+  if !fonts.is_registered(primary_family) &&
     !@fonts.bundled_families().contains(primary_family) {
     let fallback = context.font_fallbacks
       .get(family)
       .unwrap_or([])
       .iter()
       .find_first(candidate => {
-        context.fonts.is_registered(candidate) ||
+        fonts.is_registered(candidate) ||
         @fonts.bundled_families().contains(candidate)
       })
     primary_family = match fallback {
       Some(family) => family
-      None if context.allow_bundled_fallbacks =>
+      None if context.allow_bundled_fallbacks => {
+        substitute_math = role != Ordinary &&
+          family.to_lower().has_suffix("math")
+        substitute_georgia = role == Ordinary && family.to_lower() == "georgia"
         resolve_bundled_family(family, hint_font)
+      }
       None => raise MissingFont(family)
     }
   }
 
   let bold = properties.bold.unwrap_or(false)
   let italic = properties.italic.unwrap_or(false)
-  let primary = context.fonts.face(primary_family, bold~, italic~)
-  let mut face = primary
-  if codepoint != 10 && !face.has_char(codepoint) {
+  let mut face = fonts.face(primary_family, bold~, italic~)
+  if substitute_georgia && !cjk {
+    let serif = context.fonts.supplement(SerifSubstitute, bold~, italic~)
+    if serif.has_char(codepoint) {
+      face = serif
+    }
+  }
+  if codepoint != 10 && (substitute_math || !face.has_char(codepoint)) {
     for candidate in context.font_fallbacks.get(family).unwrap_or([]) {
-      if !context.fonts.is_registered(candidate) &&
+      if !fonts.is_registered(candidate) &&
         !@fonts.bundled_families().contains(candidate) {
         continue
       }
-      let fallback = context.fonts.face(candidate, bold~, italic~)
+      let fallback = fonts.face(candidate, bold~, italic~)
       if fallback.has_char(codepoint) {
         face = fallback
         break
       }
     }
+    // Keep explicit faces and fallback lists first. Prefer one consistent
+    // symbol face over mixed CJK and Latin substitutes for a missing math font.
+    if (substitute_math || !face.has_char(codepoint)) &&
+      role != Ordinary &&
+      context.allow_bundled_fallbacks {
+      let symbols = context.fonts.math_face(role, codepoint, italic~)
+      if symbols.has_char(codepoint) {
+        face = symbols
+      }
+    }
     if !face.has_char(codepoint) && cjk {
-      face = context.fonts.cjk_fallback(bold~, italic~)
+      face = fonts.cjk_fallback(bold~, italic~)
     }
     if !face.has_char(codepoint) && context.allow_bundled_fallbacks {
       for candidate in @fonts.bundled_families() {
-        let fallback = context.fonts.face(candidate, bold~, italic~)
+        let fallback = fonts.face(candidate, bold~, italic~)
         if fallback.has_char(codepoint) {
           face = fallback
           break
@@ -233,7 +264,11 @@ fn text_style(
   }
   let (color, alpha) = text_paint(context, properties)
   {
-    font: { family: face.family, bold, italic, },
+    font: if face.family is (MathSymbols | MathDisplay) {
+      { family: face.family, bold: face.bold, italic: face.italic, }
+    } else {
+      { family: face.family, bold, italic, }
+    },
     face,
     size: properties.font_size.map(size => size.value()).unwrap_or(18.0),
     spacing: properties.character_spacing
@@ -543,7 +578,11 @@ fn draw_text(
     y += spacing_value(p.space_before, size, 0.0)
     let margin = p.margin_left.map(emu).unwrap_or(0.0)
     let indent = p.indent.map(emu).unwrap_or(0.0)
-    let available = width - left - right - margin
+    let available = width -
+      left -
+      right -
+      margin -
+      p.margin_right.map(emu).unwrap_or(0.0)
     let has_bullet = p.bullet is Some(Char(_) | AutoNum(_, _) | Picture(_))
     let text_indent = if has_bullet { 0.0 } else { indent }
     let lines = if properties.wrap is Some(WrapNone) {
@@ -824,7 +863,7 @@ fn measure_runs(
   context : SlideContext,
   source : @slide.RunProperties,
   text : String,
-  math~ : Bool = false,
+  role~ : TextRole = Ordinary,
 ) -> Array[MeasuredRun] raise {
   let runs : Array[MeasuredRun] = []
   let mut active_style : TextStyle? = None
@@ -848,7 +887,7 @@ fn measure_runs(
     let code = ch.to_int()
     let step = if code > 0xffff { 2 } else { 1 }
     let is_cjk = @linebreak.is_cjk(code)
-    let resolved = text_style(context, source, is_cjk, codepoint=code)
+    let resolved = text_style(context, source, is_cjk, codepoint=code, role~)
     let missing = !resolved.face.has_char(code)
     if missing && is_zero_width_format(code) && context.skip_unsupported {
       i += step
@@ -861,7 +900,7 @@ fn measure_runs(
           "missing glyph U+\{code.to_string(radix=16)} in \{resolved.font.family} in \{context.part}",
         )
       } else {
-        let glyph = if math {
+        let glyph = if role != Ordinary {
           "U+\{code.to_string(radix=16)}"
         } else {
           "a bullet glyph"
@@ -883,7 +922,7 @@ fn measure_runs(
     let raw_advance = style.face.advance_pt(code, style.size)
     let measured = if missing && is_wide_missing_symbol(code) {
       @cmp.maximum(raw_advance, style.size)
-    } else if missing && math && code >= 0x2100 && code <= 0x214F {
+    } else if missing && role != Ordinary && code >= 0x2100 && code <= 0x214F {
       // Leave room for the system fallback glyph (e.g. ℝ) before a script.
       @cmp.maximum(raw_advance, 0.8 * style.size)
     } else {

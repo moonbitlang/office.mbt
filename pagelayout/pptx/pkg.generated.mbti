@@ -47,6 +47,8 @@ pub struct PresentationLayout {
   fonts : @fonts.FontRegistry
   slide_parts : Array[String]
   font_substitutions : Array[String]
+  chart_placeholders : Int32
+  images_omitted : Int32
   unsupported : Array[PresentationFinding]
 }
 

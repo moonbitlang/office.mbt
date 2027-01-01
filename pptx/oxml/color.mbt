@@ -6,7 +6,7 @@
 // `<a:hslClr>`, `<a:sysClr>`, `<a:schemeClr>`, `<a:prstClr>`,
 // `<a:scrgbClr>`) optionally followed by any number of *colour
 // modifier* children (`<a:tint>`, `<a:shade>`, `<a:satMod>`,
-// `<a:lumMod>`, `<a:alpha>`, …). The same group appears verbatim in
+// `<a:lumMod>`, `<a:lumOff>`, `<a:alpha>`, …). The same group appears verbatim in
 // every solid-fill / gradient-stop / line-fill / theme-slot context.
 //
 // `Color { base, transforms }` is the single parser-side
@@ -129,7 +129,7 @@ pub impl Show for ColorBase with fn output(self, logger) {
 /// Modifier order matters per spec — applying `Tint(50%)` then
 /// `Shade(50%)` is not the same as the reverse — so we preserve source
 /// order via `Array[ColorTransform]`. The supported transforms today
-/// match `@units.ColorTransform` (Tint / Shade / SatMod / LumMod /
+/// match `@units.ColorTransform` (Tint / Shade / SatMod / LumMod / LumOff /
 /// Alpha); long-tail modifiers (hueMod, redMod, comp, inv, gamma,
 /// gray, …) are accepted by the parser but currently dropped — widen
 /// `@units.ColorTransform` when a real PPTX exposes them.
@@ -137,7 +137,7 @@ pub impl Show for ColorBase with fn output(self, logger) {
 /// - `extension` — colour-modifier children that the model does not yet type
 ///   — `hueMod`, `redMod`, `greenMod`, `blueMod`, `comp`, `inv`, `gamma`,
 ///   `gray`, … — and any foreign-namespace children. Modeled modifiers
-///   (`tint`, `shade`, `satMod`, `lumMod`, `alpha`) live in `transforms` and
+///   (`tint`, `shade`, `satMod`, `lumMod`, `lumOff`, `alpha`) live in `transforms` and
 ///   do NOT duplicate here.
 #derive(Eq, Debug)
 pub struct Color {
@@ -255,7 +255,7 @@ pub fn write_color(
 
 ///|
 /// Emit one modeled colour transform child (`<a:tint>` / `<a:shade>` /
-/// `<a:satMod>` / `<a:lumMod>` / `<a:alpha>`). All five take a single
+/// `<a:satMod>` / `<a:lumMod>` / `<a:lumOff>` / `<a:alpha>`). All six take a single
 /// `val="..."` attribute in 1/1000-percent units.
 fn write_color_transform(
   w : @xml.XmlWriter,
@@ -266,6 +266,7 @@ fn write_color_transform(
     Shade(p) => ("shade", p)
     SatMod(p) => ("satMod", p)
     LumMod(p) => ("lumMod", p)
+    LumOff(p) => ("lumOff", p)
     Alpha(p) => ("alpha", p)
   }
   w.start_element(@xml.QName::new(drawing_ns, local_name))
@@ -404,7 +405,7 @@ pub fn parse_color_element(
     _ => raise UnknownColorElement(name.local_name)
   }
   // Walk the body looking for colour-modifier children. Modeled
-  // modifiers (tint / shade / satMod / lumMod / alpha) fold into
+  // modifiers (tint / shade / satMod / lumMod / lumOff / alpha) fold into
   // `transforms`; everything else (hueMod / redMod / comp / inv /
   // gamma / gray / foreign-namespace) lands on `extension`
   // so it round-trips.
@@ -460,6 +461,7 @@ fn transform_from(
     "shade" => pct_attr_opt(attrs, "val").map(p => Shade(p))
     "satMod" => pct_attr_opt(attrs, "val").map(p => SatMod(p))
     "lumMod" => pct_attr_opt(attrs, "val").map(p => LumMod(p))
+    "lumOff" => pct_attr_opt(attrs, "val").map(p => LumOff(p))
     "alpha" => pct_attr_opt(attrs, "val").map(p => Alpha(p))
     _ => None
   }
@@ -467,7 +469,7 @@ fn transform_from(
 
 ///|
 /// Return a copy of the colour with `transform` appended to its modifier
-/// list (`<a:tint>`, `<a:shade>`, `<a:satMod>`, `<a:lumMod>`, `<a:alpha>`).
+/// list (`<a:tint>`, `<a:shade>`, `<a:satMod>`, `<a:lumMod>`, `<a:lumOff>`, `<a:alpha>`).
 pub fn Color::with_transform(
   self : Color,
   transform : @units.ColorTransform,

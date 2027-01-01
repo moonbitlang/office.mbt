@@ -19,6 +19,21 @@ fn MathStyle::scaled(self : MathStyle, factor : Double) -> MathStyle {
 }
 
 ///|
+/// STIX Two Math specifies 70% for a script and 55% of the original
+/// size for a script within a script. Do not compound 70% at every level.
+fn MathStyle::script(self : MathStyle) -> MathStyle {
+  {
+    ..self,
+    scale: if self.scale >= 1 {
+      0.7
+    } else {
+      @cmp.minimum(self.scale, 0.55)
+    },
+    display: false,
+  }
+}
+
+///|
 /// An m:r can contain both m:rPr (math styling) and a:rPr (DrawingML).
 fn math_child(
   node : @xml.XmlElement,

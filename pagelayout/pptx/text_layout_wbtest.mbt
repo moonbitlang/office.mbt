@@ -187,3 +187,20 @@ test "PPTX distributed and script-specific alignments still report an approximat
     )
   }
 }
+
+///|
+test "PPTX right margin narrows wrapping and alignment, with an explicit zero overriding defaults" {
+  let body =
+    #|<p:txBody><a:bodyPr lIns="12700" rIns="25400"/>
+    #|<a:lstStyle><a:lvl1pPr algn="r" marL="12700" marR="127000">
+    #|<a:defRPr sz="1000"><a:latin typeface="Probe"/></a:defRPr></a:lvl1pPr></a:lstStyle>
+    #|<a:p><a:r><a:t>A B A</a:t></a:r></a:p>
+    #|<a:p><a:pPr marR="0"/><a:r><a:t>A B A</a:t></a:r></a:p></p:txBody>
+  let layout = layout_text_box(body, 34, probe_fonts())
+  // With the 10pt right margin the visible line ends at x=22 rather than 32.
+  assert_eq(text_runs(layout.model, 0).map(r => (r.text, r.x_pt)), [
+    ("A B ", 4.0),
+    ("A", 16.0),
+    ("A B A", 2.0),
+  ])
+}

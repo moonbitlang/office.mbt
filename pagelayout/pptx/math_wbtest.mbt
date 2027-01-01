@@ -164,7 +164,6 @@ test "PPTX Typst double integral keeps nested scripts and hidden limits" {
   let layout = layout_presentation(
     equation_deck(expression),
     allow_bundled_fallbacks=true,
-    skip_unsupported=true,
   )
   debug_inspect(layout.model.validate(), content="[]")
   let runs = text_runs(layout.model, 0)
@@ -172,7 +171,17 @@ test "PPTX Typst double integral keeps nested scripts and hidden limits" {
   guard runs is [op, domain, dim, base, _, _, x, power, _] else {
     fail("missing double integral or nested superscripts")
   }
-  assert_true(op.size_pt > base.size_pt && domain.size_pt < base.size_pt)
+  assert_true(layout.unsupported.is_empty())
+  // Display integrals use a taller variant at the original point size.
+  assert_eq(layout.model.fonts[op.font].family, MathDisplay)
+  assert_eq(layout.model.fonts[domain.font].family, MathSymbols)
+  assert_true(
+    layout.fonts.face(MathDisplay).ascent_pt(op.size_pt) > base.size_pt,
+  )
+  assert_true(domain.size_pt < base.size_pt)
+  assert_true(
+    dim.size_pt > 0.54 * base.size_pt && dim.size_pt < 0.56 * base.size_pt,
+  )
   assert_true(
     domain.baseline_pt > base.baseline_pt &&
     dim.baseline_pt < domain.baseline_pt,
@@ -310,4 +319,91 @@ test "PPTX equation approximations follow the slide diagnostics policy" {
     preview.unsupported is [{ slide: Some(1), outcome: Approximated, .. }],
   )
   assert_true(text_runs(preview.model, 0) is [{ text: "x", .. }])
+}
+
+///|
+test "PPTX math fallback keeps digits upright and the source text selectable" {
+  let expression =
+    #|<m:oMath><m:r><a:rPr i="1"><a:latin typeface="Cambria Math"/></a:rPr>
+    #|<m:t>h=2π</m:t></m:r><m:r><m:rPr><m:sty m:val="p"/></m:rPr>
+    #|<a:rPr i="1"><a:latin typeface="Cambria Math"/></a:rPr><m:t>d</m:t></m:r></m:oMath>
+  let layout = layout_presentation(
+    equation_deck(expression),
+    allow_bundled_fallbacks=true,
+  )
+  let runs = text_runs(layout.model, 0)
+  inspect(runs.map(r => r.text).join(""), content="h=2πd")
+  for run in runs {
+    let font = layout.model.fonts[run.font]
+    assert_eq(font.family, MathSymbols)
+    assert_eq(font.italic, run.text is ("h" | "π"))
+    let face = layout.fonts.face(font.family, italic=font.italic)
+    for ch in run.text {
+      assert_true(face.has_char(ch.to_int()))
+    }
+  }
+  assert_true(layout.unsupported.is_empty())
+}
+
+///|
+test "PPTX integral size respects inline, grow and caller-selected math fonts" {
+  let inline =
+    #|<m:oMath><m:nary><m:naryPr><m:chr m:val="∫"/>
+    #|<m:ctrlPr><a:rPr><a:latin typeface="Cambria Math"/></a:rPr></m:ctrlPr>
+    #|</m:naryPr><m:e><m:r><m:t>x</m:t></m:r></m:e></m:nary></m:oMath>
+  let display = "<m:oMathPara>" + inline + "</m:oMathPara>"
+  let small = display.replace(
+    old="<m:naryPr>",
+    new="<m:naryPr><m:grow m:val=\"0\"/>",
+  )
+  for formula in [inline, small] {
+    let layout = layout_presentation(
+      equation_deck(formula),
+      allow_bundled_fallbacks=true,
+    )
+    let op = text_runs(layout.model, 0)[0]
+    assert_eq(layout.model.fonts[op.font].family, MathSymbols)
+    assert_eq(op.size_pt, 16.0)
+  }
+  let bytes = equation_deck(display)
+  let explicit = layout_presentation(bytes, allow_bundled_fallbacks=true, font_fallbacks={
+    "Cambria Math": ["Liberation Serif"],
+  })
+  let op = text_runs(explicit.model, 0)[0]
+  assert_eq(explicit.model.fonts[op.font].family, "Liberation Serif")
+  try layout_presentation(bytes) catch {
+    MissingFont(family) => assert_eq(family, "Cambria Math")
+    error => raise error
+  } noraise {
+    _ => fail("a bundled math face must be opt-in")
+  }
+}
+
+///|
+test "PPTX can add math after a text-only page without modifying caller fonts" {
+  let first = source_slide(source_shape(probe_body("AB")))
+  let plain = source_package([first], [0])
+  let fonts = probe_fonts()
+  let ordinary = layout_presentation(
+    plain,
+    fonts~,
+    allow_bundled_fallbacks=true,
+  )
+  assert_false(ordinary.fonts.is_registered(MathSymbols))
+  let body =
+    $|<p:txBody><a:bodyPr/><a:p><a14:m xmlns:a14="\{@oxml.drawing_2010_ns}" xmlns:m="\{@oxml.math_ns}">
+    $|<m:oMath><m:r><a:rPr><a:latin typeface="Cambria Math"/></a:rPr><m:t>ℝ</m:t></m:r></m:oMath>
+    $|</a14:m></a:p></p:txBody>
+  let layout = layout_presentation(
+    source_package([first, source_slide(source_shape(body))], [0, 1]),
+    fonts~,
+    allow_bundled_fallbacks=true,
+  )
+  assert_false(fonts.is_registered(MathSymbols))
+  assert_eq(text_runs(layout.model, 0)[0].text, "AB")
+  let real = text_runs(layout.model, 1)[0]
+  assert_eq(real.text, "ℝ")
+  assert_eq(layout.model.fonts[real.font].family, MathSymbols)
+  let svg = @svg.render_page(layout.model, 1, fonts=layout.fonts)
+  assert_true(svg.contains("@font-face") && svg.contains("ℝ"))
 }

@@ -3,6 +3,9 @@ priv struct OfficePptxLayout {
   model : @pagelayout.PageModel
   fonts : @layout_fonts.FontRegistry
   font_substitutions : Array[String]
+  unsupported : Array[@pagelayout_pptx.PresentationFinding]
+  chart_placeholders : Int32
+  images_omitted : Int32
 }
 
 ///|
@@ -11,6 +14,7 @@ priv struct OfficePptxLayout {
 async fn office_pptx_layout(
   source : OfficeReadPackage,
   matches : @argparse.Matches,
+  preview~ : Bool = false,
 ) -> OfficePptxLayout {
   let fonts = @layout_fonts.FontRegistry::new()
   let fallback : Map[String, Array[String]] = Map([])
@@ -79,6 +83,7 @@ async fn office_pptx_layout(
     fonts~,
     font_fallbacks=fallback,
     allow_bundled_fallbacks=true,
+    skip_unsupported=preview,
   ) catch {
     error =>
       raise CliFailure(
@@ -88,19 +93,44 @@ async fn office_pptx_layout(
         ),
       )
   }
-  // Metrics-only bundled faces are sufficient for browser hosts with font
-  // sidecars. The CLI must put those same outlines into its offline exports.
-  let programs : Map[String, (@pagelayout.FontSpec, Bytes)] = Map([])
-  let characters : Map[Int32, Map[Int32, Unit]] = Map([])
-  fn record(run : @pagelayout.GlyphRun) {
-    if !characters.contains(run.font) {
-      characters[run.font] = Map([])
+  {
+    model: layout.model,
+    fonts: pptx_offline_fonts(layout.model, layout.fonts),
+    font_substitutions: layout.font_substitutions,
+    unsupported: layout.unsupported,
+    chart_placeholders: layout.chart_placeholders,
+    images_omitted: layout.images_omitted,
+  }
+}
+
+///|
+/// A requested style may share its physical face with other styles. Subset
+/// once per measured face, across every run and page. A cmap entry alone
+/// survives subsetting even when the corresponding outline was dropped.
+fn pptx_offline_fonts(
+  model : @pagelayout.PageModel,
+  fonts : @layout_fonts.FontRegistry,
+) -> @layout_fonts.FontRegistry raise {
+  let faces : Map[(String, Bool, Bool), Map[Int32, Unit]] = Map([])
+  let characters = model.fonts.map(font => {
+    if fonts.registered_face(font.family, bold=font.bold, italic=font.italic)
+      is Some(_) {
+      return None
     }
+    let face = fonts.face(font.family, bold=font.bold, italic=font.italic)
+    let key = (face.family, face.bold, face.italic)
+    if !faces.contains(key) {
+      faces[key] = Map([])
+    }
+    Some(faces[key])
+  })
+  fn record(run : @pagelayout.GlyphRun) {
+    guard characters[run.font] is Some(chars) else { return }
     for char in run.text {
-      characters[run.font][char.to_int()] = ()
+      chars[char.to_int()] = ()
     }
   }
-  for page in layout.model.pages {
+  for page in model.pages {
     for item in page.items {
       match item {
         Text(run) => record(run)
@@ -115,45 +145,20 @@ async fn office_pptx_layout(
       }
     }
   }
-  for index, font in layout.model.fonts {
-    if layout.fonts.registered_face(
-        font.family,
-        bold=font.bold,
-        italic=font.italic,
-      )
-      is Some(_) {
-      continue
-    }
-    let measured = layout.fonts.face(
-      font.family,
-      bold=font.bold,
-      italic=font.italic,
-    )
+  let catalog = fonts.clone()
+  for key, chars in faces {
+    let (family, bold, italic) = key
     if @fontoutlines.browser_sfnt(
-        measured.family,
-        bold=measured.bold,
-        italic=measured.italic,
-        codepoints=characters
-          .get(index)
-          .map(chars => chars.keys().to_array())
-          .unwrap_or([]),
+        family,
+        bold~,
+        italic~,
+        codepoints=chars.keys().to_array(),
       )
       is Some(program) {
-      programs["\{measured.family}|\{measured.bold}|\{measured.italic}"] = (
-        font, program,
-      )
+      catalog.register(family, program, bold~, italic~) |> ignore
     }
   }
-  let catalog = layout.fonts.clone()
-  for _, (font, program) in programs {
-    catalog.register(font.family, program, bold=font.bold, italic=font.italic)
-    |> ignore
-  }
-  {
-    model: layout.model,
-    fonts: catalog,
-    font_substitutions: layout.font_substitutions,
-  }
+  catalog
 }
 
 ///|
@@ -161,7 +166,7 @@ async fn office_preview_render_pptx(
   source : OfficeReadPackage,
   matches : @argparse.Matches,
 ) -> (String, OfficePreviewStats) {
-  let layout = office_pptx_layout(source, matches)
+  let layout = office_pptx_layout(source, matches, preview=true)
   guard layout.model.pages.length() <= office_render_max_pages else {
     raise CliFailure(
       @lib.protocol_error(
@@ -177,6 +182,33 @@ async fn office_preview_render_pptx(
   html.write_string(
     "</title><style>body{margin:0;padding:24px;background:#252525;color:#eee;font:14px system-ui}.slide{max-width:1200px;margin:0 auto 24px}.slide svg{display:block;width:100%;height:auto;background:white}.slide figcaption{padding:8px 0}</style></head><body>",
   )
+  let warnings = []
+  if !layout.unsupported.is_empty() {
+    html.write_string(
+      "<details><summary>Layout limitations (\{layout.unsupported.length()})</summary><ul>",
+    )
+    for finding in layout.unsupported {
+      if warnings.length() >= office_preview_max_warnings {
+        break
+      }
+      let warning = office_preview_clean_text(
+        bounded_text(finding.to_string(), 240),
+      )
+      warnings.push(warning)
+      html.write_string("<li>" + @xlsx2html.escape_html(warning) + "</li>")
+    }
+    html.write_string("</ul></details>")
+  }
+  for substitution in layout.font_substitutions {
+    if warnings.length() >= office_preview_max_warnings {
+      break
+    }
+    warnings.push(
+      office_preview_clean_text(
+        bounded_text("Font substitution: " + substitution, 240),
+      ),
+    )
+  }
   let mut images = 0
   for index, page in layout.model.pages {
     html.write_string(
@@ -216,13 +248,11 @@ async fn office_preview_render_pptx(
     html.to_string(),
     {
       charts_rendered: 0,
-      charts_placeholder: 0,
+      charts_placeholder: layout.chart_placeholders,
       truncated_sheets: [],
       images_embedded: images,
-      images_omitted: 0,
-      warnings: layout.font_substitutions.map(value => {
-        "Font substitution: " + value
-      }),
+      images_omitted: layout.images_omitted,
+      warnings,
       slides_rendered: Some(layout.model.pages.length()),
     },
   )

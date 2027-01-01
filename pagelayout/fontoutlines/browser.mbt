@@ -89,7 +89,14 @@ pub fn browser_sfnt(
       return Some(program)
     }
     let data = if tag == 0x676c7966U && glyf is Some(glyf) {
-      glyf.bytes[:glyf.length].to_owned()
+      // A face used solely for spaces can have no contours, even for
+      // .notdef. Browsers reject a zero-length glyf table. A single pad
+      // byte after the final loca offset keeps every glyph empty.
+      if glyf.length == 0 {
+        b"\x00"
+      } else {
+        glyf.bytes[:glyf.length].to_owned()
+      }
     } else if tag == 0x6c6f6361U && loca is Some(loca) {
       loca[:size].to_owned()
     } else if tag == 0x68656164U {

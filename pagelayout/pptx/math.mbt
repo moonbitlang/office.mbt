@@ -52,7 +52,7 @@ fn math_node(
       return math_glyphs(context, style, text.to_string())
     }
     "sSub" | "sSup" | "sSubSup" => {
-      let script = style.scaled(0.7)
+      let script = style.script()
       return math_scripts(
         argument("e", style),
         argument("sub", script),
@@ -69,16 +69,28 @@ fn math_node(
         Some(location) => location == "undOvr"
         None => style.display && !integral
       }
-      let scale = if style.display && math_flag(props, "grow", default=true) {
-        1.8
-      } else {
-        1.0
-      }
-      let op = math_center_on_axis(
-        math_glyphs(context, control.scaled(scale), symbol),
-        control.em(),
+      let grow = style.display && math_flag(props, "grow", default=true)
+      // The bundled display integrals have their own silhouettes and
+      // ascenders. Grow other faces using their normal glyph.
+      let glyph = math_glyphs(
+        context,
+        control,
+        symbol,
+        display_integral=grow && integral,
       )
-      let script = style.scaled(0.7)
+      let display_integral = glyph.first_style()
+        is Some({ font: { family: MathDisplay, .. }, .. })
+      let op = if display_integral {
+        glyph
+      } else if grow {
+        math_center_on_axis(
+          math_glyphs(context, control.scaled(1.8), symbol),
+          control.em(),
+        )
+      } else {
+        math_center_on_axis(glyph, control.em())
+      }
+      let script = style.script()
       let lower = if math_flag(props, "subHide") {
         MathBox::empty()
       } else {
@@ -89,8 +101,14 @@ fn math_node(
       } else {
         argument("sup", script)
       }
-      // Side limits have to clear the rightward hook of a sloped integral.
-      let upper_shift = if integral { 0.16 * control.em() } else { 0.0 }
+      // The STIX display integrals have a 540/1000 em italic correction.
+      // Put the lower limit under the hook, leaving the upper limit clear.
+      let correction = if display_integral { 0.54 * control.em() } else { 0.0 }
+      let upper_shift = if integral && !display_integral {
+        0.16 * control.em()
+      } else {
+        0.0
+      }
       let result = math_scripts(
         op,
         lower,
@@ -98,6 +116,7 @@ fn math_node(
         control.em(),
         stacked~,
         upper_shift~,
+        lower_shift=correction,
       )
       result.width += 0.12 * control.em()
       result.append(argument("e", style))
@@ -135,7 +154,7 @@ fn math_node(
       )
     }
     "limLow" | "limUpp" => {
-      let limit = argument("lim", style.scaled(0.7))
+      let limit = argument("lim", style.script())
       let (lower, upper) = if name == "limLow" {
         (limit, MathBox::empty())
       } else {

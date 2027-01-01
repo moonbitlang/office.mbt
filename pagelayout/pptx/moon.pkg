@@ -3,6 +3,8 @@ import {
   "moonbitlang/pagelayout/fonts",
   "moonbitlang/pagelayout/linebreak",
   "moonbitlang/pagelayout/pptx/mtx",
+  "moonbitlang/pdflite/codec",
+  "moonbitlang/pdflite/flate",
   "moonbitlang/core/archive/zip",
   "moonbitlang/pptx/slide",
   "moonbitlang/pptx/oxml",

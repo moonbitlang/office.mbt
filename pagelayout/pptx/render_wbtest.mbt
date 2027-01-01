@@ -41,7 +41,11 @@ fn source_shape(
 }
 
 ///|
-fn source_package(slides : Array[String], order : Array[Int32]) -> Bytes raise {
+fn source_package(
+  slides : Array[String],
+  order : Array[Int32],
+  extra_rels~ : String = "",
+) -> Bytes raise {
   let archive = @zip.Archive::Archive()
   archive.insert(
     "[Content_Types].xml",
@@ -84,6 +88,7 @@ fn source_package(slides : Array[String], order : Array[Int32]) -> Bytes raise {
     )
     archive.insert("ppt/slides/slide\{index}.xml", @utf8.encode(slide))
   }
+  rels.write_string(extra_rels)
   rels.write_string("</Relationships>")
   archive.insert(
     "ppt/_rels/presentation.xml.rels",
@@ -469,9 +474,8 @@ test "connectors support unclamped loopback adj1, style lnRef, and rtTriangle/cl
 }
 
 ///|
-test "theme-styled connector resolves p:style a:lnRef with phClr substitution" {
-  let connector = "<p:cxnSp><p:nvCxnSpPr><p:cNvPr id=\"2\" name=\"ThemeLine\"/><p:cNvCxnSpPr/><p:nvPr/></p:nvCxnSpPr><p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"1270000\" cy=\"0\"/></a:xfrm><a:prstGeom prst=\"straightConnector1\"><a:avLst/></a:prstGeom></p:spPr><p:style><a:lnRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:lnRef><a:fillRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"tx1\"/></a:fontRef></p:style></p:cxnSp>"
-  let archive = @zip.read_all(source_package([source_slide(connector)], [0]))
+fn styled_deck(shapes : String) -> Bytes raise {
+  let archive = @zip.read_all(source_package([source_slide(shapes)], [0]))
   let p = @oxml.presentation_ns
   let a = @oxml.drawing_ns
   let rel_ns = "http://schemas.openxmlformats.org/package/2006/relationships"
@@ -517,7 +521,13 @@ test "theme-styled connector resolves p:style a:lnRef with phClr substitution" {
       "<a:theme xmlns:a=\"\{a}\" name=\"Test\"><a:themeElements><a:clrScheme name=\"Test\"><a:dk1><a:srgbClr val=\"000000\"/></a:dk1><a:lt1><a:srgbClr val=\"FFFFFF\"/></a:lt1><a:dk2><a:srgbClr val=\"111111\"/></a:dk2><a:lt2><a:srgbClr val=\"EEEEEE\"/></a:lt2><a:accent1><a:srgbClr val=\"EC4899\"/></a:accent1><a:accent2><a:srgbClr val=\"38BDF8\"/></a:accent2><a:accent3><a:srgbClr val=\"00FF00\"/></a:accent3><a:accent4><a:srgbClr val=\"FFFF00\"/></a:accent4><a:accent5><a:srgbClr val=\"FF00FF\"/></a:accent5><a:accent6><a:srgbClr val=\"00FFFF\"/></a:accent6><a:hlink><a:srgbClr val=\"0000FF\"/></a:hlink><a:folHlink><a:srgbClr val=\"800080\"/></a:folHlink></a:clrScheme><a:fontScheme name=\"Test\"><a:majorFont><a:latin typeface=\"Calibri\"/></a:majorFont><a:minorFont><a:latin typeface=\"Calibri\"/></a:minorFont></a:fontScheme><a:fmtScheme name=\"Test\"><a:fillStyleLst><a:solidFill><a:schemeClr val=\"phClr\"/></a:solidFill></a:fillStyleLst><a:lnStyleLst><a:ln w=\"25400\" cap=\"rnd\"><a:solidFill><a:schemeClr val=\"phClr\"/></a:solidFill></a:ln></a:lnStyleLst><a:effectStyleLst><a:effectStyle><a:effectLst/></a:effectStyle></a:effectStyleLst><a:bgFillStyleLst><a:solidFill><a:schemeClr val=\"phClr\"/></a:solidFill></a:bgFillStyleLst></a:fmtScheme></a:themeElements></a:theme>",
     ),
   )
-  let layout = layout_presentation(@zip.write(archive))
+  @zip.write(archive)
+}
+
+///|
+test "theme-styled connector resolves p:style a:lnRef with phClr substitution" {
+  let connector = "<p:cxnSp><p:nvCxnSpPr><p:cNvPr id=\"2\" name=\"ThemeLine\"/><p:cNvCxnSpPr/><p:nvPr/></p:nvCxnSpPr><p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"1270000\" cy=\"0\"/></a:xfrm><a:prstGeom prst=\"straightConnector1\"><a:avLst/></a:prstGeom></p:spPr><p:style><a:lnRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:lnRef><a:fillRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"tx1\"/></a:fontRef></p:style></p:cxnSp>"
+  let layout = layout_presentation(styled_deck(connector))
   assert_eq(layout.unsupported, [])
   assert_eq(layout.model.validate(), [])
   guard layout.model.pages[0].items[0] is Graphic(graphic) else {
@@ -649,4 +659,77 @@ test "bentConnector4/5 and curvedConnector4/5 follow ECMA-376 geometry in cxnSp 
     LineTo(100.0, 80.0),
   ])
   assert_true(paths[4].fill is None)
+}
+
+///|
+test "PPTX theme shape fills and outlines respect explicit overrides" {
+  let style =
+    #|<p:style><a:lnRef idx="1"><a:schemeClr val="accent2"/></a:lnRef>
+    #|<a:fillRef idx="1"><a:schemeClr val="accent1"/></a:fillRef></p:style>
+  let shapes = source_shape(style, fill="") +
+    source_shape(style, id=2, fill="<a:noFill/><a:ln w=\"38100\"/>") +
+    source_shape(
+      style,
+      id=3,
+      fill="<a:solidFill><a:srgbClr val=\"123456\"/></a:solidFill><a:ln><a:noFill/></a:ln>",
+    ) +
+    source_shape(style, id=4, fill="<a:noFill/><a:ln><a:noFill/></a:ln>")
+  let layout = layout_presentation(styled_deck(shapes))
+  let paths = graphic_ops(layout.model, 0).filter_map(op => {
+    match op {
+      Path(path) => Some(path)
+      _ => None
+    }
+  })
+  guard paths is [inherited, line, fill] else { fail("wrong visible shapes") }
+  assert_eq(inherited.fill, Some(Solid(@pagelayout.Color::rgb(236, 72, 153))))
+  assert_eq(inherited.stroke, Some(Solid(@pagelayout.Color::rgb(56, 189, 248))))
+  assert_eq(inherited.stroke_style.width, Width(2))
+  assert_eq(line.fill, None)
+  assert_eq(line.stroke, inherited.stroke)
+  assert_eq(line.stroke_style.width, Width(3))
+  assert_eq(fill.stroke, None)
+  assert_eq(fill.fill, Some(Solid(@pagelayout.Color::rgb(18, 52, 86))))
+}
+
+///|
+test "rightArrow bounds its shaft and scales the head against the short side" {
+  let arrow = source_shape(
+      "",
+      fill="<a:solidFill><a:srgbClr val=\"112233\"/></a:solidFill>",
+    )
+    .replace(old="prst=\"rect\"", new="prst=\"rightArrow\"")
+    .replace(old="cy=\"1270000\"", new="cy=\"635000\"")
+  let adjusted = arrow.replace(
+    old="<a:avLst/>",
+    new="<a:avLst><a:gd name=\"adj1\" fmla=\"val 200000\"/><a:gd name=\"adj2\" fmla=\"val 25000\"/></a:avLst>",
+  )
+  let layout = layout_presentation(
+    source_package([source_slide(arrow), source_slide(adjusted)], [0, 1]),
+  )
+  assert_true(
+    graphic_ops(layout.model, 0).any(op => {
+      op
+      is Path(
+        {
+          segments: [
+            MoveTo(0, 12.5),
+            LineTo(75, 12.5),
+            LineTo(75, 0),
+            LineTo(100, 25),
+            LineTo(75, 50),
+            LineTo(75, 37.5),
+            LineTo(0, 37.5),
+            Close,
+          ],
+          ..
+        },
+      )
+    }),
+  )
+  assert_true(
+    graphic_ops(layout.model, 1).any(op => {
+      op is Path({ segments: [MoveTo(0, 0), LineTo(87.5, 0), ..], .. })
+    }),
+  )
 }
