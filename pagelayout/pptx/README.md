@@ -25,8 +25,12 @@ stop. Custom paths on the same shape share a gradient coordinate system.
 
 Text layout includes style inheritance, paragraph and run metrics, explicit
 spacing, language-specific line breaks, character bullets, single underlines,
-text highlights and legacy TrueType pair kerning. Highlights follow each run
-across line breaks and are drawn behind the text.
+single and double strikethroughs, text highlights and legacy TrueType pair
+kerning. Justified paragraphs (`algn="just"`) expand word spaces on wrapped
+lines, or eligible character boundaries on unspaced CJK lines. Final lines
+and lines ending in an explicit break keep their natural spacing. On justified
+lines, highlights, underlines and strikethroughs follow the adjusted text up to
+the last visible character. Highlights are drawn behind the text.
 Intrinsic glyph advances follow PowerPoint's eighth-point measurement grid;
 character spacing retains hundredth-point precision and a zero kerning
 threshold disables pair adjustments. Font sizes and shape geometry retain

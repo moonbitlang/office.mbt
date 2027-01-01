@@ -34,6 +34,14 @@ test "FaceMetrics::new builds a face that measures with what it was given" {
 }
 
 ///|
+test "strikeout metrics use the OS/2 top edge and thickness at the requested size" {
+  // Liberation Serif has yStrikeoutPosition 420 and yStrikeoutSize 100
+  // in 2048 units per em. The centre of the stroke is 370 units up.
+  let face = @fonts.face("Liberation Serif")
+  assert_eq(face.strikeout_metrics_pt(16.0), (2.890625, 0.78125))
+}
+
+///|
 test "FaceMetrics::new copies its tables" {
   let advances = [500, 600]
   let cmap : Map[Int32, Int32] = Map([(0x41, 1)])

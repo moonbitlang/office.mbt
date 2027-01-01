@@ -36,6 +36,7 @@ priv struct TextLine {
   spans : Array[TextSpan]
   end_adjustments : Array[Double]
   visible_end : Int32
+  justified : Bool
   bullet : (Array[MeasuredRun], Double)?
 }
 
@@ -121,9 +122,6 @@ fn text_style(
 ) -> TextStyle raise {
   if properties.underline is Some(kind) && kind != UlNone && kind != UlSingle {
     approximate(context, "underline style in \{context.part}")
-  }
-  if properties.strikethrough is Some(kind) && kind != StNoStrike {
-    approximate(context, "strikethrough in \{context.part}")
   }
   if properties.caps is Some(kind) && kind != CapsNone {
     approximate(context, "capitalisation transform in \{context.part}")
@@ -530,7 +528,7 @@ fn draw_text(
       raise Unsupported("right-to-left paragraph in \{context.part}")
     }
     match p.alignment {
-      None | Some(AlignLeft | AlignCenter | AlignRight) => ()
+      None | Some(AlignLeft | AlignCenter | AlignRight | AlignJustify) => ()
       _ => approximate(context, "paragraph justification in \{context.part}")
     }
     let line_height = spacing_value(
@@ -566,9 +564,10 @@ fn draw_text(
     }
     for index, range in lines {
       let first_indent = if index == 0 { text_indent } else { 0.0 }
+      let slack = available - first_indent - range.width_pt
       let align_offset = match p.alignment {
-        Some(AlignCenter) => (available - first_indent - range.width_pt) / 2.0
-        Some(AlignRight) => available - first_indent - range.width_pt
+        Some(AlignCenter) => slack / 2.0
+        Some(AlignRight) => slack
         _ => 0.0
       }
       let x = left + margin + first_indent + align_offset
@@ -594,6 +593,22 @@ fn draw_text(
       while visible_end > range.start && text[visible_end - 1] == ' ' {
         visible_end -= 1
       }
+      // Only soft wraps are justified. All breaks are final now, so the
+      // disjoint line ranges can share the paragraph's adjusted advances.
+      let justified = p.alignment is Some(AlignJustify) &&
+        range.end < text.length() &&
+        text[range.end] != '\n'
+      if justified {
+        justify_line(
+          context,
+          text,
+          spans,
+          advances,
+          range.start,
+          visible_end,
+          slack,
+        )
+      }
       // Enlarge just the line containing the equation. An explicitly fixed
       // line height still positions its baseline as specified by the author.
       let mut above = 0.0
@@ -614,6 +629,7 @@ fn draw_text(
       placed.push({
         end_adjustments,
         visible_end,
+        justified,
         baseline: y + above + baseline_offset,
         x,
         text,
@@ -636,10 +652,11 @@ fn draw_text(
   // across a font change in the middle of a highlighted word.
   let foreground = if has_highlights { [] } else { ops }
   for line in placed {
+    let baseline = shift_y + line.baseline
     if line.bullet is Some((runs, bullet_x)) {
       let mut bx = bullet_x
       for run in runs {
-        draw_measured_run(context, foreground, run, bx, shift_y + line.baseline)
+        draw_measured_run(context, foreground, run, bx, baseline)
         for advance in run.advances {
           bx += advance
         }
@@ -661,7 +678,7 @@ fn draw_text(
         continue
       }
       if span.equation is Some(equation) {
-        equation.draw(context, foreground, x, shift_y + line.baseline)
+        equation.draw(context, foreground, x, baseline)
         x += equation.width
         continue
       }
@@ -678,52 +695,30 @@ fn draw_text(
         advances[lead - start] -= line.end_adjustments[tail]
       }
       let style = span.style
-      if style.source.highlight is Some(source) && start < line.visible_end {
-        // The line breaker retains hanging spaces in its text range.
-        let count = @cmp.minimum(end, line.visible_end) - start
-        let width = advances[:count].fold(init=0.0, (sum, advance) => {
-          sum + advance
-        })
+      // A justified line fills the box before its hanging spaces. Elsewhere
+      // underlines can deliberately extend through trailing spaces.
+      let run_x = x
+      let mut visible_width = 0.0
+      for i, advance in advances {
+        x += advance
+        if start + i < line.visible_end {
+          visible_width += advance
+        }
+      }
+      if style.source.highlight is Some(source) {
         draw_highlight(
-          context,
-          ops,
-          style,
-          source,
-          x,
-          shift_y + line.baseline,
-          width,
+          context, ops, style, source, run_x, baseline, visible_width,
         )
       }
       draw_measured_run(
         context,
         foreground,
         { text, style, advances, },
-        x,
-        shift_y + line.baseline,
+        run_x,
+        baseline,
       )
-      if style.underline {
-        let width = advances.fold(init=0.0, (sum, advance) => sum + advance)
-        let thickness = style.face.underline_width_pt(style.size)
-        let underline_y = shift_y +
-          line.baseline +
-          style.face.underline_offset_pt(style.size) +
-          thickness / 2.0
-        foreground.push(
-          Path({
-            segments: [MoveTo(x, underline_y), LineTo(x + width, underline_y)],
-            fill: None,
-            fill_rule: NonZero,
-            stroke: Some(Solid(style.color)),
-            stroke_style: {
-              ..@pagelayout.StrokeStyle::default(),
-              width: Width(thickness),
-            },
-          }),
-        )
-      }
-      for advance in advances {
-        x += advance
-      }
+      let width = if line.justified { visible_width } else { x - run_x }
+      draw_decorations(foreground, style, run_x, baseline, width)
     }
   }
   if has_highlights {

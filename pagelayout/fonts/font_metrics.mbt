@@ -37,6 +37,7 @@ pub struct FaceMetrics {
   /// Top of an underline relative to the baseline, in font units.
   underline_position : Int32
   underline_thickness : Int32
+  priv strikeout : (Int32, Int32)?
   priv advances : Array[Int32]
   priv cmap : Map[Int32, Int32]
   priv kerning : Map[(Int32, Int32), Int32]
@@ -133,6 +134,7 @@ pub fn FaceMetrics::new(
     typo_line_gap: line_gap,
     underline_position: -units_per_em / 10,
     underline_thickness: @cmp.maximum(1, units_per_em / 20),
+    strikeout: None,
     advances: advances.copy(),
     cmap: cmap.copy(),
     kerning: Map([]),
@@ -265,6 +267,30 @@ pub fn FaceMetrics::underline_width_pt(
 }
 
 ///|
+/// Distance above the baseline to the stroke centre and thickness, in points.
+/// Without usable OS/2 metrics, centre the line in the typographic box and
+/// use the underline thickness.
+pub fn FaceMetrics::strikeout_metrics_pt(
+  self : FaceMetrics,
+  size_pt : Double,
+) -> (Double, Double) {
+  let scale = size_pt / self.units_per_em.to_double()
+  match self.strikeout {
+    Some((top, thickness)) => {
+      let width = thickness.to_double() * scale
+      (top.to_double() * scale - width / 2.0, width)
+    }
+    None => {
+      let centre = (
+          self.typo_ascender.to_double() + self.typo_descender.to_double()
+        ) /
+        2.0
+      (centre * scale, self.underline_width_pt(size_pt))
+    }
+  }
+}
+
+///|
 fn parse_face(
   family : String,
   bold : Bool,
@@ -315,8 +341,8 @@ fn parse_sfnt(
   let ascender = read_i16(data, hhea.offset + 4)
   let descender = read_i16(data, hhea.offset + 6)
   let line_gap = read_i16(data, hhea.offset + 8)
-  let (typo_ascender, typo_descender, typo_line_gap) = match
-    @pdflite.pdf_truetype_table(data, "OS/2") {
+  let os2 = @pdflite.pdf_truetype_table(data, "OS/2")
+  let (typo_ascender, typo_descender, typo_line_gap) = match os2 {
     Some(table) if table.length >= 74 && has_table_slice(data, table.offset, 74) =>
       (
         read_i16(data, table.offset + 68),
@@ -324,6 +350,18 @@ fn parse_sfnt(
         read_i16(data, table.offset + 72),
       )
     _ => (ascender, descender, line_gap)
+  }
+  // yStrikeoutPosition is the top edge, positive above the baseline.
+  let strikeout = match os2 {
+    Some(table) if table.length >= 30 && has_table_slice(data, table.offset, 30) => {
+      let thickness = read_i16(data, table.offset + 26)
+      if thickness > 0 {
+        Some((read_i16(data, table.offset + 28), thickness))
+      } else {
+        None
+      }
+    }
+    _ => None
   }
   let (underline_position, underline_thickness) = match
     @pdflite.pdf_truetype_table(data, "post") {
@@ -347,6 +385,7 @@ fn parse_sfnt(
     typo_line_gap,
     underline_position,
     underline_thickness,
+    strikeout,
     advances: metrics.advance_widths,
     cmap,
     kerning: parse_legacy_kerning(data),
