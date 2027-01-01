@@ -224,8 +224,19 @@ fn math_glyphs(
       math_text_advances(run, script=style.script_depth != 0)
     }
     let registered = run.style.math_role != Ordinary
-    if (face.family is (MathSymbols | MathScript) || registered) &&
-      run.advances.length() == 1 {
+    let bundled = face.family is (MathSymbols | MathScript)
+    if bundled && face.italic {
+      // Apply the same right bearing to adjacent variables whether the
+      // exporter grouped them in one m:r or split them across runs.
+      let target = size * 10 / 18
+      let limit = if face.family == MathScript { size / 18 } else { size / 12 }
+      for i, advance in run.advances {
+        run.advances[i] += @cmp.maximum(
+          0.0,
+          @cmp.minimum(target - advance, limit),
+        )
+      }
+    } else if (bundled || registered) && run.advances.length() == 1 {
       if run.text == "\u2009" {
         // A thin math space is 3 mu (one sixth of the surrounding em).
         run.advances[0] = if registered {
@@ -241,21 +252,6 @@ fn math_glyphs(
         context.fonts.cambria is Some(info) &&
         face.glyph_id(run.text[0].to_int()) is Some(id) {
         run.advances[0] += info.italic_correction(id, size)
-      } else if face.italic {
-        // A single italic identifier needs a right bearing before a
-        // script or the next atom. Reserve up to half a thin space for
-        // narrow letters, tapering to zero at an ordinary atom's width.
-        let advance = run.advances[0]
-        let target = size * 10 / 18
-        let limit = if face.family == MathScript {
-          size / 18
-        } else {
-          size / 12
-        }
-        run.advances[0] += @cmp.maximum(
-          0.0,
-          @cmp.minimum(target - advance, limit),
-        )
       }
     }
     box.pieces.push((box.width, 0, Glyphs(run)))

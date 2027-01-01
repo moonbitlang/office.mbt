@@ -27,6 +27,7 @@ import {
 import {
   "moonbitlang/pagelayout/svg",
   "moonbitlang/pagelayout/internal/testfonts",
+  "moonbitlang/pdflite",
 } for "wbtest"
 
 options(

@@ -81,6 +81,77 @@ def marker_face(directory: Path) -> None:
     emit(font, "markers", "Pagelayout Markers", "Regular")
 
 
+def fit_ink(font: TTFont, chars: str, *, sx=1.0, sy=1.0, dx=0, axis=None) -> None:
+    """Fit the pinned STIX outlines inside the equation's existing cells.
+
+    Work in thousandths of an em, about the optical centre horizontally
+    and the baseline vertically. The left bearing may already include the
+    offset for a tabular digit. Keep that offset and the original advance.
+    """
+    assert font["head"].unitsPerEm == 1000
+    for ch in chars:
+        name = font.getBestCmap()[ord(ch)]
+        shape = font["glyf"][name]
+        assert not shape.isComposite()
+        advance, bearing = font["hmtx"][name]
+        left = bearing + (shape.xMax - shape.xMin) * (1 - sx) / 2 + dx
+        dy = 0 if axis is None else axis - (shape.yMin + shape.yMax) * sy / 2
+        shape.coordinates.scale((sx, sy))
+        shape.coordinates.translate((left - shape.xMin * sx, dy))
+        shape.coordinates.toInt()
+        shape.recalcBounds(font["glyf"])
+        font["hmtx"][name] = (advance, shape.xMin)
+
+
+def math_symbols(font: TTFont) -> None:
+    # The Office math axis is 0.286 em above the baseline. Most STIX
+    # operators use 0.258 em, but infinity sits appreciably lower.
+    fit_ink(font, "+−×÷±≤≥≠≈<>∈∉↔⇒⇐⇔↦", axis=286)
+    fit_ink(font, "=", sx=1.035, dx=18, axis=286)
+    fit_ink(font, "∞", sx=0.93, sy=0.92, axis=286)
+    # Use the same 15 mu arrow and 0.55 em digit cells as math_text_advances.
+    fit_ink(font, "←→", sx=0.90, dx=-57, axis=286)
+    fit_ink(font, "0123456789", sy=1.05, dx=28)
+    fit_ink(font, ",", dx=-34)
+    fit_ink(font, "d", sx=0.98, sy=0.99, dx=11)
+    fit_ink(font, "ℝ", sx=1.07, dx=10)
+    # Leave space outside the opening hook. These double as the scalable
+    # delimiters when no font with MATH constructions is available.
+    fit_ink(font, "(", sx=1.035, sy=1.03, dx=36, axis=296)
+    fit_ink(font, ")", sx=1.035, sy=1.03, dx=3, axis=296)
+
+
+def math_italics(font: TTFont, *, script: bool) -> None:
+    # Narrow variables receive extra side bearings during layout. Centre
+    # the round letters and the shoulders of r/s/t within that allowance.
+    # STIX's script cut already has wider bearings and taller ascenders.
+    for ch in "abcdefghijklmnopqrstuvwxyzαβγδεζηθικλμνξοπρςστυφχψω":
+        sx, dx = 1.0, 0
+        if script:
+            sy = 0.96
+            if ch in "bdfhkl":
+                sy = 0.90
+            elif ord(ch) >= 0x370:
+                sy = 0.94
+            if ch in "cdeε":
+                dx = 25
+            elif ch in "πχ":
+                sx, dx = 0.94, -25
+            elif ch in "rt":
+                sx = 1.10
+            elif ch in "nsvy":
+                sx = 1.05
+        else:
+            sy = 0.95 if ch in "ζθξ" else 0.99
+            if ch in "cegoyεοφψω":
+                sx, dx = 1.055, 30
+            elif ch in "rstv":
+                sx, dx = 1.10, 21
+            elif ch in "xπχ":
+                sx, dx = 0.962, -20
+        fit_ink(font, ch, sx=sx, sy=sy, dx=dx)
+
+
 def math_face(directory: Path, *, display: bool) -> None:
     font = source(directory, "STIXTwoMath-Regular")
     family = "Pagelayout Math"
@@ -111,8 +182,18 @@ def math_face(directory: Path, *, display: bool) -> None:
                 name = glyph + ".updsp"
                 shape = font["glyf"][name]
                 assert not shape.isComposite()
-                shape.coordinates.transform(((1, 0), (0.04, 0.92)))
-                shape.coordinates.translate((55, 50))
+                # Each contour is one integral, ordered right to left.
+                # Reduce the stroke weight and keep successive stems
+                # roughly 0.395 em apart after narrowing the contours.
+                assert shape.numberOfContours == cp - 0x222A
+                shape.coordinates.transform(((0.94, 0), (0.04, 0.91)))
+                start = 0
+                for i, end in enumerate(shape.endPtsOfContours):
+                    offset = 66 + 50 * (shape.numberOfContours - 1 - i)
+                    for j in range(start, end + 1):
+                        x, y = shape.coordinates[j]
+                        shape.coordinates[j] = (x + offset, y + 50)
+                    start = end + 1
                 shape.coordinates.toInt()
                 shape.recalcBounds(font["glyf"])
                 advance, _ = font["hmtx"][name]
@@ -124,6 +205,8 @@ def math_face(directory: Path, *, display: bool) -> None:
         glyph = font["glyf"]["uni222B.dsp"]
         font["hhea"].ascent = font["OS/2"].sTypoAscender = glyph.yMax
         font["hhea"].descent = font["OS/2"].sTypoDescender = glyph.yMin
+    else:
+        math_symbols(font)
     trim(font, points)
     emit(font, ident, family, "Regular")
 
@@ -149,6 +232,13 @@ def math_script(font: TTFont, points: list[int], *, italic: bool) -> None:
         for name in digits:
             advance, bearing = font["hmtx"][name]
             font["hmtx"][name] = (width, bearing + (width - advance) // 2)
+        # The ssty cut is taller than Office's figures even after the
+        # run has been scaled down. Match its cap height at the baseline.
+        for ch in "0123456789":
+            sx = {"0": 0.93, "1": 1.10, "2": 0.95}.get(ch, 1.0)
+            fit_ink(font, ch, sx=sx, sy=0.94)
+    else:
+        math_italics(font, script=True)
     trim(font, list(remap))
     if italic:
         font["head"].macStyle |= 2
@@ -176,6 +266,7 @@ def math_variables(directory: Path, *, script: bool = False) -> None:
             table.cmap.update(letters)
     if script:
         return math_script(font, list(letters), italic=True)
+    math_italics(font, script=False)
     trim(font, list(letters))
     font["head"].macStyle |= 2
     font["OS/2"].fsSelection = (font["OS/2"].fsSelection & ~64) | 1

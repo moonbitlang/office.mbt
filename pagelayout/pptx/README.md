@@ -115,8 +115,10 @@ Office Math equations (`a14:m`) wrap as one object alongside ordinary text.
 The renderer positions selectable glyphs for scripts, large operators,
 limits, delimiters, fractions and radicals, and draws fraction bars and
 radical overlines as paths. Scripts and gaps use font-relative estimates.
-Display integrals use the taller bundled variant where available. Fitting
-scales the base size independently from nested script sizes. In preview,
+The bundled math faces place operators on a common axis and use separate
+outlines for display integrals and scripts. Adjacent italic variables retain
+their spacing across run boundaries. Fitting scales the base size
+independently from nested script sizes. In preview,
 unrecognized structures report an approximation and retain supported children.
 
 ## Tables, charts and diagrams

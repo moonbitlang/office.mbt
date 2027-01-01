@@ -1,0 +1,90 @@
+///|
+/// Check the embedded outlines as delivered to SVG and PDF. Advances alone
+/// cannot detect a sign sitting below its neighbours on the math axis.
+fn math_ink_bounds(
+  fonts : PresentationFonts,
+  family : String,
+  ch : Char,
+  italic~ : Bool = false,
+) -> (Int32, Int32, Int32, Int32) raise {
+  let face = fonts.supplement(family, italic~)
+  assert_eq(face.units_per_em, 1000)
+  let glyph = face.glyph_id(ch.to_int()).unwrap()
+  let data = fonts.catalog.registered_face(family, italic~).unwrap().sfnt.unwrap()
+  let loca = @pdflite.pdf_truetype_loca_offsets(data)
+  let start = @pdflite.pdf_truetype_table(data, "glyf").unwrap().offset +
+    loca[glyph]
+  guard data[start + 2:]
+    is [i16be(left), i16be(bottom), i16be(right), i16be(top), ..] else {
+    fail("missing outline bounds")
+  }
+  (left.to_int(), bottom.to_int(), right.to_int(), top.to_int())
+}
+
+///|
+test "offline relation signs, arrows and infinity share the equation axis" {
+  let fonts = PresentationFonts::new(@fonts.FontRegistry::new())
+  for ch in "+−=×÷≤≥←→∞" {
+    let (left, bottom, right, top) = math_ink_bounds(fonts, MathSymbols, ch)
+    let axis = (bottom + top) / 2
+    assert_true(axis >= 280 && axis <= 290)
+    if ch == '←' || ch == '→' {
+      // The 15 mu advance must leave comparable space at both ends.
+      assert_true(left > 40 && right < 795)
+      assert_true((left + right - 833).abs() < 10)
+    }
+  }
+}
+
+///|
+test "offline display integrals keep hook clearance around the equation axis" {
+  let fonts = PresentationFonts::new(@fonts.FontRegistry::new())
+  for ch in "∫∬∭" {
+    let (_, bottom, _, top) = math_ink_bounds(fonts, MathDisplay, ch)
+    assert_true(top >= 1340 && top <= 1355)
+    assert_true(bottom >= -790 && bottom <= -775)
+  }
+}
+
+///|
+test "offline powers retain tabular digits with a smaller script cap height" {
+  let fonts = PresentationFonts::new(@fonts.FontRegistry::new())
+  let face = fonts.supplement(MathScript)
+  for ch in "0123456789" {
+    let (left, _, right, top) = math_ink_bounds(fonts, MathScript, ch)
+    assert_eq(face.advance_pt(ch.to_int(), 1000), 580.0)
+    assert_true(left > 0 && right < 580)
+    assert_true(top >= 610 && top <= 650)
+  }
+  for ch in "exrπ" {
+    let (_, _, _, normal) = math_ink_bounds(fonts, MathSymbols, ch, italic=true)
+    let (_, _, _, script) = math_ink_bounds(fonts, MathScript, ch, italic=true)
+    assert_true(normal < script && script <= 510)
+  }
+}
+
+///|
+test "narrow fallback variables keep their bearings across math run boundaries" {
+  fn positions(content : String) -> Array[Double] raise {
+    let math =
+      $|<m:oMath><m:r><m:t>\{content}</m:t></m:r></m:oMath>
+    let end_properties =
+      #|<a:endParaRPr sz="1800" i="1"><a:latin typeface="Cambria Math"/></a:endParaRPr>
+    let layout = layout_presentation(
+      equation_deck(math, end_properties~),
+      allow_bundled_fallbacks=true,
+    )
+    let result = []
+    for run in text_runs(layout.model, 0) {
+      let mut x = run.x_pt
+      for advance in run.advances_pt {
+        result.push(x)
+        x += advance
+      }
+    }
+    result
+  }
+  let split = positions("e</m:t></m:r><m:r><m:t>r</m:t></m:r><m:r><m:t>t")
+  assert_eq(split.length(), 3)
+  assert_eq(positions("ert"), split)
+}
