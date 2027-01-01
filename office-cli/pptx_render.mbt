@@ -138,6 +138,11 @@ fn pptx_offline_fonts(
     if !faces.contains(key) {
       faces[key] = Map([])
     }
+    // Chromium can derive font-size-adjust from the x outline when it
+    // loads a subset, even if every displayed glyph is an ideograph.
+    if font.family.to_lower() == "klee" && face.family == "Noto Sans SC" {
+      faces[key]['x'.to_int()] = ()
+    }
     Some(faces[key])
   })
   fn record(run : @pagelayout.GlyphRun) {

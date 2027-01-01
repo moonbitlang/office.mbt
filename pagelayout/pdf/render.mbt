@@ -102,6 +102,21 @@ fn emit_run(
   page_height : Double,
 ) -> Unit {
   if face.is_composite() {
+    // A smaller full-width fallback still occupies its original em cell.
+    // TJ uses the authored advances, including tracking and justification.
+    let run = if face.metrics.family == "Noto Sans SC" &&
+      @fontmatch.ideograph_x_height(face.spec, run.text) is Some(target) &&
+      face.program is Some(sfnt) &&
+      os2_int16(sfnt, 86, version=2) is Some(height) &&
+      height > 0 {
+      let size_pt = run.size_pt *
+        target *
+        face.metrics.units_per_em.to_double() /
+        height.to_double()
+      { ..run, x_pt: run.x_pt + (run.size_pt - size_pt) / 2, size_pt, }
+    } else {
+      run
+    }
     emit_run_composite(ops, run, face, resource, page_height)
     return
   }

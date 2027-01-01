@@ -162,6 +162,34 @@ test "PPTX offline font retains all CJK outlines shared by regular, bold and ita
 }
 
 ///|
+test "a Klee fallback subset keeps the browser x-height reference in CJK-only text" {
+  let model = @pagelayout.PageModel::new()
+  let font = model.add_font({ family: "Klee", bold: false, italic: false, })
+  model.pages.push({
+    width_pt: 100,
+    height_pt: 100,
+    items: [
+      Text({
+        font,
+        text: "中",
+        size_pt: 12,
+        advances_pt: [12],
+        x_pt: 10,
+        baseline_pt: 22,
+        color: @pagelayout.black,
+      }),
+    ],
+  })
+  let catalog = pptx_offline_fonts(model, @layout_fonts.FontRegistry::new())
+  let face = catalog.registered_face("Noto Sans SC").unwrap()
+  let expected = @fontoutlines.browser_sfnt("Noto Sans SC", codepoints=[
+    '中'.to_int(),
+    'x'.to_int(),
+  ])
+  assert_true(expected is Some(_) && face.sfnt == expected)
+}
+
+///|
 fn cli_chart_frame(relationship : String) -> String {
   let frame =
     $|<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="9" name="Chart"/>

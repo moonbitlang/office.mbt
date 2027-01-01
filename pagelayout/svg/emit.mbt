@@ -100,10 +100,20 @@ fn emit_text(
     return
   }
   let font = model.fonts[run.font]
+  let fallback = local_fallback(font.family)
+  let supplied = fonts is Some(catalog) && catalog.is_registered(font.family)
+  let x_height = if fallback is Some("Noto Sans SC") && !supplied {
+    @fontmatch.ideograph_x_height(font, run.text)
+  } else {
+    None
+  }
   // one x per code unit, from the run's own advances (trail surrogates
   // carry advance 0 and are covered by their lead's position)
   let xs = StringBuilder()
-  let mut x = run.x_pt
+  // An absolute x starts a new SVG text chunk. Anchoring each chunk
+  // at the cell centre keeps the same grid with or without the local face.
+  let mut x = run.x_pt +
+    (if x_height is Some(_) { run.size_pt / 2 } else { 0.0 })
   let mut first = true
   let mut i = 0
   while i < run.text.length() {
@@ -127,7 +137,6 @@ fn emit_text(
   // A presentation can preserve the authored face for local display
   // while laying out against its metric fallback. Glyph positions are
   // explicit so using the installed face cannot reflow the line.
-  let fallback = local_fallback(font.family)
   if fallback is Some(fallback) {
     // The family in macOS font menus can be the localized name. Some
     // browsers expose only its English name in the CSS font list.
@@ -147,8 +156,12 @@ fn emit_text(
   }
   // Adjust the displayed fallback without moving any origins. Keep an
   // explicitly supplied face at its own design proportions.
-  if fallback is Some("Carlito") &&
-    !(fonts is Some(catalog) && catalog.is_registered(font.family)) &&
+  if x_height is Some(height) {
+    sb.write_string(
+      " text-anchor=\"middle\" style=\"font-size-adjust:ex-height \{height}\"",
+    )
+  } else if fallback is Some("Carlito") &&
+    !supplied &&
     @fontmatch.cap_height(font) is Some(height) {
     sb.write_string(" style=\"font-size-adjust:cap-height \{height}\"")
   }

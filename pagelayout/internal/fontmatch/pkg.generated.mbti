@@ -8,6 +8,8 @@ import {
 // Values
 pub fn cap_height(@pagelayout.FontSpec) -> Double?
 
+pub fn ideograph_x_height(@pagelayout.FontSpec, String) -> Double?
+
 // Errors
 
 // Types and methods

@@ -200,3 +200,34 @@ test "offline presentation PDFs distinguish a preloaded substitute from an autho
     assert_eq(count, 1)
   }
 }
+
+///|
+test "condensed CJK keeps each ideograph centred when Klee falls back to Noto" {
+  let run = @pagelayout.GlyphRun::{
+    font: 0,
+    size_pt: 12,
+    x_pt: 13,
+    baseline_pt: 21,
+    text: "中水",
+    advances_pt: [10, 10],
+    color: @pagelayout.black,
+  }
+  for family in ["Klee", "Noto Sans SC"] {
+    let face = pdf_face(
+      { family, bold: false, italic: false, },
+      RenderOptions::new(),
+    )
+    let ops : Array[@content.PdfContentOp] = []
+    emit_run(ops, run, { ..face, composite: true, }, font_resource_name(1), 100)
+    guard ops[1] is Op_Tf(_, size) &&
+      ops[3] is Op_Tm(matrix) &&
+      ops[4] is Op_TJ(PdfArray([_, PdfReal(adjustment), ..])) else {
+      fail("expected a positioned ideograph run")
+    }
+    let expected = if family == "Klee" { 12.0 * 482 / 543 } else { 12.0 }
+    assert_true((size - expected).abs() < 0.00001)
+    assert_true((matrix.e + size / 2 - 19).abs() < 0.00001)
+    assert_eq(matrix.f, 79)
+    assert_true((size * (1 - adjustment / 1000) - 10).abs() < 0.00001)
+  }
+}

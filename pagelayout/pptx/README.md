@@ -92,8 +92,11 @@ paragraph margins narrow the available width independently of body insets.
 
 Justified paragraphs (`algn="just"`) expand interword spaces or eligible CJK
 boundaries on wrapped lines. Uniformly condensed CJK text keeps its character
-grid across punctuation. Final lines and explicit breaks keep their natural
-spacing. Intrinsic glyph advances use an eighth-point grid. Tracking retains
+grid across punctuation. When substituting for Klee, SVG and PDF fit
+full-width ideographs to the requested x-height about the centre of each
+cell. Supplying the original face bypasses this adjustment. Final lines
+and explicit breaks keep their natural spacing. Intrinsic glyph advances
+use an eighth-point grid. Tracking retains
 hundredth-point precision. Positive kerning thresholds enable legacy TrueType
 pair adjustment from the given size.
 
