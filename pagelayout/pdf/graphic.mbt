@@ -673,6 +673,32 @@ fn emit_path(
 }
 
 ///|
+/// Sample a soft edge at one third of the effect radius. The Gaussian
+/// falloff has sigma = radius/10. The cumulative values are the normal
+/// CDF at half-sigma intervals from -3 to +3, closed at full coverage.
+/// Work from the outside in, solving source-over for each stroke so the
+/// total opacity never exceeds the author's value.
+fn glow_strokes(radius : Double, opacity : Double) -> Array[(Double, Double)] {
+  let strokes = []
+  if opacity == 0 {
+    return strokes
+  }
+  let mut previous = 0.0
+  for
+    i, coverage in [
+      0.00135, 0.00621, 0.02275, 0.06681, 0.15866, 0.30854, 0.5, 0.69146, 0.84134,
+      0.93319, 0.97725, 0.99379, 1.0,
+    ] {
+    // A centred stroke extends half its width beyond the glyph outline.
+    let width = radius * (2.0 / 3 + (6.5 - i.to_double()) / 10)
+    let target = opacity * coverage
+    strokes.push((width, (target - previous) / (1 - previous)))
+    previous = target
+  }
+  strokes
+}
+
+///|
 /// Draw a graphic whose space's origin is at `(x_pt, y_pt)` on the page.
 /// Glyph runs go through `text`, which draws a run in PDF's y-up terms on a
 /// page of height 0 and records the font it used. Images go through
@@ -792,25 +818,21 @@ fn emit_graphic(
           width: Width(radius),
           join: RoundJoin,
         })
-        let mut previous = 0.0
-        for
-          (width, coverage) in [
-            (1.4, 0.07),
-            (1.15, 0.28),
-            (0.95, 0.60),
-            (0.8, 0.96),
-          ] {
-          let target = state.alpha.1 * coverage
-          let number = resources.gstate(0, (target - previous) / (1 - previous))
+        // Shape and encode once, retaining any per-glyph positioning.
+        let mark = ops.length()
+        text(run)
+        let body = ops[mark:].to_owned()
+        ops.truncate(mark)
+        for (width, alpha) in glow_strokes(radius, state.alpha.1) {
+          let number = resources.gstate(0, alpha)
           page.gstates[number] = ()
           ops.push(Op_gs(gstate_resource_name(number)))
-          ops.push(Op_w(width * radius))
-          text(run)
-          previous = target
+          ops.push(Op_w(width))
+          ops.append(body)
         }
         ops.push(Op_Q)
         ops.push(Op_EMC)
-        text(run)
+        ops.append(body)
         ops.push(Op_Q)
       }
       PaintedText(run, paint) => {

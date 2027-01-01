@@ -693,3 +693,16 @@ test "stop opacity distinguishes gradients and multiplies path opacity" {
   assert_true(svg.contains("fill=\"#0000ff\" fill-opacity=\"0.125\""))
   assert_true(svg.contains("stroke-opacity=\"0.1875\""))
 }
+
+///|
+test "a wide glow on a single letter keeps independent alpha and a generous filter box" {
+  let model = text_graphic(run => {
+    [Alpha(0.5, 0.75), GlowingText(run, @pagelayout.Color::rgb(0, 0, 255), 20)]
+  })
+  let svg = @svg.render_page(model, 0)
+  assert_true(svg.contains("filterUnits=\"userSpaceOnUse\""))
+  assert_true(svg.contains("flood-opacity=\"0.75\""))
+  assert_true(svg.contains("slope=\"0.5\""))
+  assert_eq(svg.split(">A</text>").to_array().length(), 2)
+  assert_true(svg.contains("in2=\"mask\"") && svg.contains("in=\"face\""))
+}

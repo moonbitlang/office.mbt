@@ -92,3 +92,32 @@ test "lexical_compare orders bytes, not lengths" {
   assert_true(lexical_compare(b"ab", b"ab") == 0)
   assert_true(lexical_compare(b"b", b"a_long_name") > 0)
 }
+
+///|
+test "glow coverage falls off with distance and composites to the requested opacity" {
+  assert_true(glow_strokes(5, 0).is_empty())
+  for radius in [1.0, 5.0, 20.0] {
+    for opacity in [0.125, 0.75, 1.0] {
+      let strokes = glow_strokes(radius, opacity)
+      fn coverage(distance : Double) -> Double {
+        let mut result = 0.0
+        for (width, alpha) in strokes {
+          if width / 2 >= distance {
+            result += (1 - result) * alpha
+          }
+        }
+        result
+      }
+      assert_true((coverage(0) - opacity).abs() < 0.00001)
+      assert_true((coverage(radius / 3) - opacity / 2).abs() < 0.00001)
+      assert_true(coverage(radius / 2) < opacity * 0.1)
+      assert_eq(coverage(radius), 0)
+      let mut previous = 2.0 * radius
+      for (width, alpha) in strokes {
+        assert_true(width > 0 && width < previous)
+        assert_true(alpha > 0 && alpha <= 1)
+        previous = width
+      }
+    }
+  }
+}
