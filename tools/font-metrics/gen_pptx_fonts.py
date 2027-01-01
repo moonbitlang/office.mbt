@@ -49,28 +49,43 @@ def trim(font: TTFont, points: list[int]) -> None:
     sub.subset(font)
 
 
-def lighten_gothic(glyph, narrow_join: bool) -> None:
-    """Restore the stroke contrast lost when fitting the Gothic capitals."""
-    # Offsets are in thousandths of the em of the pinned Noto face. Its
-    # control polygons wind clockwise outside, counterclockwise in holes.
+def inset_strokes(glyph, xcut: int, ycut: int) -> None:
+    """Offset the simple contours of the pinned TrueType outlines."""
+    # Offsets are in thousandths of the em. TrueType control polygons
+    # wind clockwise outside, counterclockwise in holes.
     # Inset toward the filled side and limit miters at acute corners.
     def normal(p, q):
         dx, dy = q[0] - p[0], q[1] - p[1]
         length = math.hypot(dx, dy)
         return dy / length, -dx / length
 
-    xcut, ycut = (4, 5) if narrow_join else (9, 16)
     start = 0
     coords = glyph.coordinates
     for end in glyph.endPtsOfContours:
         points = coords[start:end + 1]
+        # The italic shoulder can have coincident control points. Give
+        # them the same offset using the adjacent nonzero tangents.
+        def neighbour(i, direction):
+            for step in range(1, len(points)):
+                q = points[(i + direction * step) % len(points)]
+                if q != points[i]:
+                    return q
+            raise ValueError("collapsed glyph contour")
+
         for i, p in enumerate(points):
-            ax, ay = normal(points[i - 1], p)
-            bx, by = normal(p, points[(i + 1) % len(points)])
+            ax, ay = normal(neighbour(i, -1), p)
+            bx, by = normal(p, neighbour(i, 1))
             scale = 1 / max(0.6, 1 + ax * bx + ay * by)
             coords[start + i] = (p[0] + xcut * (ax + bx) * scale,
                                  p[1] + ycut * (ay + by) * scale)
         start = end + 1
+
+
+def lighten_gothic(glyph, narrow_join: bool) -> None:
+    """Restore the stroke contrast lost when fitting the Gothic capitals."""
+    xcut, ycut = (4, 5) if narrow_join else (9, 16)
+    inset_strokes(glyph, xcut, ycut)
+    coords = glyph.coordinates
     coords.translate((0, -ycut))
     coords.scale((1, 700 / (700 - 2 * ycut)))
 
@@ -166,13 +181,34 @@ def fit_ink(font: TTFont, chars: str, *, sx=1.0, sy=1.0, dx=0, axis=None) -> Non
         font["hmtx"][name] = (advance, shape.xMin)
 
 
+def balance_math_ink(font: TTFont, ch: str, weight: int, slant=0.0, dx=0) -> None:
+    """Restore stroke weight in a fitted cell without changing its advance."""
+    name = font.getBestCmap()[ord(ch)]
+    glyf = font["glyf"]
+    shape = glyf[name]
+    assert not shape.isComposite()
+    x, y = shape.xMin, shape.yMin
+    w, h = shape.xMax - x, shape.yMax - y
+    inset_strokes(shape, -weight, -weight)
+    shape.recalcBounds(glyf)
+    coords = shape.coordinates
+    coords.translate((-shape.xMin, -shape.yMin))
+    coords.scale((w / (shape.xMax - shape.xMin), h / (shape.yMax - shape.yMin)))
+    # Tilt around the middle of the lowercase body to keep its bearings.
+    coords.transform(((1, 0), (slant, 1)))
+    coords.translate((x + dx - slant * h / 2, y))
+    coords.toInt()
+    shape.recalcBounds(glyf)
+    font["hmtx"][name] = (font["hmtx"][name][0], shape.xMin)
+
+
 def math_symbols(font: TTFont) -> None:
     # The Office math axis is 0.286 em above the baseline. Most STIX
     # operators use 0.258 em, but infinity sits appreciably lower.
     fit_ink(font, "×÷±≤≥≠≈<>∈∉↔⇒⇐⇔↦", axis=286)
     fit_ink(font, "+−", sx=0.95, dx=5, axis=286)
     fit_ink(font, "=", sx=1.012, dx=12, axis=286)
-    fit_ink(font, "∞", sx=0.93, sy=0.92, dx=-6, axis=286)
+    fit_ink(font, "∞", sx=0.94, sy=0.93, dx=-18, axis=284)
     # Use the same 15 mu arrow and 0.55 em digit cells as math_text_advances.
     fit_ink(font, "←→", sx=0.90, dx=-57, axis=286)
     fit_ink(font, "0123456789", sy=1.05, dx=28)
@@ -181,8 +217,11 @@ def math_symbols(font: TTFont) -> None:
     fit_ink(font, "ℝ", sx=1.07, dx=10)
     # Leave space outside the opening hook. These double as the scalable
     # delimiters when no font with MATH constructions is available.
-    fit_ink(font, "(", sx=0.95, sy=1.03, dx=18, axis=296)
-    fit_ink(font, ")", sx=0.95, sy=1.03, dx=-10, axis=296)
+    fit_ink(font, "(", sx=0.945, sy=1.045, dx=17, axis=302)
+    fit_ink(font, ")", sx=0.945, sy=1.045, dx=-14, axis=302)
+    # Keep the cross visible after reducing it to script size.
+    balance_math_ink(font, "+", 2)
+    balance_math_ink(font, "=", -2)
 
 
 def math_italics(font: TTFont, *, script: bool) -> None:
@@ -202,13 +241,13 @@ def math_italics(font: TTFont, *, script: bool) -> None:
             elif ch in "πχ":
                 sx, dx = 0.94, -37
             elif ch == "r":
-                sx, dx = 1.15, 8
+                sx, dx = 1.17, 8
             elif ch == "t":
                 sx = 1.10
             elif ch == "x":
-                sx, dx = 0.96, -32
+                sx, dx = 0.955, -30
             elif ch == "y":
-                sx, sy, dx = 1.025, 0.952, -10
+                sx, sy, dx = 1.025, 0.95, -7
             elif ch in "nsv":
                 sx = 1.05
         else:
@@ -216,14 +255,22 @@ def math_italics(font: TTFont, *, script: bool) -> None:
             if ch in "cegoεοφψω":
                 sx, dx = 1.055, 30
             elif ch == "y":
-                sx, dx = 1.055, 13
+                sx, dx = 1.055, 16
             elif ch == "r":
-                sx, dx = 1.16, 24
+                sx, dx = 1.18, 24
             elif ch in "stv":
                 sx, dx = 1.10, 21
-            elif ch in "xπχ":
+            elif ch == "x":
+                sx, dx = 0.945, -28
+            elif ch in "πχ":
                 sx, dx = 0.95, -30
         fit_ink(font, ch, sx=sx, sy=sy, dx=dx)
+    # Widening r exaggerates its shoulder and slant. The narrow diagonal
+    # joins of x and the Greek strokes need the opposite weight adjustment.
+    balance_math_ink(font, "r", -6, slant=-0.1, dx=4)
+    balance_math_ink(font, "x", 2, slant=0.05)
+    balance_math_ink(font, "π", 2, slant=-0.09)
+    balance_math_ink(font, "θ", 4, slant=0.05)
 
 
 def math_face(directory: Path, *, display: bool) -> None:
@@ -323,7 +370,9 @@ def math_script(font: TTFont, points: list[int], *, italic: bool, depth: int = 1
         # run has been scaled down. Match its cap height at the baseline.
         for ch in "0123456789":
             sx = {"0": 0.93, "1": 1.10, "2": 0.95}.get(ch, 1.0)
-            fit_ink(font, ch, sx=sx, sy=0.94, dx=-12 if ch == "2" else 0)
+            fit_ink(font, ch, sx=sx, sy=0.94, dx=-18 if ch == "2" else 0)
+        # Restore the oval's stems after narrowing the tabular zero.
+        balance_math_ink(font, "0", 4)
     else:
         math_italics(font, script=True)
         # The script x is narrower than y in the Office grid. Keep its

@@ -37,6 +37,18 @@ test "offline relation signs, arrows and infinity share the equation axis" {
 }
 
 ///|
+test "scaled equation parentheses straddle both sides of the script line" {
+  let fonts = PresentationFonts::new(@fonts.FontRegistry::new())
+  let (_, bottom, _, top) = math_ink_bounds(fonts, MathSymbols, '(')
+  let (_, other_bottom, _, other_top) = math_ink_bounds(fonts, MathSymbols, ')')
+  assert_eq((bottom, top), (other_bottom, other_top))
+  // The enlarged fallback uses the group's height for its em. Leave
+  // room for at most 0.2 pt of inset per end in a 13.6 pt group.
+  assert_true((1000 - top + bottom).abs() <= 29)
+  assert_true((top + bottom - 600).abs() < 10)
+}
+
+///|
 test "offline display integrals keep hook clearance around the equation axis" {
   let fonts = PresentationFonts::new(@fonts.FontRegistry::new())
   for ch in "∫∬∭" {
