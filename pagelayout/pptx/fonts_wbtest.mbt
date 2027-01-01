@@ -31,6 +31,28 @@ test "TrueType and CFF programs travel from the catalog into standalone SVG" {
 }
 
 ///|
+test "inline pages share font programs only within the same HTML document" {
+  let fonts = @fonts.FontRegistry::new()
+  fonts.register("Probe", @testfonts.probe_ttf()) |> ignore
+  let slide = source_slide(source_shape(probe_body("AB")))
+  let layout = layout_presentation(
+    source_package([slide, slide], [0, 1]),
+    fonts~,
+  )
+  for svg in @svg.render_pages(layout.model, fonts=layout.fonts) {
+    assert_true(svg.contains("data:font/otf;base64,"))
+  }
+  for _ in 0..<2 {
+    let pages = @svg.render_inline_pages(layout.model, fonts=layout.fonts).collect()
+    assert_eq(pages.length(), 2)
+    for (index, svg) in pages {
+      assert_eq(svg.contains("data:font/otf;base64,"), index == 0)
+      assert_true(svg.contains(">AB</text>"))
+    }
+  }
+}
+
+///|
 test "an optional local face is quoted inside the SVG font rule" {
   let fonts = @fonts.FontRegistry::new()
   fonts.register("Probe", @testfonts.probe_ttf(), local_name="O'Neil</style>&")

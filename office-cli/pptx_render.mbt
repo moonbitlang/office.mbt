@@ -229,21 +229,16 @@ async fn office_preview_render_pptx(
     )
   }
   let mut images = 0
-  for index, page in layout.model.pages {
+  let pages = @pagelayout_svg.render_inline_pages(
+    layout.model,
+    fonts=layout.fonts,
+  )
+  for (index, svg) in pages {
+    let page = layout.model.pages[index]
     html.write_string(
       "<figure class=\"slide\" data-slide=\"\{index+1}\"><figcaption>\{index+1} / \{layout.model.pages.length()}</figcaption>",
     )
-    let svg = @pagelayout_svg.render_page(
-      layout.model,
-      index,
-      fonts=layout.fonts,
-    )
-    html.write_string(
-      svg
-      .strip_prefix("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
-      .unwrap_or(svg)
-      .to_owned(),
-    )
+    html.write_string(svg)
     html.write_string("</figure>")
     for item in page.items {
       if item is Graphic(graphic) {

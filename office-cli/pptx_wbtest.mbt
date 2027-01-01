@@ -64,6 +64,9 @@ async test "PPTX preview embeds offline fonts and reports all slides without wor
     assert_true(html.contains("Second slide"))
     assert_true(html.contains("中文"))
     assert_true(html.contains("data:font/otf;base64,"))
+    // Both slides use Arial. Only slide 2 introduces the CJK fallback.
+    assert_eq(html.split("@font-face{font-family:'Liberation Sans'").count(), 2)
+    assert_eq(html.split("@font-face{font-family:'Noto Sans SC'").count(), 2)
     assert_eq(@afs.read_binary(path), bytes)
     let report = office_preview_report(source, "out.html", html.length(), stats)
     assert_true(

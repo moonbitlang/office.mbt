@@ -239,6 +239,32 @@ pub fn render_page(
   page_index : Int32,
   fonts? : @fonts.FontRegistry,
 ) -> String {
+  render_page_svg(model, page_index, fonts, Set([]))
+}
+
+///|
+/// Render pages lazily for insertion, in order, into a single HTML document.
+/// Each registered face is embedded on its first use only. Use render_page
+/// or render_pages instead for standalone SVG files or isolated DOM trees.
+pub fn render_inline_pages(
+  model : @pagelayout.PageModel,
+  fonts~ : @fonts.FontRegistry,
+) -> Iter[(Int32, String)] {
+  let embedded : Set[String] = Set([])
+  model.pages
+  .iter()
+  .mapi((index, _) => {
+    (index, render_page_svg(model, index, Some(fonts), embedded))
+  })
+}
+
+///|
+fn render_page_svg(
+  model : @pagelayout.PageModel,
+  page_index : Int32,
+  fonts : @fonts.FontRegistry?,
+  embedded : Set[String],
+) -> String {
   let page = model.pages[page_index]
   let sb = StringBuilder()
   sb.write_string(
@@ -257,7 +283,7 @@ pub fn render_page(
     }),
   )
   if fonts is Some(fonts) {
-    emit_fonts(sb, model, page, fonts)
+    emit_fonts(sb, model, page, fonts, embedded)
   }
   // explicit page background keeps the golden self-describing
   sb.write_string(

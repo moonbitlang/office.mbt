@@ -64,6 +64,7 @@ fn emit_fonts(
   model : @pagelayout.PageModel,
   page : @pagelayout.Page,
   fonts : @fonts.FontRegistry,
+  embedded : Set[String],
 ) -> Unit {
   let used : Map[Int32, Unit] = Map([])
   fn record(run : @pagelayout.GlyphRun) {
@@ -99,7 +100,9 @@ fn emit_fonts(
       continue
     }
     let key = "\{face.metrics.family}|\{face.metrics.bold}|\{face.metrics.italic}"
-    faces[key] = face
+    if embedded.insert_and_check(key) {
+      faces[key] = face
+    }
   }
   let keys = faces.keys().to_array()
   keys.sort()
