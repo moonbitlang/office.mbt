@@ -267,3 +267,32 @@ test "preview keeps the text when it cannot resolve a highlight colour" {
     message.contains("approximated: text highlight"),
   )
 }
+
+///|
+test "Georgia and ideographic highlights use nominal ink bounds without moving the advances" {
+  let body =
+    #|<p:txBody><a:bodyPr wrap="none" tIns="0"/><a:p>
+    #|<a:pPr><a:lnSpc><a:spcPts val="2600"/></a:lnSpc></a:pPr>
+    #|<a:r><a:rPr sz="1520"><a:highlight><a:srgbClr val="E0E7E4"/></a:highlight><a:latin typeface="Georgia"/></a:rPr><a:t>World</a:t></a:r>
+    #|<a:r><a:rPr sz="1520"><a:highlight><a:srgbClr val="E8E3E7"/></a:highlight><a:ea typeface="Klee"/></a:rPr><a:t>水</a:t></a:r>
+    #|</a:p></p:txBody>
+  let layout = layout_presentation(
+    source_package([source_slide(source_shape(body))], [0]),
+    allow_bundled_fallbacks=true,
+  )
+  let runs = text_runs(layout.model, 0)
+  let mut index = 0
+  for op in graphic_ops(layout.model, 0) {
+    if op
+      is Path({ fill: Some(Solid(_)), segments: [Rectangle(x, y, w, h)], .. }) {
+      let run = runs[index]
+      assert_eq(x, run.x_pt)
+      assert_eq(w, run.width_pt())
+      assert_eq(y, 6.0)
+      assert_true(run.baseline_pt > 19.9 && run.baseline_pt < 20.0)
+      assert_eq(h, if index == 0 { 18.0 } else { 17.0 })
+      index += 1
+    }
+  }
+  assert_eq(index, 2)
+}

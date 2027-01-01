@@ -132,13 +132,16 @@ fn draw_decorations(
       if alpha != style.alpha {
         ops.push(Alpha(style.alpha, alpha))
       }
-      rule(
-        baseline +
-        snapped(style.face.underline_offset_pt(style.size)) +
-        thickness / 2.0,
-        thickness,
-        ink,
-      )
+      // Klee's post table places the underline closer to the baseline
+      // than PowerPoint's ideographic clearance. Use the same minimum
+      // clearance for a registered face and for its local SVG fallback.
+      let offset = style.face.underline_offset_pt(style.size)
+      let offset = if style.font.family == "Klee" {
+        @cmp.maximum(offset, 0.1 * style.size)
+      } else {
+        offset
+      }
+      rule(baseline + snapped(offset) + thickness / 2.0, thickness, ink)
       if alpha != style.alpha {
         ops.push(Alpha(style.alpha, style.alpha))
       }

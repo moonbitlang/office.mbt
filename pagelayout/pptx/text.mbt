@@ -1106,11 +1106,19 @@ fn draw_highlight(
     error => raise error
   }
   let metrics = style.line_metrics(ink=true)
-  let height = metrics.ascent + metrics.descent
+  // PowerPoint positions the top and bottom of nominal highlight bands
+  // on the point grid. Keep partial glyph advances at either edge.
+  let upper = baseline - metrics.ascent
+  let lower = baseline + metrics.descent
+  let (top, height) = if metrics.nominal && lower - upper >= 1 {
+    (upper.round(), lower.round() - upper.round())
+  } else {
+    (upper, metrics.ascent + metrics.descent)
+  }
   ops.push(Alpha(alpha, 1.0))
   ops.push(
     Path({
-      segments: [Rectangle(x, baseline - metrics.ascent, width, height)],
+      segments: [Rectangle(x, top, width, height)],
       fill: Some(Solid(background)),
       fill_rule: NonZero,
       stroke: None,
