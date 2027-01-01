@@ -259,3 +259,43 @@ test "layout slots with geometry alone keep the default Office face and wrap" {
   assert_eq(second.text, "runtime check")
   assert_true((second.baseline_pt - first.baseline_pt - 20.88).abs() < 0.01)
 }
+
+///|
+test "a master's title and body styles supply their own kerning threshold" {
+  let defaults = parse_root(
+    @utf8.encode(
+      "<p:defaultTextStyle xmlns:p=\"\{@oxml.presentation_ns}\" xmlns:a=\"\{@oxml.drawing_ns}\"><a:lvl1pPr><a:defRPr lang=\"en-US\" kern=\"1200\"/></a:lvl1pPr></p:defaultTextStyle>",
+    ).to_fixedarray(),
+  )
+  for (kind, tag) in [("title", "titleStyle"), ("body", "bodyStyle")] {
+    fn threshold(style : String, override_run : String) -> @units.Pt? raise {
+      let body =
+        $|<p:txBody><a:bodyPr/><a:p><a:r><a:rPr \{override_run}/><a:t>Te</a:t></a:r></a:p></p:txBody>
+      let slot = source_shape(body).replace(
+        old="<p:nvPr/>",
+        new="<p:nvPr><p:ph type=\"\{kind}\"/></p:nvPr>",
+      )
+      let text_style =
+        $|<p:txStyles><p:\{tag}><a:lvl1pPr><a:defRPr sz="4400" \{style}><a:latin typeface="Calibri"/></a:defRPr></a:lvl1pPr></p:\{tag}></p:txStyles>
+      let master = parse_root(
+        @utf8.encode(
+          source_slide(slot).replace(
+            old="</p:sld>",
+            new=text_style + "</p:sld>",
+          ),
+        ).to_fixedarray(),
+      )
+      let root = parse_root(@utf8.encode(source_slide(slot)).to_fixedarray())
+      let slide = resolved_slide(root, None, Some(master), Some(defaults))
+      guard slide.shapes[0] is AutoShape({ text_body: Some(body), .. }) &&
+        body.paragraphs[0].content[0] is RunContent(run) else {
+        fail("missing run")
+      }
+      assert_eq(run.properties.lang, "en-US")
+      run.properties.kerning
+    }
+    assert_eq(threshold("", ""), Some(Pt(0)))
+    assert_eq(threshold("kern=\"1800\"", ""), Some(Pt(18)))
+    assert_eq(threshold("", "kern=\"900\""), Some(Pt(9)))
+  }
+}

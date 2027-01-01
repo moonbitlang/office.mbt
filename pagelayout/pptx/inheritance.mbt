@@ -113,6 +113,37 @@ fn parent_placeholder(
 }
 
 ///|
+/// A master title/body level with its own run properties starts its
+/// kerning threshold at zero. The presentation's 12 pt text-box default
+/// must not tighten such placeholders. Explicit list or run values win.
+fn master_paragraph(
+  style : @xml.XmlElement,
+  properties : @xml.XmlElement,
+) -> @xml.XmlElement {
+  guard style.name.uri == @oxml.presentation_ns &&
+    style.name.local_name is ("titleStyle" | "bodyStyle") &&
+    child(properties, "defRPr") is Some(run) &&
+    attribute(run, "kern") is None &&
+    child(style, "defPPr")
+    .bind(p => child(p, "defRPr"))
+    .bind(r => attribute(r, "kern"))
+    is None else {
+    return properties
+  }
+  let children = properties.children.map(node => {
+    match node {
+      Element(el) if el.name.local_name == "defRPr" => {
+        let attrs = el.attributes.copy()
+        attrs.push((@xml.QName::unqualified("kern"), "0"))
+        @xml.XmlNode::Element({ ..el, attributes: attrs, })
+      }
+      _ => node
+    }
+  })
+  { ..properties, children, }
+}
+
+///|
 fn paragraph_defaults(
   styles : Array[@xml.XmlElement],
   level : Int32,
@@ -123,7 +154,9 @@ fn paragraph_defaults(
       result = Some(merge_properties(result, properties))
     }
     if child(style, "lvl\{level + 1}pPr") is Some(properties) {
-      result = Some(merge_properties(result, properties))
+      result = Some(
+        merge_properties(result, master_paragraph(style, properties)),
+      )
     }
   }
   result
