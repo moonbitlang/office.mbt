@@ -127,6 +127,11 @@ fn emit_text(
   // while laying out against its metric fallback. Glyph positions are
   // explicit so using the installed face cannot reflow the line.
   if local_cjk_family(font.family) {
+    // The family in macOS font menus can be the localized name. Some
+    // browsers expose only its English name in the CSS font list.
+    if font.family == "簡宋" {
+      sb.write_string(", SimSong")
+    }
     sb.write_string(", Noto Sans SC")
   }
   sb.write_string("\" font-size=\"")

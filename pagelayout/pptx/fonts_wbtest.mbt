@@ -427,14 +427,15 @@ test "Georgia advance substitution respects caller fonts, fallback lists and sty
 
 ///|
 test "local CJK families can precede the bundled face but never override an explicit chain" {
-  for family in ["Klee", "SimSong"] {
+  for family in ["Klee", "SimSong", "簡宋"] {
     let body =
       $|<p:txBody><a:bodyPr/><a:p><a:r><a:rPr><a:ea typeface="\{family}"/></a:rPr>
       $|<a:t>中</a:t></a:r></a:p></p:txBody>
     let bytes = source_package([source_slide(source_shape(body))], [0])
     let implicit = layout_presentation(bytes, allow_bundled_fallbacks=true)
     let svg = @svg.render_page(implicit.model, 0, fonts=implicit.fonts)
-    assert_true(svg.contains("font-family=\"\{family}, Noto Sans SC\""))
+    let names = if family == "簡宋" { "簡宋, SimSong" } else { family }
+    assert_true(svg.contains("font-family=\"\{names}, Noto Sans SC\""))
     assert_eq(
       implicit.model.fonts[text_runs(implicit.model, 0)[0].font].family,
       family,
@@ -451,7 +452,7 @@ test "local CJK families can precede the bundled face but never override an expl
     )
     let svg = @svg.render_page(explicit.model, 0, fonts=explicit.fonts)
     assert_true(svg.contains("font-family=\"Probe\""))
-    assert_false(svg.contains(family + ", Noto Sans SC"))
+    assert_false(svg.contains(names + ", Noto Sans SC"))
   }
 }
 
