@@ -184,10 +184,27 @@ fn draw_radar(
   // Leave room on both sides for a complete label, then fit particularly
   // long labels within the remaining frame instead of collapsing the plot.
   let margin = @cmp.minimum(box.width / 4, widest)
-  let radius = @cmp.minimum(
-    box.width / 2 - margin,
-    box.height / 2 - (if show_categories { size * 1.5 } else { 0.0 }),
-  )
+  // Fit the category anchors first. Leave half a capital and a stroke
+  // between them and the end of a spoke. Without names the plot uses
+  // the whole frame.
+  let (radius, label_radius) = if show_categories {
+    let gap = chart_cap_height(size) / 2 + size * 0.05
+    let outer = @cmp.minimum(
+      box.width / 2 - margin + size * 0.36,
+      box.height / 2 - size * 1.5 + gap,
+    )
+    (outer - gap, outer)
+  } else {
+    let r = @cmp.minimum(box.width, box.height) / 2
+    (r, r)
+  }
+  // Reserve a pair of digits to the left of the vertical spoke.
+  let value_gap = if values_axis.tick_lbl_pos == Some(NoLbl) ||
+    values_axis.delete == Some(true) {
+    0.0
+  } else {
+    measure_label(context, "00", size, layout=ChartCaption).width
+  }
   fn project(i : Int32, r : Double) -> (Double, Double) {
     let a = i.to_double() * 2 * @math.PI / categories.length().to_double()
     (cx + r * @math.sin(a), cy - r * @math.cos(a))
@@ -260,8 +277,8 @@ fn draw_radar(
             context,
             ops,
             tick_text(v),
-            px - size,
-            py + size * 0.39,
+            px - value_gap,
+            py + chart_label_half_height(size),
             size,
             @pagelayout.black,
             anchor=1,
@@ -274,7 +291,7 @@ fn draw_radar(
       vector_path(ops, path, stroke=@pagelayout.black, thickness=size * 0.05)
     }
     if show_categories {
-      let (tx, ty) = project(i, radius + size * 0.36)
+      let (tx, ty) = project(i, label_radius)
       let centred = (tx - cx).abs() < 0.001
       let anchor = if centred { 0.5 } else if tx > cx { 0.0 } else { 1.0 }
       let baseline = if centred && ty < cy {

@@ -161,16 +161,20 @@ fn draw_chart(
           2,
         )
       }
-      // A projected frame reserves half a line above and below the
-      // volume and the protruding tick on the left.
-      let pad = if depth { size / 2 } else { 0.0 }
-      let tick = if depth { size * 0.32 } else { 0.0 }
+      // Auto layout in a projected chart is asymmetric. Reserve the
+      // protruding value ticks on the left and the full caption band
+      // below the plot. Insets are in em, estimated from Office exports.
+      let (tick, top_pad, end_pad, captions) = if depth {
+        (size * 0.335, size / 2, size * 0.49, size * 1.9)
+      } else {
+        (0.0, 0.0, 0.0, chart_category_band(size))
+      }
       let box = PlotBox::{
         ..outer,
         left: outer.left + l + tick,
-        top: outer.top + pad,
-        width: outer.width - l - r - tick - pad,
-        height: outer.height - size * 1.395 - 2 * pad,
+        top: outer.top + top_pad,
+        width: outer.width - l - r - tick - end_pad,
+        height: outer.height - top_pad - captions,
       }
       guard box.width > 0 && box.height > 0 else { return false }
       let box = if depth {

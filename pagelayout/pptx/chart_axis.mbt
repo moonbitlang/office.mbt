@@ -172,7 +172,7 @@ fn axis_tick(
   if mark == Some(NoTick) {
     return
   }
-  let length = size * (if minor { 0.24 } else { 0.32 })
+  let length = size * (if minor { 0.24 } else { 0.3173 })
   let inward = if mark == Some(Out) { 0.0 } else { length }
   let outward = if mark == Some(In) { 0.0 } else { length }
   path.push(MoveTo(x - inward * dx, y - inward * dy))
@@ -219,6 +219,25 @@ fn axis_label_gap(size : Double) -> Double {
 }
 
 ///|
+/// Approximate capital height of the default chart typeface. Use the
+/// same metric for category captions and for clearance on radar axes.
+fn chart_cap_height(size : Double) -> Double {
+  size * 0.63
+}
+
+///|
+fn chart_category_band(size : Double) -> Double {
+  size * 1.395
+}
+
+///|
+/// In projected charts and on radar spokes the centre of the label
+/// box sits on the value tick. Use the same half-height for the camera.
+fn chart_label_half_height(size : Double) -> Double {
+  size * 0.39
+}
+
+///|
 fn chart_axes(
   context : SlideContext,
   ops : Array[@pagelayout.GraphicOp],
@@ -232,7 +251,19 @@ fn chart_axes(
   let x = box.left + (if right { box.width } else { 0 })
   let (x0, y0) = box.position(x, box.top)
   let (x1, y1) = box.position(x, box.bottom())
-  let lines : Array[@pagelayout.PathSegment] = [MoveTo(x0, y0), LineTo(x1, y1)]
+  let edge : Array[@pagelayout.PathSegment] = [MoveTo(x0, y0), LineTo(x1, y1)]
+  let lines = if box.view is Some(_) {
+    // The projected outline is heavier than the overlaid 2D ticks.
+    vector_path(
+      ops,
+      edge,
+      stroke=@pagelayout.black,
+      thickness=projected_axis_width(s),
+    )
+    []
+  } else {
+    edge
+  }
   let guides = []
   for tick in axis.ticks() {
     let y = box.y(axis, tick)
@@ -250,7 +281,12 @@ fn chart_axes(
         ops,
         tick_text(tick),
         px + dir * axis_label_gap(s),
-        py + s * (if box.view is Some(_) { 0.39 } else { 0.31 }),
+        py +
+        (if box.view is Some(_) {
+          chart_label_half_height(s)
+        } else {
+          s * 0.31
+        }),
         s,
         @pagelayout.black,
         anchor=if right { 0 } else { 1 },
@@ -278,14 +314,29 @@ fn chart_categories(
   let s = box.size
   let (l, t) = box.position(box.left, y)
   let (r, b) = box.position(box.left + box.width, y)
-  let lines : Array[@pagelayout.PathSegment] = [MoveTo(l, t), LineTo(r, b)]
-  if box.view is Some(view) {
+  let edge : Array[@pagelayout.PathSegment] = [MoveTo(l, t), LineTo(r, b)]
+  let lines = if box.view is Some(view) {
     let z = view.depth
     let (right, back) = box.position(box.left + box.width, y, z~)
     let (left, far) = box.position(box.left, y, z~)
-    lines.push(LineTo(right, back))
-    lines.push(LineTo(left, far))
-    lines.push(Close)
+    // PowerPoint renders the exposed front and side axes at twice
+    // the weight of the edges behind the columns.
+    vector_path(
+      ops,
+      [MoveTo(right, back), LineTo(left, far), LineTo(l, t)],
+      stroke=@pagelayout.black,
+      thickness=projected_axis_width(s) / 2,
+    )
+    edge.push(LineTo(right, back))
+    vector_path(
+      ops,
+      edge,
+      stroke=@pagelayout.black,
+      thickness=projected_axis_width(s),
+    )
+    []
+  } else {
+    edge
   }
   fn tick(x : Double, minor : Bool) {
     let (x, y) = box.position(x, y)
@@ -293,7 +344,13 @@ fn chart_categories(
     axis_tick(lines, x, y, 0, 1, s, mark, minor~)
   }
   let labels = spec.tick_lbl_pos != Some(NoLbl)
-  let offset = s * (if box.view is Some(_) { 1.79 } else { 1.625 })
+  // The flat axis leaves one em before the cap line. Projected
+  // labels are centred on the line below the category band instead.
+  let offset = if box.view is Some(_) {
+    chart_category_band(s) + chart_label_half_height(s)
+  } else {
+    s + chart_cap_height(s)
+  }
   match horizontal {
     Some(axis) => {
       for t in axis.ticks() {

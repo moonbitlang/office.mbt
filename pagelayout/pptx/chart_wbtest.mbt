@@ -657,18 +657,12 @@ test "clustered column series ticks use the projected far corner and authored vi
       if op
         is Path(
           {
-            segments: [
-              MoveTo(_, _),
-              LineTo(_, _),
-              LineTo(x, y),
-              LineTo(_, _),
-              Close,
-              ..,
-            ],
+            segments: [MoveTo(left, _), LineTo(right, _), LineTo(x, y)],
             stroke: Some(_),
             ..
           },
-        ) {
+        ) &&
+        right > left {
         anchor = Some((x, y))
       }
     }
@@ -703,4 +697,124 @@ test "clustered column series ticks use the projected far corner and authored vi
       "<c:majorTickMark val=\"none\"/><c:minorTickMark val=\"none\"/>",
     ).is_empty(),
   )
+}
+
+///|
+/// Check positions relative to a chart frame on the PDF export grid.
+/// Frame dimensions are in points. The axis references below were measured
+/// from PowerPoint exports, independent of the camera implementation.
+fn printed_chart(
+  area : String,
+  view~ : String = "",
+  width~ : Double = 271.968,
+  height~ : Double = 405,
+) -> Array[@pagelayout.GraphicOp] raise {
+  let archive = @zip.read_all(sample_chart_deck(area, view~))
+  let part = "ppt/slides/slide0.xml"
+  fn emu(n : Double) -> Int32 {
+    (n * 12700).round().to_int()
+  }
+  let xml = @utf8.decode(archive.get(part).unwrap()).replace(
+    old="<a:ext cx=\"1270000\" cy=\"1270000\"/>",
+    new="<a:ext cx=\"\{emu(width)}\" cy=\"\{emu(height)}\"/>",
+  )
+  assert_true(archive.replace(part, @utf8.encode(xml)))
+  let layout = layout_presentation(
+    @zip.write(archive),
+    allow_bundled_fallbacks=true,
+    pdf_text_metrics=true,
+  )
+  assert_eq(layout.charts_rendered, 1)
+  graphic_ops(layout.model, 0)
+}
+
+///|
+fn chart_anchors(
+  ops : Array[@pagelayout.GraphicOp],
+) -> Map[String, (Double, Double)] {
+  let values = Map([])
+  let mut origin = (0.0, 0.0)
+  for op in ops {
+    match op {
+      Transform(m) => origin = (m.e, m.f)
+      Text(r) => values[r.text] = origin
+      _ => ()
+    }
+  }
+  values
+}
+
+///|
+test "flat and radar captions retain the cap clearance at the PDF grid" {
+  let bar = chart_sample("barChart", "<c:barDir val=\"col\"/>")
+  let flat = printed_chart(bar + sample_chart_axes(), width=806.4, height=378)
+  assert_true((chart_anchors(flat)["Jan"].1 - 369.36).abs() < 0.001)
+  let radar = chart_sample("radarChart", "<c:radarStyle val=\"marker\"/>").replace(
+    old="Jan",
+    new="Comfort",
+  )
+  let axes = sample_chart_axes(scaling="<c:max val=\"90\"/>").replace(
+    old="</c:valAx>",
+    new="<c:majorUnit val=\"10\"/></c:valAx>",
+  )
+  let anchors = chart_anchors(printed_chart(radar + axes))
+  assert_true((anchors["70"].1 - 135.6).abs() < 0.001)
+  assert_true((anchors["70"].0 - (271.968 / 2 - 10.14)).abs() < 0.01)
+}
+
+///|
+test "perspective charts project ticks, captions and both floor edges together" {
+  let plot = chart_sample(
+    "bar3DChart",
+    "<c:barDir val=\"col\"/><c:grouping val=\"clustered\"/>",
+    count=2,
+  )
+  let depth =
+    #|<c:serAx><c:axId val="3"/><c:scaling/><c:axPos val="b"/><c:crossAx val="2"/></c:serAx>
+  let view =
+    #|<c:view3D><c:rotX val="15"/><c:rotY val="20"/><c:rAngAx val="0"/></c:view3D>
+  let axes = sample_chart_axes(scaling="<c:max val=\"200\"/>").replace(
+    old="</c:valAx>",
+    new="<c:majorUnit val=\"20\"/></c:valAx>",
+  )
+  let ops = printed_chart(plot + axes + depth, view~)
+  let captions = chart_anchors(ops)
+  for
+    (name, y) in [
+      ("0", 352.32),
+      ("20", 321.6),
+      ("40", 290.4),
+      ("200", 26.4),
+      ("Jan", 370.56),
+      ("Feb", 379.2),
+      ("Mar", 388.08),
+    ] {
+    assert_true((captions[name].1 - y).abs() < 0.001)
+  }
+  let mut front = None
+  let mut rear = None
+  for op in ops {
+    if op
+      is Path(
+        {
+          segments: [MoveTo(x0, y0), LineTo(x1, y1), LineTo(x2, y2)],
+          stroke_style: { width: Width(w), .. },
+          stroke: Some(_),
+          ..
+        },
+      ) {
+      if x1 > x0 {
+        assert_true((y0 - 348.40).abs() < 0.05)
+        assert_true((y1 - 374.88).abs() < 0.05)
+        front = Some(((x0, y0), (x2, y2), w))
+      } else {
+        rear = Some(((x2, y2), (x0, y0), w))
+      }
+    }
+  }
+  guard front is Some((a, b, fw)) && rear is Some((c, d, rw)) else {
+    fail("missing projected floor edges")
+  }
+  assert_eq((a, b), (c, d))
+  assert_true(fw > 0.5 && rw < 0.5 && rw > 0)
 }

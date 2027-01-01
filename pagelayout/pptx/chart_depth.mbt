@@ -9,6 +9,12 @@ priv struct ColumnView {
 }
 
 ///|
+/// Estimated front edge weight of a default 3D plot in Office exports.
+fn projected_axis_width(size : Double) -> Double {
+  size * 0.09
+}
+
+///|
 /// Project all faces, axes and category labels through the same camera.
 /// The value axis and category axis meet on the front of the plot at z=0.
 /// Positive z recedes into the slide, in local points.
@@ -37,7 +43,9 @@ fn column_view(
   let sy = @math.sin(ry)
   let cy = @math.cos(ry)
   let w = frame.width
-  let h = frame.height
+  // Include the two half strokes in the nominal height used by the
+  // camera. Fit the projection back to the axis centrelines below.
+  let h = frame.height + projected_axis_width(frame.size)
   // gapDepth is a percentage of one bar's depth. Centre the cluster
   // between the front and rear axes, sharing its unused depth equally.
   let bar_depth = bar_width *
@@ -50,7 +58,10 @@ fn column_view(
     0.0
   } else {
     let extent = @cmp.maximum(w * cy + d * sy, h * cx + (w * sy + d * cy) * sx)
-    2 * @math.tan(perspective * @math.PI / 720) / extent
+    // Estimate the field of view over the labelled plot, including
+    // the half labels above and below the outermost value ticks.
+    let span = extent + 2 * chart_label_half_height(frame.size)
+    2 * @math.tan(perspective * @math.PI / 720) / span
   }
   // The perspective denominator is affine over the plot volume. Its
   // minimum is at the nearest corner for the accepted range of angles.
@@ -87,10 +98,10 @@ fn column_view(
     raise Unsupported("degenerate three-dimensional chart viewpoint")
   }
   fn project(x : Double, y : Double, z : Double) -> (Double, Double) {
-    let (u, v) = rotate(x - frame.left, y - frame.top, z)
+    let (u, v) = rotate(x - frame.left, (y - frame.top) / frame.height * h, z)
     (
       frame.left + (u - min_x) * w / (max_x - min_x),
-      frame.top + (v - min_y) * h / (max_y - min_y),
+      frame.top + (v - min_y) * frame.height / (max_y - min_y),
     )
   }
   // Approximate the Office lighting with ambient and diffuse components.
