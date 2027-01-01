@@ -9,7 +9,7 @@ priv struct TextStyle {
   underline : Bool
   language : String
   source : @slide.RunProperties
-  calibri_substitute : Bool
+  calibri_layout : Bool
 }
 
 ///|
@@ -306,20 +306,23 @@ fn text_style(
     !fonts.is_registered(family) &&
     !fonts.is_registered(face.family) &&
     !context.font_fallbacks.contains(family)
-  let calibri_substitute = face.family == "Carlito" &&
-    family.to_lower() is ("calibri" | "calibri light") &&
-    !fonts.is_registered(face.family)
-  // Fit the base em before deriving scripts. Keep ordinary fractional
-  // sizes and caller-supplied faces at their authored precision.
+  // Apply the same line grid and pair threshold when the presentation
+  // provides Calibri. Advances and kerning still come from the selected face.
+  let calibri_layout = family.to_lower() is ("calibri" | "calibri light") &&
+    (
+      face.family == family ||
+      (face.family == "Carlito" && !fonts.is_registered(face.family))
+    )
+  // Fit the base em before deriving scripts. Keep ordinary fractional sizes.
   let nominal = properties.font_size.map(size => size.value()).unwrap_or(18.0)
-  let properties = if calibri_substitute && fitted && nominal >= 1 {
+  let properties = if calibri_layout && fitted && nominal >= 1 {
     properties.with_font_size(Pt(nominal.round()))
   } else {
     properties
   }
   let size = properties.font_size.map(size => size.value()).unwrap_or(18.0)
   let size = if properties.baseline is Some(shift) && shift.value() != 0 {
-    if calibri_substitute {
+    if calibri_layout {
       size * 2 / 3
     } else {
       size * 0.65
@@ -335,7 +338,7 @@ fn text_style(
       { family: if prefer_local { family } else { face.family }, bold, italic, }
     },
     face,
-    calibri_substitute,
+    calibri_layout,
     size,
     spacing: properties.character_spacing
     .map(spacing => spacing.value())
@@ -520,7 +523,7 @@ fn TextStyle::line_metrics(
     "Noto Sans SC" | "Klee" | "Klee One" | "簡宋" | "SimSong" =>
       (0.92 * em, 0.2 * em, 1.2 * em)
     TextMarkers => (0.96 * em, 0.25 * em, 1.2 * em)
-    "Carlito" if self.calibri_substitute => {
+    _ if self.calibri_layout && self.face.ascender > self.face.descender => {
       // Fit the hhea ascent/descent ratio into Office's 1.2 em line box.
       let asc = self.face.ascent_pt(em)
       let leading = 1.2 * em
@@ -815,10 +818,7 @@ fn measure_text(
           continue
         }
         on_grid = on_grid &&
-          (
-            span.style.calibri_substitute ||
-            span.style.face.family == TextMarkers
-          )
+          (span.style.calibri_layout || span.style.face.family == TextMarkers)
         let metrics = span.style.line_metrics(fitted=scale < 1)
         descent = @cmp.maximum(descent, metrics.descent)
         ascent = @cmp.maximum(ascent, metrics.ascent)
@@ -841,7 +841,7 @@ fn measure_text(
         } else {
           end_style
         }
-        on_grid = on_grid && mark.calibri_substitute
+        on_grid = on_grid && mark.calibri_layout
         let metrics = mark.line_metrics(fitted=scale < 1)
         descent = metrics.descent
         ascent = metrics.ascent
@@ -1308,11 +1308,11 @@ fn TextStyle::pair_adjustment(
 
 ///|
 /// Calibri uses Office's 12 pt threshold even in a theme without text
-/// styles. Keep explicit thresholds (including zero) and custom faces intact.
+/// styles. Keep explicit thresholds (including zero) intact.
 fn TextStyle::kerning_enabled(self : TextStyle) -> Bool {
   match self.source.kerning {
     Some(threshold) => threshold.value() > 0 && self.size >= threshold.value()
-    None => self.calibri_substitute && self.size >= 12
+    None => self.calibri_layout && self.size >= 12
   }
 }
 

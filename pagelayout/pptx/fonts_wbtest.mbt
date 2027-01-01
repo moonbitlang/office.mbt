@@ -432,3 +432,28 @@ test "Calibri fallback uses default title kerning while honoring authored thresh
   assert_eq(width(1100, ""), width(1100, "kern=\"0\""))
   assert_eq(width(1200, ""), width(1200, "kern=\"100\""))
 }
+
+///|
+test "authored Calibri uses the same kerning threshold with a registered face" {
+  let fonts = @fonts.FontRegistry::new()
+  fonts.register("Calibri", @testfonts.probe_ttf()) |> ignore
+  fn render(threshold : String) -> @pagelayout.GlyphRun raise {
+    let body =
+      $|<p:txBody><a:bodyPr/><a:p><a:r><a:rPr sz="1200" \{threshold}><a:latin typeface="Calibri"/></a:rPr>
+      $|<a:t>AB</a:t></a:r></a:p></p:txBody>
+    let result = layout_presentation(
+      source_package([source_slide(source_shape(body))], [0]),
+      fonts~,
+      allow_bundled_fallbacks=true,
+    )
+    let run = text_runs(result.model, 0)[0]
+    assert_eq(result.model.fonts[run.font].family, "Calibri")
+    run
+  }
+  let plain = render("kern=\"0\"")
+  let kerned = render("")
+  // The adjustment comes from this face's own AB pair, not Carlito's.
+  assert_eq(kerned.advances_pt[0], plain.advances_pt[0] - 1.2)
+  assert_eq(kerned.advances_pt[1], plain.advances_pt[1])
+  assert_eq(plain.advances_pt, render("kern=\"1300\"").advances_pt)
+}
