@@ -31,6 +31,24 @@ test "TrueType and CFF programs travel from the catalog into standalone SVG" {
 }
 
 ///|
+test "an optional local face is quoted inside the SVG font rule" {
+  let fonts = @fonts.FontRegistry::new()
+  fonts.register("Probe", @testfonts.probe_ttf(), local_name="O'Neil</style>&")
+  |> ignore
+  let layout = layout_presentation(
+    source_package([source_slide(source_shape(probe_body("AB")))], [0]),
+    fonts~,
+  )
+  let svg = @svg.render_page(layout.model, 0, fonts=layout.fonts)
+  assert_true(
+    svg.contains(
+      "local('O\\27 Neil\\3c \\2f style\\3e \\26 '),url(data:font/otf;base64,",
+    ),
+  )
+  assert_eq(svg.split("</style>").count(), 2)
+}
+
+///|
 test "kerning crosses rich text runs and honors the run's size threshold" {
   let fonts = @fonts.FontRegistry::new()
   fonts.register("Probe", @testfonts.probe_ttf()) |> ignore
@@ -341,6 +359,8 @@ test "missing Georgia keeps English and French justified breaks across rich text
   assert_true(
     layout.fonts.registered_face(SerifSubstitute) is Some({ sfnt: Some(_), .. }),
   )
+  let svg = @svg.render_page(layout.model, 0, fonts=layout.fonts)
+  assert_true(svg.contains("src:local('Georgia'),url(data:font/otf;base64,"))
 }
 
 ///|
@@ -365,6 +385,8 @@ test "Georgia advance substitution respects caller fonts, fallback lists and sty
   assert_eq(specified.model.fonts[first.font].family, "Georgia")
   assert_eq(alternate.model.fonts[second.font].family, "Probe")
   assert_eq(first.advances_pt, second.advances_pt)
+  let svg = @svg.render_page(specified.model, 0, fonts=specified.fonts)
+  assert_false(svg.contains("local("))
   assert_false(specified.fonts.is_registered(SerifSubstitute))
   assert_false(alternate.fonts.is_registered(SerifSubstitute))
   let catalog = PresentationFonts::{ catalog: @fonts.FontRegistry::new(), }

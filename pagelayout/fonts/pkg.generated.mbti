@@ -77,7 +77,7 @@ pub fn FontRegistry::face(Self, String, bold? : Bool, italic? : Bool) -> FaceMet
 pub fn FontRegistry::is_registered(Self, String) -> Bool
 pub fn FontRegistry::is_sealed(Self) -> Bool
 pub fn FontRegistry::new() -> Self
-pub fn FontRegistry::register(Self, String, Bytes, face_index? : Int32, bold? : Bool, italic? : Bool) -> FaceMetrics raise
+pub fn FontRegistry::register(Self, String, Bytes, face_index? : Int32, bold? : Bool, italic? : Bool, local_name? : String) -> FaceMetrics raise
 pub fn FontRegistry::register_standard(Self, String, FaceMetrics, standard~ : String, bold? : Bool, italic? : Bool) -> FaceMetrics raise FontRegistryError
 pub fn FontRegistry::registered_face(Self, String, bold? : Bool, italic? : Bool) -> RegisteredFace?
 pub fn FontRegistry::resolve_family(Self, String) -> String
@@ -90,6 +90,7 @@ pub struct RegisteredFace {
   sfnt : Bytes?
   program : Bytes?
   standard : String?
+  local_name : String?
 }
 
 // Type aliases

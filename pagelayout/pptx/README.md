@@ -20,6 +20,8 @@ Register those families or choose bundled ones. Set
 list in `font_substitutions`. Font versions and fallback choices affect glyph
 widths and wrapping. When a known CJK font is missing, SVG can prefer that
 installed family over Noto Sans SC. An explicit fallback chain takes precedence.
+For the built-in Georgia substitution, SVG also tries the installed
+Georgia face of the right weight and slant before the embedded Gelasio subset.
 The computed glyph positions and line breaks stay fixed.
 
 SVG embeds registered faces with outline programs. Applications using

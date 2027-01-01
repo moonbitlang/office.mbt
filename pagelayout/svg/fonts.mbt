@@ -116,7 +116,13 @@ fn emit_fonts(
     sb.write_string(if face.metrics.bold { "bold" } else { "normal" })
     sb.write_string(";font-style:")
     sb.write_string(if face.metrics.italic { "italic" } else { "normal" })
-    sb.write_string(";src:url(data:font/otf;base64,")
+    sb.write_string(";src:")
+    if face.local_name is Some(name) && name != "" {
+      sb.write_string("local('")
+      sb.write_string(escape_xml(escape_css_string(name)))
+      sb.write_string("'),")
+    }
+    sb.write_string("url(data:font/otf;base64,")
     sb.write_string(base64_encode(data))
     sb.write_string(")}</style>\n")
   }

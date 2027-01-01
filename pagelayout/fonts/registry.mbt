@@ -106,6 +106,9 @@ pub struct RegisteredFace {
   /// declared by that name as a Type1 font with `/WinAnsiEncoding` and no
   /// program.
   standard : String?
+  /// Optional full or PostScript name of a compatible local face for SVG.
+  /// Layout and PDF always use the registered metrics and program.
+  local_name : String?
 }
 
 ///|
@@ -144,6 +147,8 @@ pub impl Default for FontRegistry with fn default() {
 /// Register a standalone sfnt or a face in a TrueType/OpenType collection.
 /// For a collection, face_index is zero-based. Omit it to choose the closest
 /// weight and slant. Metrics and program always use the same selected face.
+/// Supply local_name only for a metric-compatible substitute when SVG
+/// should try an installed face before the embedded font program.
 ///
 /// A registered family resolves to itself (matched exactly, case and all)
 /// and shadows a bundled family of the same name — Noto Sans SC, the CJK
@@ -157,6 +162,7 @@ pub fn FontRegistry::register(
   face_index? : Int32,
   bold~ : Bool = false,
   italic~ : Bool = false,
+  local_name? : String,
 ) -> FaceMetrics raise {
   let key = face_key(family, bold, italic)
   if self.closed {
@@ -180,7 +186,7 @@ pub fn FontRegistry::register(
   } else {
     None
   }
-  self.faces[key] = { metrics, sfnt, program, standard: None, }
+  self.faces[key] = { metrics, sfnt, program, standard: None, local_name, }
   metrics
 }
 
@@ -238,6 +244,7 @@ pub fn FontRegistry::register_standard(
     sfnt: None,
     program: None,
     standard: Some(standard),
+    local_name: None,
   }
   metrics
 }

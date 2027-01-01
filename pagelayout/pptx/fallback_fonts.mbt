@@ -37,18 +37,24 @@ fn PresentationFonts::supplement(
     face.metrics.italic == italic {
     return face.metrics
   }
-  let chunks = match (family, bold, italic) {
-    (GothicSymbols, false, false) => gothic_outline_armoured()
-    (TextMarkers, false, false) => markers_outline_armoured()
-    (MathSymbols, false, false) => math_outline_armoured()
-    (MathSymbols, false, true) => math_italic_outline_armoured()
-    (MathScript, false, false) => math_script_outline_armoured()
-    (MathScript, false, true) => math_script_italic_outline_armoured()
-    (MathDisplay, false, false) => math_display_outline_armoured()
-    (SerifSubstitute, false, false) => serif_regular_outline_armoured()
-    (SerifSubstitute, true, false) => serif_bold_outline_armoured()
-    (SerifSubstitute, false, true) => serif_italic_outline_armoured()
-    (SerifSubstitute, true, true) => serif_bold_italic_outline_armoured()
+  // A CSS local() source is face-specific. Keep the supplement embedded
+  // for browsers without the installed face and for offline PDF output.
+  let (chunks, local_name) = match (family, bold, italic) {
+    (GothicSymbols, false, false) => (gothic_outline_armoured(), None)
+    (TextMarkers, false, false) => (markers_outline_armoured(), None)
+    (MathSymbols, false, false) => (math_outline_armoured(), None)
+    (MathSymbols, false, true) => (math_italic_outline_armoured(), None)
+    (MathScript, false, false) => (math_script_outline_armoured(), None)
+    (MathScript, false, true) => (math_script_italic_outline_armoured(), None)
+    (MathDisplay, false, false) => (math_display_outline_armoured(), None)
+    (SerifSubstitute, false, false) =>
+      (serif_regular_outline_armoured(), Some("Georgia"))
+    (SerifSubstitute, true, false) =>
+      (serif_bold_outline_armoured(), Some("Georgia-Bold"))
+    (SerifSubstitute, false, true) =>
+      (serif_italic_outline_armoured(), Some("Georgia-Italic"))
+    (SerifSubstitute, true, true) =>
+      (serif_bold_italic_outline_armoured(), Some("Georgia-BoldItalic"))
     _ => raise MissingFont(family)
   }
   let joined = Buffer()
@@ -61,6 +67,7 @@ fn PresentationFonts::supplement(
     @flate.pdf_flate_decode_view(joined.contents()),
     bold~,
     italic~,
+    local_name?,
   )
   self.catalog = catalog
   metrics
