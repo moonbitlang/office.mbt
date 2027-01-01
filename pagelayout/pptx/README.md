@@ -81,7 +81,9 @@ numbering, capitalization, baseline shifts, paragraph spacing and explicit
 breaks. It applies the stored `normAutofit` font scale and line-spacing
 reduction. `spAutoFit` retains the authored type size and allows text to
 extend beyond the stored frame. An exact line height positions each baseline.
-A percentage uses the metrics of the runs on that line. Left and right
+A percentage uses the metrics of the runs on that line. With
+`compatLnSpc` enabled, the requested font size sets the nominal line
+height across script substitutions and empty lines. Left and right
 paragraph margins narrow the available width independently of body insets.
 
 Justified paragraphs (`algn="just"`) expand interword spaces or eligible CJK
@@ -92,7 +94,9 @@ hundredth-point precision. Positive kerning thresholds enable legacy TrueType
 pair adjustment from the given size.
 
 Highlights precede the glyphs. Underlines, single and double strikes and
-highlights follow the adjusted advances. Hyperlinks receive their theme colour
+highlights follow the adjusted advances. For nominal Office faces, line
+ends and rule weights snap to a point grid relative to the line origin.
+Explicit sub-point widths remain fractional. Hyperlinks receive their theme colour
 and underline unless overridden. Run outlines, gradient and hatch fills and
 text glow use the same positioned glyphs as ordinary text. The page model
 uses `ClipText` for a glyph mask and `GlowingText` for a soft halo. SVG uses

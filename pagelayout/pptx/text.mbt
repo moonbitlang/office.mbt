@@ -1117,7 +1117,16 @@ fn MeasuredText::paint(
         baseline,
       )
       let width = if line.justified { visible_width } else { x - run_x }
-      draw_decorations(context, foreground, style, run_x, baseline, width)
+      draw_decorations(
+        context,
+        foreground,
+        style,
+        run_x,
+        baseline,
+        width,
+        origin_x=line.x,
+        origin_y=shift_y,
+      )
     }
   }
   if has_highlights {

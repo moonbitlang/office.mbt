@@ -83,12 +83,34 @@ fn draw_decorations(
   x : Double,
   baseline : Double,
   width : Double,
+  origin_x~ : Double,
+  origin_y~ : Double,
 ) -> Unit raise {
-  guard width > 0.0 else { return }
+  guard width > 0.0 &&
+    (style.underline || style.source.strikethrough is Some(StSingle | StDouble)) else {
+    return
+  }
+  // PowerPoint places the two ends on the text grid, independently of
+  // sub-point glyph advances. Snap relative to the inset, so the shape
+  // position, cell margins and anchor remain precise. Adjacent runs with
+  // different paint share a boundary. Keep very short marks visible.
+  let office_metrics = style.line_metrics().nominal
+  let (start, end, baseline) = if office_metrics {
+    let left = origin_x + (x - origin_x).round()
+    let right = origin_x + (x + width - origin_x).round()
+    let y = origin_y + (baseline - origin_y).round()
+    if right > left {
+      (left, right, y)
+    } else {
+      (x, x + width, y)
+    }
+  } else {
+    (x, x + width, baseline)
+  }
   fn rule(y : Double, thickness : Double, ink : @pagelayout.Color) -> Unit {
     ops.push(
       Path({
-        segments: [MoveTo(x, y), LineTo(x + width, y)],
+        segments: [MoveTo(start, y), LineTo(end, y)],
         fill: None,
         fill_rule: NonZero,
         stroke: Some(Solid(ink)),
@@ -99,10 +121,8 @@ fn draw_decorations(
       }),
     )
   }
-  // Office snaps the top edge of a rule and its nominal thickness
-  // separately on the point grid. Keep explicit DrawingML widths, and
-  // don't round fractional strokes on small or caller-defined faces away.
-  let office_metrics = style.line_metrics().nominal
+  // Snap the top and thickness independently. Keep sub-point rules on
+  // small text and full precision for non-Office faces.
   fn snapped(value : Double) -> Double {
     if office_metrics && value >= 0.5 {
       value.round()
@@ -125,17 +145,34 @@ fn draw_decorations(
       None => Some((style.color, style.alpha))
     }
     if paint is Some((ink, alpha)) {
-      let thickness = line
-        .bind(stroke => stroke.width)
-        .map(emu)
-        .unwrap_or(snapped(style.face.underline_width_pt(style.size)))
+      // Carlito's post table puts a heavier rule higher than Calibri's.
+      // The bundled face substitutes the glyphs, not the link decoration.
+      let (offset, weight) = if style.calibri_layout &&
+        style.face.family == "Carlito" {
+        (style.size * 232 / 2048, style.size * 134 / 2048)
+      } else {
+        (
+          style.face.underline_offset_pt(style.size),
+          style.face.underline_width_pt(style.size),
+        )
+      }
+      let thickness = match line.bind(stroke => stroke.width) {
+        Some(width) => {
+          let points = emu(width)
+          if points < 1 {
+            points
+          } else {
+            snapped(points)
+          }
+        }
+        None => snapped(weight)
+      }
       if alpha != style.alpha {
         ops.push(Alpha(style.alpha, alpha))
       }
       // Klee's post table places the underline closer to the baseline
       // than PowerPoint's ideographic clearance. Use the same minimum
       // clearance for a registered face and for its local SVG fallback.
-      let offset = style.face.underline_offset_pt(style.size)
       let offset = if style.font.family == "Klee" {
         @cmp.maximum(offset, 0.1 * style.size)
       } else {

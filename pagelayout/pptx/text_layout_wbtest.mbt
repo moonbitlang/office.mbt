@@ -258,9 +258,36 @@ test "Office strike tops and nominal weights use the same grid across fallback f
   for i in 0..<2 {
     let (_, _, centre, width, _) = rules[i]
     assert_eq(width, 1.0)
-    assert_true((runs[i].baseline_pt - centre - 3.5).abs() < 0.001)
+    let baseline = 3.6 + (runs[i].baseline_pt - 3.6).round()
+    assert_true((baseline - centre - 3.5).abs() < 0.001)
   }
-  // The authored uLn width must survive even when the default would snap.
-  assert_eq(rules[2].3, 1.2)
-  assert_true((rules[2].2 - runs[2].baseline_pt - 1.6).abs() < 0.001)
+  // An authored 1.2 pt rule paints on a one-point grid for Office text.
+  assert_eq(rules[2].3, 1.0)
+  let baseline = 3.6 + (runs[2].baseline_pt - 3.6).round()
+  assert_true((rules[2].2 - baseline - 1.5).abs() < 0.001)
+}
+
+///|
+test "Calibri fallback link rules keep the inset and meet at shared endpoints" {
+  let body =
+    #|<p:txBody><a:bodyPr wrap="none" tIns="0"/><a:lstStyle><a:defPPr>
+    #|<a:defRPr sz="1800" u="sng"><a:latin typeface="Calibri"/></a:defRPr>
+    #|</a:defPPr></a:lstStyle><a:p>
+    #|<a:r><a:t>Web Page</a:t></a:r>
+    #|<a:r><a:rPr><a:solidFill><a:srgbClr val="234567"/></a:solidFill></a:rPr><a:t>Link</a:t></a:r>
+    #|<a:r><a:rPr><a:uLn w="6350"/></a:rPr><a:t>Thin</a:t></a:r>
+    #|</a:p></p:txBody>
+  let layout = layout_presentation(
+    source_package([source_slide(source_shape(body))], [0]),
+    allow_bundled_fallbacks=true,
+  )
+  let runs = text_runs(layout.model, 0)
+  let lines = decoration_lines(layout.model)
+  assert_eq(lines.length(), 3)
+  assert_eq((lines[0].0, lines[0].1), (7.2, 80.2))
+  assert_eq(lines[0].1, lines[1].0)
+  assert_eq(lines[1].1, lines[2].0)
+  assert_eq(lines[0].3, 1.0)
+  assert_eq(lines[0].2 - runs[0].baseline_pt, 2.5)
+  assert_eq(lines[2].3, 0.5)
 }
