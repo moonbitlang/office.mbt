@@ -102,7 +102,7 @@ fn column_view(
     depth: d,
     near,
     far: near + bar_depth,
-    top_light: 0.48 + 0.52 * @math.sin(light),
+    top_light: 0.50 + 0.50 * @math.sin(light),
     side_light: 0.48 + 0.52 * @math.cos(light) * sy,
   }
 }
@@ -172,7 +172,28 @@ fn chart_bar(
   let c = box.position(r, base, z=view.near)
   let d = box.position(l, base, z=view.near)
   let f = box.position(r, top, z=view.far)
-  face(a, b, c, d, ink)
+  // Extend the opaque backing up to the far corner. The top and side
+  // cover both triangles on either side of b–f, so their antialiased
+  // inner edges blend against the column instead of the page.
+  face(a, f, c, d, ink)
   face(a, box.position(l, top, z=view.far), f, b, shade(view.top_light))
   face(b, f, box.position(r, base, z=view.far), c, shade(view.side_light))
+}
+
+///|
+/// Clustered columns occupy a single band in depth. Its far boundary
+/// is the end of the right-hand floor edge, even under perspective.
+fn chart_series_tick(
+  ops : Array[@pagelayout.GraphicOp],
+  box : PlotBox,
+  spec : @chart.AxisCore,
+) -> Unit {
+  guard box.view is Some(view) else { return }
+  let (x, y) = box.position(box.left + box.width, box.bottom(), z=view.depth)
+  let ticks = []
+  axis_tick(ticks, x, y, 1, 0, box.size, spec.major_tick_mark)
+  if spec.major_tick_mark == Some(NoTick) {
+    axis_tick(ticks, x, y, 1, 0, box.size, spec.minor_tick_mark, minor=true)
+  }
+  vector_path(ops, ticks, stroke=@pagelayout.black, thickness=box.size * 0.05)
 }

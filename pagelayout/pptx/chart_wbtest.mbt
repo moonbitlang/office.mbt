@@ -497,6 +497,12 @@ test "clustered columns centre the bar volume between the near and far axes" {
     fail("missing projected front")
   }
   assert_eq((x, y), projected.position(40, 180, z=15))
+  // The two shaded faces meet on a diagonal. The front fill must cover
+  // the whole seam or antialiasing mixes the background into the column.
+  guard ops[1] is Path({ segments: [_, LineTo(fx, fy), ..], .. }) else {
+    fail("missing column backing")
+  }
+  assert_eq((fx, fy), projected.position(60, 180, z=35))
   assert_true((x, y) != projected.position(40, 180))
   let flush = column_view(box, None, 20, 0)
   assert_eq(flush.near, 0)
@@ -569,4 +575,132 @@ test "chart captions snap cumulative origins but data labels keep fractional wid
     }
   }
   fail("missing chart title")
+}
+
+///|
+test "stock high-low lines cross the markers at axis weight and honour the line style" {
+  fn sample(line : String) -> Array[@pagelayout.GraphicOp] raise {
+    chart_ops(chart_sample("stockChart", line, count=3) + sample_chart_axes())
+  }
+  fn high_low(
+    ops : Array[@pagelayout.GraphicOp],
+  ) -> (Int32, Double, @pagelayout.Color)? {
+    for i, op in ops {
+      if op
+        is Path(
+          {
+            segments: [
+              MoveTo(x, y),
+              LineTo(x2, y2),
+              MoveTo(_, _),
+              LineTo(_, _),
+              MoveTo(_, _),
+              LineTo(_, _),
+            ],
+            stroke_style: { width: Width(width), .. },
+            stroke: Some(Solid(ink)),
+            ..
+          },
+        ) &&
+        x == x2 &&
+        y < y2 {
+        return Some((i, width, ink))
+      }
+    }
+    None
+  }
+  let ops = sample("<c:hiLowLines/>")
+  let (index, weight, ink) = high_low(ops).unwrap()
+  assert_eq(ink, @pagelayout.black)
+  assert_eq(weight, 0.5)
+  for i, op in ops {
+    if op is Path({ fill: Some(_), .. }) {
+      assert_true(i < index)
+    }
+  }
+  let styled =
+    #|<c:hiLowLines><c:spPr><a:ln w="25400"><a:solidFill>
+    #|<a:srgbClr val="123456"/></a:solidFill></a:ln></c:spPr></c:hiLowLines>
+  let (_, width, color) = high_low(sample(styled)).unwrap()
+  assert_eq(width, 2)
+  assert_eq(color, @pagelayout.Color::rgb(18, 52, 86))
+  let line = chart_sample(
+    "lineChart",
+    "<c:grouping val=\"standard\"/>" + styled,
+    count=2,
+  ).replace(
+    old=chart_points("val", [1, 2, 3]) + "</c:ser><c:axId",
+    new=chart_points("val", [6, 7, 8]) + "</c:ser><c:axId",
+  )
+  guard high_low(chart_ops(line + sample_chart_axes()))
+    is Some((_, line_width, _)) else {
+    fail("the second series has the higher values")
+  }
+  assert_eq(line_width, width)
+  let hidden =
+    #|<c:hiLowLines><c:spPr><a:ln><a:noFill/></a:ln></c:spPr></c:hiLowLines>
+  assert_true(high_low(sample(hidden)) is None)
+  assert_true(high_low(sample("")) is None)
+}
+
+///|
+test "clustered column series ticks use the projected far corner and authored visibility" {
+  fn depth_ticks(options : String) -> Array[Double] raise {
+    let plot = chart_sample(
+      "bar3DChart", "<c:barDir val=\"col\"/><c:grouping val=\"clustered\"/>",
+    )
+    let z =
+      $|<c:serAx><c:axId val="3"/><c:scaling/><c:axPos val="b"/>\{options}<c:crossAx val="2"/></c:serAx>
+    let ops = chart_ops(plot + sample_chart_axes() + z)
+    let mut anchor = None
+    for op in ops {
+      if op
+        is Path(
+          {
+            segments: [
+              MoveTo(_, _),
+              LineTo(_, _),
+              LineTo(x, y),
+              LineTo(_, _),
+              Close,
+              ..,
+            ],
+            stroke: Some(_),
+            ..
+          },
+        ) {
+        anchor = Some((x, y))
+      }
+    }
+    let (cx, cy) = anchor.unwrap()
+    let ticks = []
+    for op in ops {
+      if op is Path({ segments, stroke: Some(_), .. }) {
+        for i in 1..<segments.length() {
+          if segments[i - 1] is MoveTo(x, y) &&
+            segments[i] is LineTo(r, b) &&
+            y == cy &&
+            b == cy &&
+            x <= cx &&
+            r >= cx {
+            ticks.push(r - x)
+          }
+        }
+      }
+    }
+    ticks
+  }
+  let cross = depth_ticks("")
+  assert_eq(cross.length(), 1)
+  let inside = depth_ticks(
+    "<c:majorTickMark val=\"in\"/><c:minorTickMark val=\"none\"/>",
+  )
+  assert_eq(inside.length(), 1)
+  assert_true((cross[0] - 2 * inside[0]).abs() < 0.00001)
+  assert_true(depth_ticks("<c:delete val=\"1\"/>").is_empty())
+  assert_true(
+    depth_ticks(
+      "<c:majorTickMark val=\"none\"/><c:minorTickMark val=\"none\"/>",
+    ).is_empty(),
+  )
 }

@@ -387,5 +387,5 @@ fn resolve_plot_axes(
   if !xy && x.scaling.bind(s => s.orientation) == Some(MaxMin) {
     raise Unsupported("reversed chart categories")
   }
-  { ..plot, axes: [x.ax_id, y.ax_id], }
+  { ..plot, axes: [x.ax_id, y.ax_id], series_axis: z, }
 }

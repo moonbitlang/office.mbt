@@ -32,6 +32,8 @@ priv struct PlotData {
   series : Array[Series]
   labels : @chart.DLbls?
   axes : Array[Int32]
+  series_axis : @chart.AxisCore?
+  hi_low_lines : @xml.XmlElement?
   vary : Bool
 }
 
@@ -417,6 +419,12 @@ fn read_plot(
     kind,
     labels,
     axes,
+    series_axis: None,
+    hi_low_lines: match plot {
+      StockChart(p) => p.hi_low_lines
+      LineChart(p) => p.hi_low_lines
+      _ => None
+    },
     series,
     vary: vary.unwrap_or(
       !combo &&

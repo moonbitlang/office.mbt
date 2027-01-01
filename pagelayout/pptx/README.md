@@ -139,7 +139,10 @@ package. No linked workbooks or external data are opened. Supported plots
 include clustered columns, box-shaped 3D columns, standard lines and areas,
 pie, doughnut, pie-of-pie, radar, scatter, bubble, high-low-close stock and
 compatible combinations with up to two value axes. The layout uses axis
-IDs, ranges, tick intervals, source order and theme colours. Label placement,
+IDs, ranges, tick intervals, source order and theme colours. Clustered 3D
+columns project the series tick onto the rear corner. High-low lines span
+the visible series and honour the line style supplied in the chart.
+Label placement,
 automatic scales and camera projection are estimates. Stacked plots, sparse
 caches, logarithmic scales, error bars, trend lines and ChartEx fall back as a
 unit. A placeholder never retains part of a rejected plot.

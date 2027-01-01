@@ -201,6 +201,9 @@ fn draw_chart(
           axes[plot.axes[0]],
         )
       }
+      if plot.series_axis is Some(spec) && spec.delete != Some(true) {
+        chart_series_tick(ops, box, spec)
+      }
       for layer in plots {
         let scale = scales[layer.axes[1]]
         ops.push(Save)

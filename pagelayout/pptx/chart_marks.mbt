@@ -172,17 +172,9 @@ fn draw_series(
       largest = @cmp.maximum(largest, n)
     }
   }
-  if plot.kind is Stock {
-    let lines = []
-    for i, high in plot.series[0].values {
-      let low = plot.series[1].values[i]
-      let x = box.x(i, plot.series[0].values.length())
-      lines.push(@pagelayout.PathSegment::MoveTo(x, box.y(axis, high)))
-      lines.push(LineTo(x, box.y(axis, low)))
-    }
-    vector_path(ops, lines, stroke=@pagelayout.black, thickness=0.8)
-  }
+  let labels = []
   for k, series in plot.series {
+    let markers = []
     let count = series.values.length()
     let slot = box.width / count.to_double()
     let points = series.values.mapi((i, v) => {
@@ -272,7 +264,7 @@ fn draw_series(
           }
           if marker {
             marker_path(
-              ops,
+              markers,
               if plot.vary {
                 i
               } else {
@@ -291,7 +283,7 @@ fn draw_series(
       let (label_x, label_y) = box.position(lx, ly, z=label_z)
       chart_label(
         context,
-        ops,
+        labels,
         plot,
         series,
         i,
@@ -302,5 +294,36 @@ fn draw_series(
         box.size,
       )
     }
+    ops.append(markers)
   }
+  // PowerPoint paints the range over all series, including their
+  // markers. A label is always in front of the corresponding point.
+  if plot.hi_low_lines is Some(lines) && plot.series.length() > 1 {
+    let segments = []
+    for i, value in plot.series[0].values {
+      let mut high = value
+      let mut low = value
+      for series in plot.series {
+        high = @cmp.maximum(high, series.values[i])
+        low = @cmp.minimum(low, series.values[i])
+      }
+      let x = box.x(i, plot.series[0].values.length())
+      segments.push(@pagelayout.PathSegment::MoveTo(x, box.y(axis, high)))
+      segments.push(LineTo(x, box.y(axis, low)))
+    }
+    let line = child(lines, "spPr")
+      .bind(p => child(p, "ln"))
+      .map(read_style_line)
+    let black = @oxml.Color::srgb(@units.RgbColor::new(0, 0, 0))
+    let stroke = merge_stroke(line, solid_line(black, 6350L))
+    paint_path(
+      context,
+      ops,
+      { width: box.width, height: box.height, rotated: false, },
+      segments,
+      None,
+      Some(stroke),
+    )
+  }
+  ops.append(labels)
 }
