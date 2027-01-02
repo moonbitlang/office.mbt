@@ -57,11 +57,20 @@ jobs:
           esac
           echo "PUBLISH_MODULES=$modules" >> "$GITHUB_ENV"
 
+      # Install once before the SDK tests can start parallel .NET downloads.
+      - name: Set up .NET 8 for OpenXML validation
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
       - name: Validate selected modules
         shell: bash
         run: |
           set -euo pipefail
           read -r -a modules <<< "$PUBLISH_MODULES"
+          # NuGet needs a private runtime directory for its migration mutex.
+          runtime_dir="$(mktemp -d "$RUNNER_TEMP/xdg.XXXXXX")"
+          export XDG_RUNTIME_DIR="$runtime_dir"
           packages=()
           for module in "${modules[@]}"; do
             # Explicit package paths include every child package in this module
