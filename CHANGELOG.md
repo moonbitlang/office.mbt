@@ -13,6 +13,29 @@ covers changes that have landed on `main` but are not yet published.
   `Archive::copy` in place of the old `read`, `add` and `clone`. Packages that
   import core ZIP directly must opt in to that experimental package in `moon.pkg`.
 
+### moonbitlang/pagelayout [0.9.5]
+
+- PPTX previews preserve justified paragraphs, text case and decorations,
+  inherited artwork, tables, and supported charts. Unsupported frames keep
+  a preview or report a limitation.
+- Office Math layout preserves integral limits, nested powers and italic
+  spacing across runs. Missing fonts use metric fallbacks. Registered faces
+  and explicit fallback lists take priority.
+- SVG pages can share font definitions with `render_inline_pages`. For PDF
+  export, `layout_presentation` accepts `pdf_text_metrics=true` to align
+  horizontal text with the PowerPoint print grid.
+- Exhaustive matches on `GraphicOp` need to handle `ClipText` and
+  `GlowingText`. Presentation results include chart and omitted-image counts.
+  Font registration accepts a collection index and a local face name.
+
+### moonbitlang/pptx [0.4.3]
+
+- Read and write the paragraph right margin and compatible line spacing.
+  Code constructing `ParagraphProperties` or `BodyProperties` directly
+  needs to include `margin_right` or `compatible_line_spacing`, respectively.
+- Preserve luminance offsets. Exhaustive matches on `ColorTransform` need
+  to handle `LumOff`.
+
 ### moonbitlang/pagelayout [0.9.4]
 
 - PPTX text highlights follow the measured text across line breaks. Shapes,
