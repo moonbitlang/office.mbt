@@ -1,12 +1,17 @@
 import {
   "moonbitlang/pagelayout",
   "moonbitlang/pagelayout/fonts",
+  "moonbitlang/pagelayout/internal/mathfont",
   "moonbitlang/pagelayout/linebreak",
+  "moonbitlang/pagelayout/numbering",
+  "moonbitlang/core/env",
+  "moonbitlang/x/time",
   "moonbitlang/pagelayout/pptx/mtx",
   "moonbitlang/pdflite/codec",
   "moonbitlang/pdflite/flate",
   "moonbitlang/core/archive/zip",
   "moonbitlang/pptx/slide",
+  "moonbitlang/pptx/chart",
   "moonbitlang/pptx/oxml",
   "moonbitlang/pptx/units",
   "moonbitlang/pptx/theme",
@@ -21,6 +26,8 @@ import {
 
 import {
   "moonbitlang/pagelayout/svg",
+  "moonbitlang/pagelayout/internal/testfonts",
+  "moonbitlang/pdflite",
 } for "wbtest"
 
 options(

@@ -95,6 +95,7 @@ fn write_body_properties(
     Some(a) => w.attribute(@xml.QName::unqualified("anchor"), anchor_to_xml(a))
     None => ()
   }
+  emit_bool_attr(w, "compatLnSpc", bp.compatible_line_spacing)
   // CT_TextBodyProperties order: prstTxWarp, the auto-fit choice, then
   // scene3d / sp3d / flatTx / extLst.
   for ext in bp.extension {

@@ -275,6 +275,12 @@ pub(all) enum GraphicOp {
   Transform(Matrix)
   /// Clip the ops that follow to the inside of the path.
   Clip(Array[PathSegment], FillRule)
+  /// Intersect the clip with the union of this run's glyph outlines.
+  /// Use Save/Restore around the following paint just as for a path clip.
+  ClipText(GlyphRun)
+  /// Fill a run over a soft halo of the given colour and radius in points.
+  /// Fill alpha controls the face and stroke alpha controls the halo.
+  GlowingText(GlyphRun, Color, Double)
   /// Constant opacity (0 to 1) of the fills and of the strokes that
   /// follow; text and images count as fills, text outlines as strokes.
   Alpha(Double, Double)

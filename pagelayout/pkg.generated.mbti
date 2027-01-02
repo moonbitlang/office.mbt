@@ -184,6 +184,8 @@ pub(all) enum GraphicOp {
   Restore
   Transform(Matrix)
   Clip(Array[PathSegment], FillRule)
+  ClipText(GlyphRun)
+  GlowingText(GlyphRun, Color, Double)
   Alpha(Double, Double)
   Path(PathItem)
   Text(GlyphRun)

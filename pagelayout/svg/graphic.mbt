@@ -641,6 +641,7 @@ fn emit_graphic(
   model : @pagelayout.PageModel,
   graphic : @pagelayout.GraphicItem,
   defs : Defs,
+  fonts : @fonts.FontRegistry?,
 ) -> Unit {
   sb.write_string(
     "  <g transform=\"translate(\{num(graphic.x_pt)} \{num(graphic.y_pt)})\">\n",
@@ -650,7 +651,10 @@ fn emit_graphic(
   let mut fill_alpha = 1.0
   let mut stroke_alpha = 1.0
   let stack : Array[(Int32, Double, Double)] = []
+  let mut clipped = false
   for op in graphic.ops {
+    let after_clip = clipped
+    clipped = op is Clip(_, _)
     match op {
       Save => {
         stack.push((open, fill_alpha, stroke_alpha))
@@ -670,6 +674,13 @@ fn emit_graphic(
         }
       Transform(m) => {
         sb.write_string("  <g transform=\"\{matrix_attr(m)}\">\n")
+        open += 1
+      }
+      ClipText(run) => {
+        let id = defs.next("c")
+        sb.write_string("  <clipPath id=\"\{id}\">")
+        emit_text(sb, model, run, fonts, num~)
+        sb.write_string("</clipPath>\n  <g clip-path=\"url(#\{id})\">\n")
         open += 1
       }
       Clip(segments, rule) => {
@@ -718,7 +729,40 @@ fn emit_graphic(
           stroke_alpha,
         )
       }
-      Path(path) => emit_path(sb, path, defs, fill_alpha, stroke_alpha)
+      Path(path) =>
+        if !after_clip || !emit_square_hatch(sb, path, defs, stroke_alpha) {
+          emit_path(sb, path, defs, fill_alpha, stroke_alpha)
+        }
+      GlowingText(run, ink, radius) => {
+        // Build a soft, saturated mask from the glyphs. Merge the visible
+        // face last so selection and accessibility see a single text node.
+        let id = defs.next("glow")
+        // Size the region in points. A percentage of a narrow letter's
+        // bounds clips a halo wider than the letter.
+        // At a straight edge 2.5% of a Gaussian lies beyond 1.96 sigma.
+        // Put that point at radius / 3, then amplify to half coverage
+        // there, matching the spread used by PDF. Soften the clipped
+        // mask separately to keep a gradual falloff near the outline.
+        let pad = radius + run.size_pt / 2
+        let left = run.x_pt - pad
+        let top = run.baseline_pt - run.size_pt - pad
+        let width = run.width_pt() + 2 * pad
+        let height = run.size_pt + 2 * pad
+        let filter =
+          $|  <filter id="\{id}" filterUnits="userSpaceOnUse" x="\{num(left)}" y="\{num(top)}" width="\{num(width)}" height="\{num(height)}" color-interpolation-filters="sRGB">
+          $|    <feGaussianBlur in="SourceAlpha" stdDeviation="\{num(radius * 0.17)}"/>
+          $|    <feComponentTransfer result="spread"><feFuncA type="linear" slope="20"/></feComponentTransfer>
+          $|    <feGaussianBlur in="spread" stdDeviation="\{num(radius * 0.09)}" result="mask"/>
+          $|    <feFlood flood-color="\{ink.to_hex()}" flood-opacity="\{num(stroke_alpha)}"/>
+          $|    <feComposite in2="mask" operator="in" result="halo"/>
+          $|    <feComponentTransfer in="SourceGraphic" result="face"><feFuncA type="linear" slope="\{num(fill_alpha)}"/></feComponentTransfer>
+          $|    <feMerge><feMergeNode in="halo"/><feMergeNode in="face"/></feMerge>
+          $|  </filter>
+          $|
+        sb.write_string(filter)
+        let paint = " filter=\"url(#\{id})\" fill=\"\{run.color.to_hex()}\""
+        emit_text(sb, model, run, fonts, paint~, num~)
+      }
       Text(run) | PaintedText(run, _) => {
         // the paint goes on the text itself: its fill in the run's colour
         // (or none), its outline, each with its own opacity
@@ -743,7 +787,7 @@ fn emit_graphic(
           }
           None => ()
         }
-        emit_text(sb, model, run, paint=paint.to_string(), num~)
+        emit_text(sb, model, run, fonts, paint=paint.to_string(), num~)
       }
       Image(image) => {
         if fill_alpha != 1.0 {

@@ -124,6 +124,61 @@ fn cell_edge(
 }
 
 ///|
+/// Exporters may store only a frame extent and zero-height rows. Preserve
+/// spare room in the frame, expand for wrapped lines, and leave off the
+/// extra interline space beneath the last descender. Fixed rows and cells
+/// spanning several rows keep their explicit grid constraints.
+fn table_rows(
+  context : SlideContext,
+  table : @slide.Table,
+  props : @slide.TableProperties,
+  styles : Map[String, TableRegion],
+  xs : Array[Double],
+  extent : Double,
+  measured : Map[(Int32, Int32), MeasuredText],
+) -> Array[Double] raise {
+  let heights = table.rows.map(row => emu(row.height))
+  let count = heights.length()
+  let cols = table.grid.length()
+  if heights.contains(0) {
+    let allocated = table_axis(heights, extent)
+    for r, row in table.rows {
+      if heights[r] != 0 {
+        continue
+      }
+      let mut logical = 0.0
+      let mut content = 0.0
+      for c, cell in row.cells {
+        guard !cell.h_merge &&
+          !cell.v_merge &&
+          cell.row_span == 1 &&
+          cell.grid_span > 0 &&
+          cell.grid_span <= cols - c &&
+          cell.text_body is Some(body) &&
+          has_text(body) else {
+          continue
+        }
+        let regions = table_cell_regions(styles, props, r, c, count, cols)
+        let width = xs[c + cell.grid_span] - xs[c]
+        let plan = measure_text(
+          context,
+          cell_text(body, cell.properties, regions),
+          width,
+        )
+        let required = plan.height - plan.trailing_leading
+        logical = @cmp.maximum(logical, plan.height)
+        content = @cmp.maximum(content, required)
+        measured[(r, c)] = { ..plan, height: required, }
+      }
+      let available = allocated[r + 1] - allocated[r]
+      heights[r] = content + @cmp.maximum(0.0, available - logical)
+    }
+  }
+  // A resize can leave the frame height stale. Use the row extents.
+  table_axis(heights, heights.fold(init=0.0, (sum, h) => sum + h))
+}
+
+///|
 fn draw_table(
   context : SlideContext,
   frame : @slide.GraphicFrame,
@@ -141,13 +196,23 @@ fn draw_table(
     raise InvalidPresentation("table \{frame.id} has no position")
   }
   let box = begin_transform(ops, transform)
+  let context = context.in_frame(transform)
   guard box.width > 0 && box.height > 0 else {
     raise InvalidPresentation("table \{frame.id} has no extent")
   }
   let props = table.properties.unwrap_or(@slide.TableProperties::default())
   let styles = table_regions(context, props)
   let xs = table_axis(table.grid.map(emu), box.width)
-  let ys = table_axis(table.rows.map(row => emu(row.height)), box.height)
+  for r, row in table.rows {
+    guard row.cells.length() == cols else {
+      raise InvalidPresentation(
+        "table \{frame.id} row \{r} does not match its grid",
+      )
+    }
+  }
+  let measured = Map([])
+  let ys = table_rows(context, table, props, styles, xs, box.height, measured)
+  let box = { ..box, height: ys[rows], }
   let rtl = props.rtl == Some(true)
   fn x(index : Int32) -> Double {
     if rtl {
@@ -173,9 +238,28 @@ fn draw_table(
     start : Int32,
     end : Int32,
     edge : TableEdge?,
+    continuation : (Int32) -> @oxml.Stroke?,
   ) {
-    guard edge is Some(edge) else { return }
     for i in start..<end {
+      // A merged cell carries its outline along an exposed perimeter.
+      // On a shared grid line the adjacent cell owns each remaining
+      // segment unless the continuation explicitly overrides it. Never
+      // reintroduce a border explicitly suppressed by the merged cell.
+      let segment = if i == start {
+        edge
+      } else if continuation(i) is Some(line) {
+        let line = match edge {
+          Some(base) => merge_stroke(Some(line), base.line)
+          None => line
+        }
+        Some({ priority: Direct, line, })
+      } else if edge is Some({ priority: Direct, line, }) &&
+        !(line.fill is Some(NoFill)) {
+        Some({ priority: Continued, line, })
+      } else {
+        edge
+      }
+      guard segment is Some(edge) else { continue }
       let key = (horizontal, band, i)
       if edges.get(key) is Some(prev) {
         if prev.priority > edge.priority ||
@@ -192,11 +276,6 @@ fn draw_table(
   }
   let covered = Array::make(cols, 0)
   for r, row in table.rows {
-    guard row.cells.length() == cols else {
-      raise InvalidPresentation(
-        "table \{frame.id} row \{r} does not match its grid",
-      )
-    }
     for c, cell in row.cells {
       if covered[c] > r {
         continue
@@ -232,6 +311,7 @@ fn draw_table(
       let cell_box = PaintBox::{ width: w, height: h, rotated: box.rotated, }
       ops.push(Save)
       ops.push(Transform({ a: 1, b: 0, c: 0, d: 1, e: x(l), f: ys[r], }))
+      let context = context.translated(x(l), ys[r])
       paint_path(context, ops, cell_box, rect, fill, None)
       if pr is Some(p) {
         if p.border_tl_to_br is Some(_) {
@@ -257,7 +337,11 @@ fn draw_table(
       }
       if cell.text_body is Some(body) && has_text(body) {
         ops.push(Clip(rect, NonZero))
-        draw_text(context, cell_text(body, pr, regions), w, h, ops)
+        if measured.get((r, c)) is Some(plan) {
+          plan.paint(context, h, ops)
+        } else {
+          draw_text(context, cell_text(body, pr, regions), w, h, ops)
+        }
       }
       ops.push(Restore)
       border(
@@ -275,6 +359,12 @@ fn draw_table(
             None
           },
         ),
+        i => {
+          table.rows[i].cells[if rtl { end_col - 1 } else { c }].properties.bind(p => {
+              p.border_left
+            },
+          )
+        },
       )
       border(
         false,
@@ -291,6 +381,12 @@ fn draw_table(
             None
           },
         ),
+        i => {
+          table.rows[i].cells[if rtl { c } else { end_col - 1 }].properties.bind(p => {
+              p.border_right
+            },
+          )
+        },
       )
       border(
         true,
@@ -307,6 +403,7 @@ fn draw_table(
             None
           },
         ),
+        i => row.cells[i].properties.bind(p => p.border_top),
       )
       border(
         true,
@@ -323,6 +420,9 @@ fn draw_table(
             None
           },
         ),
+        i => {
+          table.rows[end_row - 1].cells[i].properties.bind(p => p.border_bottom)
+        },
       )
     }
   }

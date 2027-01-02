@@ -3,3 +3,7 @@ import {
   "moonbitlang/pdflite/flate",
   "moonbitlang/core/cmp",
 }
+
+import {
+  "moonbitlang/pagelayout/internal/testfonts",
+} for "test"

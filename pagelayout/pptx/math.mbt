@@ -6,6 +6,7 @@ fn layout_equation(
   context : SlideContext,
   math : @slide.MathZone,
   paragraph : @slide.Paragraph,
+  fit : Double,
 ) -> MathBox raise {
   let mut properties = paragraph.end_run_properties.unwrap_or(
     math.fallback.properties,
@@ -18,11 +19,32 @@ fn layout_equation(
   let style = MathStyle::{
     properties,
     scale: 1,
+    script_depth: 0,
+    cramped: false,
+    fit,
     display: math.omml.name.local_name == "oMathPara",
   }
   let box = math_node(context, math.omml, style)
   if box.pieces.is_empty() && !math.fallback.text.is_empty() {
-    return math_glyphs(context, style, math.fallback.text)
+    return math_text(context, style, math.fallback.text)
+  }
+  // Extra leading enters above the display baseline. The bottom of the
+  // equation already determines where the following paragraph starts.
+  if style.display && box.ascent > style.em() {
+    let em = style.em()
+    box.ascent += if box.first_style() is Some(first) &&
+      first.math_role != Ordinary &&
+      context.fonts.cambria is Some(info) &&
+      info.leading(em) is Some(leading) {
+      leading / 2
+    } else if box.first_style() is Some(first) &&
+      (first.face.family == MathDisplay || first.uses_math_substitute()) {
+      // Half the reference MathLeading applies to tall powers as well
+      // as operators. A font change must not shift a whole display.
+      em * 150 / 2048
+    } else {
+      em / 11
+    }
   }
   box
 }
@@ -49,15 +71,18 @@ fn math_node(
           _ => ()
         }
       }
-      return math_glyphs(context, style, text.to_string())
+      return math_text(context, style, text.to_string())
     }
     "sSub" | "sSup" | "sSubSup" => {
       let script = style.script()
       return math_scripts(
+        context,
         argument("e", style),
-        argument("sub", script),
+        argument("sub", { ..script, cramped: true, }),
         argument("sup", script),
         style.em(),
+        cramped=style.cramped,
+        nested=style.script_depth > 0,
       )
     }
     "nary" => {
@@ -70,16 +95,15 @@ fn math_node(
         None => style.display && !integral
       }
       let grow = style.display && math_flag(props, "grow", default=true)
-      // The bundled display integrals have their own silhouettes and
-      // ascenders. Grow other faces using their normal glyph.
+      // A display cut has its own silhouette and line metrics. Scale
+      // the inline glyph only when the font has no usable variant.
       let glyph = math_glyphs(
         context,
         control,
         symbol,
         display_integral=grow && integral,
       )
-      let display_integral = glyph.first_style()
-        is Some({ font: { family: MathDisplay, .. }, .. })
+      let display_integral = glyph.is_display_integral()
       let op = if display_integral {
         glyph
       } else if grow {
@@ -94,22 +118,37 @@ fn math_node(
       let lower = if math_flag(props, "subHide") {
         MathBox::empty()
       } else {
-        argument("sub", script)
+        argument("sub", { ..script, cramped: true, })
       }
       let upper = if math_flag(props, "supHide") {
         MathBox::empty()
       } else {
         argument("sup", script)
       }
-      // The STIX display integrals have a 540/1000 em italic correction.
-      // Put the lower limit under the hook, leaving the upper limit clear.
-      let correction = if display_integral { 0.54 * control.em() } else { 0.0 }
+      // The shallower open integral cut has a smaller distance between
+      // hooks. Contour integrals retain the original STIX display cut.
+      let correction = if display_integral &&
+        glyph.registered_atom(context) is Some((info, glyph_id)) {
+        math_adjustment(info.italic_correction(glyph_id, control.em()))
+      } else if display_integral && glyph.substitute_integral() is Some(_) {
+        math_adjustment(control.em() * 755 / 2048)
+      } else if display_integral {
+        (match symbol {
+          "∫" => 0.37
+          "∬" | "∭" => 0.34
+          _ => 0.54
+        }) *
+        control.em()
+      } else {
+        0.0
+      }
       let upper_shift = if integral && !display_integral {
         0.16 * control.em()
       } else {
         0.0
       }
       let result = math_scripts(
+        context,
         op,
         lower,
         upper,
@@ -117,9 +156,18 @@ fn math_node(
         stacked~,
         upper_shift~,
         lower_shift=correction,
+        display_integral~,
       )
-      result.width += 0.12 * control.em()
-      result.append(argument("e", style))
+      let body = argument("e", style)
+      // Separate consecutive large operators, even if their side limits
+      // already clear the baseline. Keep normal spacing for bare signs.
+      if !display_integral ||
+        stacked ||
+        (lower.pieces.is_empty() && upper.pieces.is_empty()) ||
+        body.is_display_integral() {
+        result.width += math_adjustment(control.em() / 6)
+      }
+      result.append(body)
       return result
     }
     "f" => {
@@ -134,7 +182,7 @@ fn math_node(
         context,
         style.control(props),
         argument("num", part),
-        argument("den", part),
+        argument("den", { ..part, cramped: true, }),
         kind,
       )
     }
@@ -161,6 +209,7 @@ fn math_node(
         (MathBox::empty(), limit)
       }
       return math_scripts(
+        context,
         argument("e", style),
         lower,
         upper,
@@ -212,7 +261,7 @@ fn math_delimited(
     }
   }
   let em = control.em()
-  let grow = math_flag(props, "grow", default=true) && height > 1.25 * em
+  let grow = math_flag(props, "grow", default=true) && height > 1.15 * em
   fn fence(name : String, default : String) -> MathBox raise {
     // An absent property uses the default character. An explicit property
     // with an empty or absent value suppresses that fence.
@@ -223,11 +272,27 @@ fn math_delimited(
     if text.is_empty() {
       return MathBox::empty()
     }
+    if grow &&
+      control.properties.latin is Some({ typeface: "Cambria Math", .. }) &&
+      context.fonts.cambria is Some(info) &&
+      text.length() == 1 &&
+      info.fence(text[0].to_int(), height / em) is Some(level) {
+      let glyph = math_glyphs(context, control, text, fence=level)
+      if glyph.first_style() is Some({ math_role: EquationFence(_), .. }) {
+        return glyph
+      }
+    }
     if grow {
-      math_center_on_axis(
-        math_glyphs(context, control.scaled(height / em), text),
-        em,
-      )
+      let scaled = math_glyphs(context, control.scaled(height / em), text)
+      if scaled.single_glyph() is Some((run, '(' | ')')) &&
+        run.style.face.family == MathSymbols &&
+        run.style.uses_math_substitute() {
+        // The scaled outline is a fence, even inside a script. Retain
+        // fractional bearings just as for a registered MATH variant.
+        scaled.width = math_adjustment(0.366 * height)
+        run.advances[0] = scaled.width
+      }
+      math_center_on_axis(scaled, em)
     } else {
       math_glyphs(context, control, text)
     }

@@ -1,0 +1,20 @@
+// Generated file, DON'T EDIT IT
+package "moonbitlang/pagelayout/internal/bitmap"
+
+// Values
+pub fn parse(Bytes) -> Bitmap?
+
+// Errors
+
+// Types and methods
+pub struct Bitmap {
+  width : Int32
+  height : Int32
+  plain_rgb : Bool
+  // private fields
+}
+pub fn Bitmap::rgb(Self) -> Bytes
+
+// Type aliases
+
+// Traits

@@ -17,6 +17,24 @@ fn safe_picture_mime(raw : String) -> String? {
 }
 
 ///|
+/// Tint and shade mix with white and black in linear light. HSL
+/// transformations below still operate on the encoded RGB components.
+fn mix_channel(value : Double, factor : Double, white : Bool) -> Double {
+  let x = value / 255.0
+  let linear = if x <= 0.04045 {
+    x / 12.92
+  } else {
+    @math.pow((x + 0.055) / 1.055, 2.4)
+  }
+  let mixed = linear * factor + (if white { 1.0 - factor } else { 0.0 })
+  if mixed <= 0.0031308 {
+    255 * 12.92 * mixed
+  } else {
+    255 * (1.055 * @math.pow(mixed, 1.0 / 2.4) - 0.055)
+  }
+}
+
+///|
 fn color(
   context : SlideContext,
   source : @oxml.Color,
@@ -63,15 +81,15 @@ fn color(
       Alpha(percent) => alpha *= percent.value() / 100.0
       Tint(percent) => {
         let factor = percent.value() / 100.0
-        r = 255.0 - (255.0 - r) * factor
-        g = 255.0 - (255.0 - g) * factor
-        b = 255.0 - (255.0 - b) * factor
+        r = mix_channel(r, factor, true)
+        g = mix_channel(g, factor, true)
+        b = mix_channel(b, factor, true)
       }
       Shade(percent) => {
         let factor = percent.value() / 100.0
-        r *= factor
-        g *= factor
-        b *= factor
+        r = mix_channel(r, factor, false)
+        g = mix_channel(g, factor, false)
+        b = mix_channel(b, factor, false)
       }
       LumMod(percent) | LumOff(percent) => {
         let cr = if is_finite(r) { r.to_int().clamp(min=0, max=255) } else { 0 }
@@ -175,6 +193,9 @@ fn paint_path(
 ) -> Unit raise {
   guard !segments.is_empty() else { return }
   let fill = match fill {
+    Some(PatternFill(pattern)) if paint_hatch(
+        context, ops, box, segments, pattern,
+      ) => None
     Some(fill) => path_paint(context, box, fill)
     None => None
   }
@@ -194,14 +215,6 @@ fn paint_path(
   let dash_unit = if raw_width > 0.0 { raw_width } else { 1.0 }
   if stroke.bind(stroke => stroke.compound) is Some(kind) && kind != CmpdSingle {
     approximate(context, "compound line in \{context.part}")
-  }
-  if stroke.bind(stroke => stroke.head_end) is Some(end) &&
-    end.arrow_type != ArrowNone {
-    approximate(context, "line arrowhead in \{context.part}")
-  }
-  if stroke.bind(stroke => stroke.tail_end) is Some(end) &&
-    end.arrow_type != ArrowNone {
-    approximate(context, "line arrowhead in \{context.part}")
   }
   let cap = match stroke.bind(stroke => stroke.cap) {
     Some(CapRound) => @pagelayout.LineCap::RoundCap
@@ -268,6 +281,46 @@ fn paint_path(
       fill_rule: NonZero,
     }),
   )
+  if stroke is Some(line) &&
+    stroke_paint is Some((ink, alpha)) &&
+    (line.head_end is Some(_) || line.tail_end is Some(_)) {
+    draw_arrows(ops, segments, line, ink, alpha, dash_unit)
+  }
+}
+
+///|
+/// Track the slide origin through nested shapes. Both diagonal fills and
+/// printed baselines use a shared page grid.
+fn SlideContext::translated(
+  self : SlideContext,
+  dx : Double,
+  dy : Double,
+) -> SlideContext {
+  if dx == 0 && dy == 0 {
+    return self
+  }
+  let (x, y) = self.slide_offset
+  { ..self, slide_offset: (x + dx, y + dy), }
+}
+
+///|
+/// The horizontal print grid only applies under translation. Preserve
+/// fractional glyph geometry when the frame rotates or flips the text.
+fn SlideContext::in_frame(
+  self : SlideContext,
+  transform : @slide.Transform,
+) -> SlideContext {
+  let next = self.translated(emu(transform.offset.x), emu(transform.offset.y))
+  if next.pdf_text_metrics &&
+    (
+      transform.flip_h ||
+      transform.flip_v ||
+      transform.rotation.map(angle => angle.degrees()).unwrap_or(0.0) != 0
+    ) {
+    { ..next, pdf_text_metrics: false, }
+  } else {
+    next
+  }
 }
 
 ///|
@@ -312,7 +365,9 @@ fn has_text(body : @slide.TextBody) -> Bool {
     .any(content => {
       match content {
         RunContent(run) => run.text != ""
-        FieldContent(field) => field.text != ""
+        FieldContent(field) =>
+          field.text != "" ||
+          field.field_type.to_lower() is ("datetime1" | "slidenum")
         MathContent(_) => true
         Break(_) => false
       }
@@ -412,13 +467,13 @@ fn adjust_fraction_unclamped(
 }
 
 ///|
-fn round_rect_segments(
+fn round_rect_radius(
   context : SlideContext,
   width : Double,
   height : Double,
   adjusts : Array[@slide.ShapeAdjustValue],
   shape_id : Int32,
-) -> Array[@pagelayout.PathSegment] raise {
+) -> Double raise {
   let short_side = @cmp.minimum(width, height)
   let adj = adjust_fraction(
     context,
@@ -429,7 +484,18 @@ fn round_rect_segments(
     max=0.5,
     shape_id,
   )
-  let r = short_side * adj
+  short_side * adj
+}
+
+///|
+fn round_rect_segments(
+  context : SlideContext,
+  width : Double,
+  height : Double,
+  adjusts : Array[@slide.ShapeAdjustValue],
+  shape_id : Int32,
+) -> Array[@pagelayout.PathSegment] raise {
+  let r = round_rect_radius(context, width, height, adjusts, shape_id)
   if width <= 0.0 || height <= 0.0 || r <= 0.0 {
     return [Rectangle(0.0, 0.0, width, height)]
   }
@@ -953,8 +1019,6 @@ fn draw_shape(
   if context.skip_unsupported {
     match shape {
       Picture(_) if ops.length() == start => context.counts.images_omitted += 1
-      GraphicFrame({ content: ChartContent(_) | ChartExContent(_), .. }) if ops.length() >
-        start => context.counts.chart_placeholders += 1
       _ => ()
     }
   }
@@ -984,6 +1048,7 @@ fn draw_shape_content(
         raise InvalidPresentation("shape \{shape.id} has no position")
       }
       let box = begin_transform(ops, transform)
+      let context = context.in_frame(transform)
       let { width, height, .. } = box
       let subpaths : Array[
         (Array[@pagelayout.PathSegment], @slide.PathFillMode, Bool),
@@ -1106,7 +1171,23 @@ fn draw_shape_content(
         )
       }
       if shape.text_body is Some(body) {
-        draw_text(context, body, width, height, ops)
+        // The preset text rectangle is inscribed in the rounded corner arc.
+        let inset = match shape.geometry {
+          Some(Preset(RoundRect, adjusts)) =>
+            round_rect_radius(context, width, height, adjusts, shape.id) *
+            (1.0 - 0.5.sqrt())
+          _ => 0.0
+        }
+        if inset > 0 {
+          ops.push(Transform({ a: 1, b: 0, c: 0, d: 1, e: inset, f: inset, }))
+        }
+        draw_text(
+          context.translated(inset, inset),
+          body,
+          width - 2 * inset,
+          height - 2 * inset,
+          ops,
+        )
       }
       ops.push(Restore)
     }
@@ -1139,26 +1220,6 @@ fn draw_shape_content(
       if fill.fill_mode is Tile(_) {
         raise Unsupported("tiled picture in \{context.part}")
       }
-      guard relationships(context.pkg, context.part).by_id(fill.embed_id)
-        is Some(rel) &&
-        rel.target_mode == Internal else {
-        raise InvalidPresentation(
-          "picture relationship \{fill.embed_id} is missing",
-        )
-      }
-      let image_part_name = @opc.resolve_target(
-        context.part,
-        rel.target,
-        Internal,
-      )
-      guard context.pkg.part_by_name(image_part_name) is Some(image) else {
-        raise InvalidPresentation("picture part \{image_part_name} is missing")
-      }
-      guard safe_picture_mime(image.content_type) is Some(mime) else {
-        raise Unsupported(
-          "unsupported picture media type in \{context.part}, object \{picture.id}",
-        )
-      }
       let crop = fill.src_rect
       let left = crop.map(crop => crop.left.value() / 100.0).unwrap_or(0.0)
       let top = crop.map(crop => crop.top.value() / 100.0).unwrap_or(0.0)
@@ -1172,16 +1233,64 @@ fn draw_shape_content(
       ops.push(Save)
       ops.push(Clip(clip_segments, NonZero))
       ops.push(Alpha(1, 1))
-      ops.push(
-        Image({
-          x_pt: -scaled_w * left,
-          y_pt: -scaled_h * top,
-          w_pt: scaled_w,
-          h_pt: scaled_h,
-          data: Bytes::from_array(image.bytes()),
-          mime,
-        }),
-      )
+      let mut painted = false
+      if svg_blip_id(fill) is Some(id) {
+        painted = try_artwork(context, ops, step => {
+          draw_svg_picture(
+            step,
+            id,
+            ops,
+            -scaled_w * left,
+            -scaled_h * top,
+            scaled_w,
+            scaled_h,
+          ) catch {
+            MissingFont(_) as error => raise error
+            _ => return false
+          }
+          true
+        })
+        if !painted {
+          approximate(
+            context,
+            "raster fallback for SVG in \{context.part}, object \{picture.id}",
+          )
+        }
+      }
+      if !painted {
+        guard relationships(context.pkg, context.part).by_id(fill.embed_id)
+          is Some(rel) &&
+          rel.target_mode == Internal else {
+          raise InvalidPresentation(
+            "picture relationship \{fill.embed_id} is missing",
+          )
+        }
+        let image_part_name = @opc.resolve_target(
+          context.part,
+          rel.target,
+          Internal,
+        )
+        guard context.pkg.part_by_name(image_part_name) is Some(image) else {
+          raise InvalidPresentation(
+            "picture part \{image_part_name} is missing",
+          )
+        }
+        guard safe_picture_mime(image.content_type) is Some(mime) else {
+          raise Unsupported(
+            "unsupported picture media type in \{context.part}, object \{picture.id}",
+          )
+        }
+        ops.push(
+          Image({
+            x_pt: -scaled_w * left,
+            y_pt: -scaled_h * top,
+            w_pt: scaled_w,
+            h_pt: scaled_h,
+            data: Bytes::from_array(image.bytes()),
+            mime,
+          }),
+        )
+      }
       ops.push(Restore)
       paint_path(
         context,
@@ -1212,6 +1321,24 @@ fn draw_shape_content(
           f: -emu(origin.y) * sy,
         }),
       )
+      let context = context.in_frame(transform)
+      let (x, y) = context.slide_offset
+      let context = {
+        ..context,
+        pdf_text_metrics: context.pdf_text_metrics && sx == 1 && sy == 1,
+        slide_offset: (
+          if sx != 0 {
+            x / sx - emu(origin.x)
+          } else {
+            0.0
+          },
+          if sy != 0 {
+            y / sy - emu(origin.y)
+          } else {
+            0.0
+          },
+        ),
+      }
       for shape in group.children {
         draw_shape(context, shape, ops, depth=depth + 1)
       }

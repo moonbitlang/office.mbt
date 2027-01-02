@@ -852,3 +852,41 @@ test "fill and stroke use independent masks and retain their own opacity" {
   assert_true(ops.contains(" f Q q "))
   assert_true(ops.contains(" S Q q "))
 }
+
+///|
+test "clipped text spans one text object and does not clip the following run" {
+  let model = @pagelayout.PageModel::new()
+  let run = hi_run(model)
+  let model = one_graphic(model, [
+    Save,
+    ClipText({ ..run, advances_pt: [20, 5], }),
+    red_path([Rectangle(0, 0, 50, 30)]),
+    Restore,
+    Text({ ..run, baseline_pt: 45, }),
+  ])
+  assert_true(model.validate().is_empty())
+  let bytes = @pdf.render_pdf(model)
+  let text = as_decoded_text(bytes)
+  assert_eq(occurrences(text, "7 Tr"), 1)
+  assert_eq(occurrences(text, "BT "), 2)
+  assert_eq(occurrences(text, " ET"), 2)
+  assert_true(text.contains("ET 0 Tr"))
+  assert_eq(extracted(bytes).0, "HiHi")
+}
+
+///|
+test "the PDF glow keeps the visible text outside the empty replacement span" {
+  let model = @pagelayout.PageModel::new()
+  let run = hi_run(model)
+  let model = one_graphic(model, [
+    Alpha(1, 0.75),
+    GlowingText(run, @pagelayout.Color::rgb(0, 0, 255), 5),
+  ])
+  assert_true(model.validate().is_empty())
+  let body = as_decoded_text(@pdf.render_pdf(model))
+  assert_true(body.contains("/Span") && body.contains("/ActualText"))
+  let spans = body.split("EMC").to_array()
+  assert_eq(spans.length(), 2)
+  assert_true(spans[0].contains("1 Tr") && spans[0].contains("0 0 1 RG"))
+  assert_eq(occurrences(spans[1].to_owned(), "BT "), 1)
+}

@@ -46,19 +46,25 @@ fn PaintState::copy(self : PaintState) -> PaintState {
 }
 
 ///|
-/// What a document's graphics share: the alpha states, shadings and
-/// patterns written so far, by value (a pattern by its shading and matrix),
-/// so that a gradient painted many times is written once.
+/// Share alpha states, shadings and tile images across the document.
+/// A pattern pairs a shading or image with its placement matrix.
 priv struct GraphicResources {
   document : @pdflite.PdfDocument
   gstates : Map[String, Int32]
   shadings : Map[String, Int32]
   patterns : Map[String, Int32]
+  tiles : Map[String, Int32]
 }
 
 ///|
 fn GraphicResources::new(document : @pdflite.PdfDocument) -> GraphicResources {
-  { document, gstates: Map([]), shadings: Map([]), patterns: Map([]), }
+  {
+    document,
+    gstates: Map([]),
+    shadings: Map([]),
+    patterns: Map([]),
+    tiles: Map([]),
+  }
 }
 
 ///|
@@ -673,6 +679,32 @@ fn emit_path(
 }
 
 ///|
+/// Sample a soft edge at one third of the effect radius. The Gaussian
+/// falloff has sigma = radius/10. The cumulative values are the normal
+/// CDF at half-sigma intervals from -3 to +3, closed at full coverage.
+/// Work from the outside in, solving source-over for each stroke so the
+/// total opacity never exceeds the author's value.
+fn glow_strokes(radius : Double, opacity : Double) -> Array[(Double, Double)] {
+  let strokes = []
+  if opacity == 0 {
+    return strokes
+  }
+  let mut previous = 0.0
+  for
+    i, coverage in [
+      0.00135, 0.00621, 0.02275, 0.06681, 0.15866, 0.30854, 0.5, 0.69146, 0.84134,
+      0.93319, 0.97725, 0.99379, 1.0,
+    ] {
+    // A centred stroke extends half its width beyond the glyph outline.
+    let width = radius * (2.0 / 3 + (6.5 - i.to_double()) / 10)
+    let target = opacity * coverage
+    strokes.push((width, (target - previous) / (1 - previous)))
+    previous = target
+  }
+  strokes
+}
+
+///|
 /// Draw a graphic whose space's origin is at `(x_pt, y_pt)` on the page.
 /// Glyph runs go through `text`, which draws a run in PDF's y-up terms on a
 /// page of height 0 and records the font it used. Images go through
@@ -701,7 +733,7 @@ fn emit_graphic(
   ops.push(cm_op(origin))
   let mut state = PaintState::unknown(origin)
   let stack : Array[PaintState] = []
-  for op in graphic.ops {
+  for index, op in graphic.ops {
     match op {
       Save => {
         ops.push(Op_q)
@@ -720,6 +752,33 @@ fn emit_graphic(
         ops.push(cm_op(m))
         state.ctm = state.ctm.after(m)
       }
+      ClipText(run) => {
+        // Mode 7 intersects the clip when the text object ends. The normal
+        // text writer may start a fresh object for a repositioned segment.
+        // Keep those Tm operations in one object so the glyphs form a union.
+        let mark = ops.length()
+        text(run)
+        let body = ops[mark:].to_owned()
+        ops.truncate(mark)
+        if body.is_empty() {
+          ops.push(Op_re(0, 0, 0, 0))
+          ops.push(Op_W)
+          ops.push(Op_n)
+        } else {
+          ops.push(cm_op(upright))
+          ops.push(Op_BT)
+          ops.push(Op_Tr(7))
+          for item in body {
+            match item {
+              Op_BT | Op_ET | Op_rg(_, _, _) => ()
+              _ => ops.push(item)
+            }
+          }
+          ops.push(Op_ET)
+          ops.push(Op_Tr(0))
+          ops.push(cm_op(upright))
+        }
+      }
       Clip(segments, rule) => {
         emit_segments(ops, segments)
         ops.push(
@@ -736,11 +795,62 @@ fn emit_graphic(
         page.gstates[number] = ()
         ops.push(Op_gs(gstate_resource_name(number)))
       }
-      Path(path) => emit_path(ops, path, state, resources, page, model_page)
+      Path(path) =>
+        if !emit_square_hatch(
+            ops,
+            path,
+            graphic.ops,
+            index,
+            state,
+            resources,
+            page,
+            model_page.height_pt,
+          ) {
+          emit_path(ops, path, state, resources, page, model_page)
+        }
       Text(run) => {
         ops.push(Op_q)
         ops.push(cm_op(upright))
         text(run)
+        ops.push(Op_Q)
+      }
+      GlowingText(run, ink, radius) => {
+        // Approximate the falloff with concentric vector strokes. The
+        // effect is decorative, so expose only the final run to readers.
+        ops.push(Op_q)
+        ops.push(cm_op(upright))
+        // Use a Span so extractors reading the raw content stream also
+        // honour the empty replacement text for all of the strokes.
+        ops.push(
+          Op_BDC(
+            name("/Span"),
+            PdfDictionary([(name("/ActualText"), PdfString(text_string("")))]),
+          ),
+        )
+        ops.push(Op_q)
+        let (r, g, b) = colour_of(ink)
+        ops.push(Op_RG(r, g, b))
+        ops.push(Op_Tr(1))
+        set_stroke_style(ops, PaintState::unknown(state.ctm), {
+          ..@pagelayout.StrokeStyle::default(),
+          width: Width(radius),
+          join: RoundJoin,
+        })
+        // Shape and encode once, retaining any per-glyph positioning.
+        let mark = ops.length()
+        text(run)
+        let body = ops[mark:].to_owned()
+        ops.truncate(mark)
+        for (width, alpha) in glow_strokes(radius, state.alpha.1) {
+          let number = resources.gstate(0, alpha)
+          page.gstates[number] = ()
+          ops.push(Op_gs(gstate_resource_name(number)))
+          ops.push(Op_w(width))
+          ops.append(body)
+        }
+        ops.push(Op_Q)
+        ops.push(Op_EMC)
+        ops.append(body)
         ops.push(Op_Q)
       }
       PaintedText(run, paint) => {

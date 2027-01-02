@@ -1,0 +1,33 @@
+// Generated file, DON'T EDIT IT
+package "moonbitlang/pagelayout/internal/mathfont"
+
+import {
+  "moonbitlang/pagelayout/fonts",
+}
+
+// Values
+pub fn read(@fonts.RegisteredFace) -> Variants?
+
+// Errors
+
+// Types and methods
+#derive(Eq, Hash)
+pub(all) enum Cut {
+  Display
+  Fence(Int32)
+  Text(depth~ : Int32, italic~ : Bool)
+}
+
+type Variants
+pub fn Variants::covers(Self, Cut, Int32) -> Bool
+pub fn Variants::extents(Self, Int32, Double) -> (Double, Double)?
+pub fn Variants::fence(Self, Int32, Double) -> Int32?
+pub fn Variants::italic_correction(Self, Int32, Double) -> Double
+pub fn Variants::leading(Self, Double) -> Double?
+pub fn Variants::limits(Self, Int32, Double) -> (Double, Double)?
+pub fn Variants::program(Self, Cut) -> Bytes?
+pub fn Variants::superscript(Self, Int32, Double, cramped~ : Bool) -> (Double, Double, Double)?
+
+// Type aliases
+
+// Traits

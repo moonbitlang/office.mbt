@@ -132,6 +132,8 @@ test "validate rejects non-finite text positions in graphics" {
         Text({ ..run, advances_pt: [6, 1.0 / 0.0], }),
         Text({ ..run, size_pt: 1.0 / 0.0, }),
         Text(run),
+        ClipText({ ..run, baseline_pt: 1.0 / 0.0, }),
+        GlowingText(run, @pagelayout.black, 0),
       ],
     }),
   )
@@ -143,6 +145,8 @@ test "validate rejects non-finite text positions in graphics" {
       #|  "page 0 item 0 op 0: non-finite glyph run position or advance",
       #|  "page 0 item 0 op 1: non-finite glyph run position or advance",
       #|  "page 0 item 0 op 2: non-finite font size",
+      #|  "page 0 item 0 op 4: non-finite glyph run position or advance",
+      #|  "page 0 item 0 op 5: invalid text glow radius",
       #|]
     ),
   )

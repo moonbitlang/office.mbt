@@ -230,7 +230,10 @@ fn office_render_used_fonts(
         Graphic(graphic) =>
           for op in graphic.ops {
             match op {
-              Text(run) | PaintedText(run, _) => seen[run.font] = ()
+              Text(run)
+              | PaintedText(run, _)
+              | ClipText(run)
+              | GlowingText(run, _, _) => seen[run.font] = ()
               _ => ()
             }
           }
@@ -516,7 +519,14 @@ async fn run_render(matches : @argparse.Matches) -> Unit {
   // rendering a blank page, and beats a generic parse failure that reads like
   // the workbook is broken.
   let presentation = match source.format {
-    Pptx => Some(office_pptx_layout(source, matches))
+    Pptx =>
+      Some(
+        office_pptx_layout(
+          source,
+          matches,
+          pdf_text_metrics=backend is RenderPdf,
+        ),
+      )
     Docx => None
     Xlsx =>
       raise CliFailure(
@@ -567,25 +577,7 @@ async fn run_render(matches : @argparse.Matches) -> Unit {
     RenderPdf => {
       office_render_preflight([output], overwrite)
       let options = match presentation {
-        Some(layout) => {
-          for font in office_render_used_fonts(selected) {
-            if layout.fonts.registered_face(
-                font.family,
-                bold=font.bold,
-                italic=font.italic,
-              )
-              is Some(face) &&
-              face.sfnt is Some(_) &&
-              face.program is None {
-              raise CliFailure(
-                @lib.protocol_error(
-                  "office.pptx.unsupported", "PDF cannot embed this CFF face; render SVG to retain it",
-                ),
-              )
-            }
-          }
-          @pagelayout_pdf.RenderOptions::new(fonts=layout.fonts)
-        }
+        Some(layout) => @pagelayout_pdf.RenderOptions::new(fonts=layout.fonts)
         None => @pagelayout_pdf.RenderOptions::new()
       }
       let payload = @pagelayout_pdf.render_pdf(selected, options~) catch {

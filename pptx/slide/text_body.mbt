@@ -937,6 +937,7 @@ pub struct BodyProperties {
   vertical_text : VerticalText?
   wrap : WrapKind?
   anchor : Anchor?
+  compatible_line_spacing : Bool?
   left_inset : @units.Emu?
   top_inset : @units.Emu?
   right_inset : @units.Emu?
@@ -959,6 +960,7 @@ pub fn BodyProperties::default() -> BodyProperties {
     vertical_text: None,
     wrap: None,
     anchor: None,
+    compatible_line_spacing: None,
     left_inset: None,
     top_inset: None,
     right_inset: None,

@@ -19,6 +19,9 @@ fn merge_properties(
       | "pattFill"
       | "blipFill"
       | "grpFill" => "fill-choice"
+      "normAutofit" | "spAutoFit" | "noAutofit" => "auto-fit-choice"
+      "uLn" | "uLnTx" => "underline-line"
+      "uFill" | "uFillTx" => "underline-fill"
       "buNone" | "buChar" | "buAutoNum" | "buBlip" => "bullet-choice"
       _ => element.name.local_name
     }
@@ -85,13 +88,59 @@ fn parent_placeholder(
       })
   }
   let kind = attribute(placeholder, "type").unwrap_or("body")
+  let exact = candidates
+    .iter()
+    .find_first(candidate => {
+      raw_placeholder(candidate)
+      .map(other => attribute(other, "type").unwrap_or("body") == kind)
+      .unwrap_or(false)
+    })
+  if exact is Some(_) {
+    return exact
+  }
+  // Title-slide placeholders specialise the master title and body slots.
+  let master_kind = match kind {
+    "ctrTitle" => "title"
+    "subTitle" | "obj" => "body"
+    _ => return None
+  }
   candidates
   .iter()
   .find_first(candidate => {
-    raw_placeholder(candidate)
-    .map(other => attribute(other, "type").unwrap_or("body") == kind)
-    .unwrap_or(false)
+    raw_placeholder(candidate).bind(other => attribute(other, "type")) ==
+    Some(master_kind)
   })
+}
+
+///|
+/// A master title/body level with its own run properties starts its
+/// kerning threshold at zero. The presentation's 12 pt text-box default
+/// must not tighten such placeholders. Explicit list or run values win.
+fn master_paragraph(
+  style : @xml.XmlElement,
+  properties : @xml.XmlElement,
+) -> @xml.XmlElement {
+  guard style.name.uri == @oxml.presentation_ns &&
+    style.name.local_name is ("titleStyle" | "bodyStyle") &&
+    child(properties, "defRPr") is Some(run) &&
+    attribute(run, "kern") is None &&
+    child(style, "defPPr")
+    .bind(p => child(p, "defRPr"))
+    .bind(r => attribute(r, "kern"))
+    is None else {
+    return properties
+  }
+  let children = properties.children.map(node => {
+    match node {
+      Element(el) if el.name.local_name == "defRPr" => {
+        let attrs = el.attributes.copy()
+        attrs.push((@xml.QName::unqualified("kern"), "0"))
+        @xml.XmlNode::Element({ ..el, attributes: attrs, })
+      }
+      _ => node
+    }
+  })
+  { ..properties, children, }
 }
 
 ///|
@@ -105,7 +154,9 @@ fn paragraph_defaults(
       result = Some(merge_properties(result, properties))
     }
     if child(style, "lvl\{level + 1}pPr") is Some(properties) {
-      result = Some(merge_properties(result, properties))
+      result = Some(
+        merge_properties(result, master_paragraph(style, properties)),
+      )
     }
   }
   result
@@ -323,6 +374,51 @@ fn resolved_shape(
     .bind(styles => child(styles, style_name))
     is Some(style) {
     styles.push(style)
+  }
+  // A layout slot containing just geometry has no placeholder text
+  // style to inherit. It uses the Office default face, while a normal
+  // text body without an explicit font uses the theme's minor face.
+  let bare_slot = layout_shape is Some(_) &&
+    styles.is_empty() &&
+    parents.iter().all(p => child(p, "txBody") is None)
+  let reference = child(shape, "style").bind(style => child(style, "fontRef"))
+  if reference is Some(_) || bare_slot {
+    let props : Array[@xml.XmlNode] = []
+    fn element(
+      name : String,
+      children : Array[@xml.XmlNode],
+    ) -> @xml.XmlElement {
+      @xml.XmlElement::new(
+        @xml.QName::new(@oxml.drawing_ns, name),
+        [],
+        children,
+      )
+    }
+    if reference is Some(font_ref) &&
+      element_children(font_ref).get(0) is Some(color) {
+      props.push(Element(element("solidFill", [Element(color)])))
+    }
+    let family = match reference.bind(font_ref => attribute(font_ref, "idx")) {
+      Some("major") => Some("+mj-lt")
+      Some("minor") => Some("+mn-lt")
+      _ if bare_slot => Some("Arial")
+      _ => None
+    }
+    if family is Some(family) {
+      props.push(
+        Element(
+          @xml.XmlElement::new(
+            @xml.QName::new(@oxml.drawing_ns, "latin"),
+            [(@xml.QName::unqualified("typeface"), family)],
+            [],
+          ),
+        ),
+      )
+    }
+    let defaults = element("defRPr", props)
+    styles.push(
+      element("lstStyle", [Element(element("defPPr", [Element(defaults)]))]),
+    )
   }
   let mut shape_properties = None
   for parent in parents {

@@ -140,3 +140,100 @@ test "PPTX built-in table styles use the theme when a style definition is absent
   let plain = layout_presentation(styled_deck(none))
   assert_false(graphic_ops(plain.model, 0).any(op => op is Path(_)))
 }
+
+///|
+test "fixed row heights override a taller frame and light tints mix in linear light" {
+  let rows =
+    #|<a:tr h="457200"><a:tc><a:tcPr><a:solidFill><a:srgbClr val="5B9BD5">
+    #|<a:tint val="40000"/></a:srgbClr></a:solidFill></a:tcPr></a:tc><a:tc/></a:tr>
+    #|<a:tr h="457200"><a:tc><a:tcPr><a:solidFill><a:srgbClr val="5B9BD5">
+    #|<a:tint val="20000"/></a:srgbClr></a:solidFill></a:tcPr></a:tc><a:tc/></a:tr>
+  let layout = layout_presentation(table_deck(rows))
+  let ops = graphic_ops(layout.model, 0)
+  assert_eq(path_fills(ops), ["210,222,239", "234,239,247"])
+  assert_true(
+    ops.any(op => op is Path({ segments: [MoveTo(_, 72), LineTo(_, 72)], .. })),
+  )
+  assert_false(
+    ops.any(op => op is Path({ segments: [MoveTo(_, 100), LineTo(_, 100)], .. })),
+  )
+}
+
+///|
+test "merged borders extend along the perimeter and resolve shared segments individually" {
+  let rows =
+    #|<a:tr h="0"><a:tc gridSpan="2"><a:tcPr>
+    #|<a:lnT w="19050"><a:solidFill><a:srgbClr val="C0392B"/></a:solidFill></a:lnT>
+    #|<a:lnB w="19050"><a:solidFill><a:srgbClr val="C0392B"/></a:solidFill></a:lnB>
+    #|</a:tcPr></a:tc><a:tc hMerge="1"/></a:tr>
+    #|<a:tr h="0"><a:tc/><a:tc/></a:tr>
+  fn edge_colors(source : String) -> Array[String] raise {
+    let layout = layout_presentation(table_deck(source))
+    graphic_ops(layout.model, 0).filter_map(op => {
+      match op {
+        Path(
+          {
+            segments: [MoveTo(_, y), LineTo(_, end)],
+            stroke: Some(Solid(ink)),
+            ..
+          },
+        ) if y == end && y <= 50 => Some(ink.to_hex())
+        _ => None
+      }
+    })
+  }
+  assert_eq(edge_colors(rows), ["#c0392b", "#c0392b", "#c0392b", "#000000"])
+  let custom =
+    #|<a:tc hMerge="1"><a:tcPr><a:lnB><a:solidFill><a:srgbClr val="336699"/></a:solidFill></a:lnB></a:tcPr></a:tc>
+  assert_eq(
+    edge_colors(rows.replace(old="<a:tc hMerge=\"1\"/>", new=custom))[3],
+    "#336699",
+  )
+}
+
+///|
+test "automatic rows measure wrapped text without trailing interline space" {
+  fn layout(height : Int32, first : String) -> PresentationLayout raise {
+    fn row(height : Int32, source : String) -> String {
+      let xml =
+        $|<a:tr h="\{height}"><a:tc><a:txBody><a:bodyPr/><a:p>
+        $|<a:pPr><a:lnSpc><a:spcPct val="115000"/></a:lnSpc>
+        $|<a:defRPr sz="1100"><a:latin typeface="Calibri"/></a:defRPr></a:pPr>
+        $|\{source}</a:p></a:txBody><a:tcPr marT="0" marB="0"/></a:tc></a:tr>
+      xml
+    }
+    let table =
+      $|<a:tbl><a:tblGrid><a:gridCol w="1270000"/></a:tblGrid>
+      $|\{row(height, first)}
+      $|\{row(height, "<a:r><a:t>B</a:t></a:r>")}</a:tbl>
+    let frame = test_frame(2, @oxml.graphic_data_table_uri, table).replace(
+      old="cy=\"1270000\"",
+      new="cy=\"385572\"",
+    )
+    layout_presentation(
+      source_package([source_slide(frame)], [0]),
+      allow_bundled_fallbacks=true,
+    )
+  }
+  let single = "<a:r><a:t>A</a:t></a:r>"
+  let automatic = layout(0, single)
+  let ops = graphic_ops(automatic.model, 0)
+  assert_true(automatic.model.validate().is_empty() && balanced(ops))
+  assert_eq(text_runs(automatic.model, 0).map(r => r.baseline_pt), [11.0, 11.0])
+  // 115% of a 13.2 pt line, from the baseline to the natural descent.
+  assert_true(
+    ops.any(op => op is Transform({ f, .. }) && (f - 14.29).abs() < 0.01),
+  )
+  let multi = layout(0, single + "<a:br/>" + single)
+  assert_true(
+    graphic_ops(multi.model, 0).any(op => {
+      op is Transform({ f, .. }) && (f - 29.47).abs() < 0.01
+    }),
+  )
+  let fixed = layout(192786, single)
+  assert_true(
+    graphic_ops(fixed.model, 0).any(op => {
+      op is Transform({ f, .. }) && (f - 15.18).abs() < 0.001
+    }),
+  )
+}

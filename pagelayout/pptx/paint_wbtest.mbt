@@ -200,7 +200,7 @@ test "scaled background gradients use the slide diagonal and pad sharp stops in 
 }
 
 ///|
-test "a text outline still reports its approximation alongside a supported highlight" {
+test "a text outline uses its own stroke alongside a supported highlight" {
   let body = probe_body("A").replace(
     old="<a:latin",
     new="<a:ln w=\"12700\"><a:solidFill><a:srgbClr val=\"FF0000\"/></a:solidFill></a:ln><a:highlight><a:srgbClr val=\"FFFF00\"/></a:highlight><a:latin",
@@ -210,9 +210,20 @@ test "a text outline still reports its approximation alongside a supported highl
     fonts=probe_fonts(),
     skip_unsupported=true,
   )
-  assert_eq(findings(layout), [
-    "slide 1, approximated: text outline in /ppt/slides/slide0.xml",
-  ])
+  assert_true(findings(layout).is_empty())
+  assert_true(
+    graphic_ops(layout.model, 0).any(op => {
+      op
+      is PaintedText(
+        { text: "A", .. },
+        {
+          fill: true,
+          stroke: Some({ r: 255, g: 0, b: 0, }),
+          stroke_style: { width: Width(1.0), .. },
+        },
+      )
+    }),
+  )
   assert_eq(path_fills(graphic_ops(layout.model, 0)), ["255,255,0"])
 }
 
@@ -255,4 +266,33 @@ test "preview keeps the text when it cannot resolve a highlight colour" {
     findings(layout) is [message] &&
     message.contains("approximated: text highlight"),
   )
+}
+
+///|
+test "Georgia and ideographic highlights use nominal ink bounds without moving the advances" {
+  let body =
+    #|<p:txBody><a:bodyPr wrap="none" tIns="0"/><a:p>
+    #|<a:pPr><a:lnSpc><a:spcPts val="2600"/></a:lnSpc></a:pPr>
+    #|<a:r><a:rPr sz="1520"><a:highlight><a:srgbClr val="E0E7E4"/></a:highlight><a:latin typeface="Georgia"/></a:rPr><a:t>World</a:t></a:r>
+    #|<a:r><a:rPr sz="1520"><a:highlight><a:srgbClr val="E8E3E7"/></a:highlight><a:ea typeface="Klee"/></a:rPr><a:t>水</a:t></a:r>
+    #|</a:p></p:txBody>
+  let layout = layout_presentation(
+    source_package([source_slide(source_shape(body))], [0]),
+    allow_bundled_fallbacks=true,
+  )
+  let runs = text_runs(layout.model, 0)
+  let mut index = 0
+  for op in graphic_ops(layout.model, 0) {
+    if op
+      is Path({ fill: Some(Solid(_)), segments: [Rectangle(x, y, w, h)], .. }) {
+      let run = runs[index]
+      assert_eq(x, run.x_pt)
+      assert_eq(w, run.width_pt())
+      assert_eq(y, 6.0)
+      assert_true(run.baseline_pt > 19.9 && run.baseline_pt < 20.0)
+      assert_eq(h, if index == 0 { 18.0 } else { 17.0 })
+      index += 1
+    }
+  }
+  assert_eq(index, 2)
 }

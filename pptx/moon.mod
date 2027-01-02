@@ -1,7 +1,7 @@
 // Modified for office.mbt: official module namespace and workspace integration.
 name = "moonbitlang/pptx"
 
-version = "0.4.2"
+version = "0.4.3"
 
 import {
   "moonbitlang/ooxml@0.1.7",

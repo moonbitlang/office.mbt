@@ -204,3 +204,90 @@ test "PPTX right margin narrows wrapping and alignment, with an explicit zero ov
     ("A B A", 2.0),
   ])
 }
+
+///|
+test "condensed CJK justification keeps a uniform grid across punctuation and run boundaries" {
+  let fonts = @fonts.FontRegistry::new()
+  let face = @fonts.FaceMetrics::new(
+    family="Probe",
+    units_per_em=1000,
+    ascender=800,
+    descender=-200,
+    line_gap=0,
+    advances=[600, 600],
+    cmap=Map([(0x4e2d, 1), (0xff0c, 1)]),
+  )
+  fonts.register_standard("Probe", face, standard="Helvetica") |> ignore
+  let body =
+    #|<p:txBody><a:bodyPr lIns="0" rIns="0"/><a:lstStyle>
+    #|<a:lvl1pPr algn="just"><a:defRPr sz="1000" lang="zh-CN" spc="-100"><a:ea typeface="Probe"/></a:defRPr></a:lvl1pPr>
+    #|</a:lstStyle><a:p><a:r><a:t>中，</a:t></a:r><a:r><a:t>中中中</a:t></a:r></a:p></p:txBody>
+  let runs = text_runs(layout_text_box(body, 22, fonts).model, 0)
+  guard runs is [first, second, last] else { fail("lost a tracked run") }
+  assert_eq((first.text, second.text, last.text), ("中，", "中中", "中"))
+  for
+    advance in [
+      first.advances_pt[0],
+      first.advances_pt[1],
+      second.advances_pt[0],
+    ] {
+    assert_true((advance - 17.0 / 3).abs() < 0.0001)
+  }
+  assert_true((second.x_pt + second.width_pt() - 22).abs() < 0.0001)
+  assert_eq(last.width_pt(), 6.0)
+}
+
+///|
+test "Office strike tops and nominal weights use the same grid across fallback faces" {
+  let body =
+    #|<p:txBody><a:bodyPr wrap="none"/><a:p>
+    #|<a:r><a:rPr sz="1520" strike="sngStrike"><a:ea typeface="Klee"/></a:rPr>
+    #|  <a:t>もとの水</a:t></a:r>
+    #|<a:r><a:rPr sz="1520" strike="sngStrike"><a:latin typeface="Georgia"/></a:rPr>
+    #|  <a:t>cautiverio</a:t></a:r>
+    #|<a:r><a:rPr sz="1520" u="sng"><a:uLn w="15240"/><a:latin typeface="Georgia"/></a:rPr>
+    #|  <a:t>Infinity</a:t></a:r>
+    #|</a:p></p:txBody>
+  let layout = layout_presentation(
+    source_package([source_slide(source_shape(body))], [0]),
+    allow_bundled_fallbacks=true,
+  )
+  let runs = text_runs(layout.model, 0)
+  let rules = decoration_lines(layout.model)
+  assert_eq(rules.length(), 3)
+  for i in 0..<2 {
+    let (_, _, centre, width, _) = rules[i]
+    assert_eq(width, 1.0)
+    let baseline = 3.6 + (runs[i].baseline_pt - 3.6).round()
+    assert_true((baseline - centre - 3.5).abs() < 0.001)
+  }
+  // An authored 1.2 pt rule paints on a one-point grid for Office text.
+  assert_eq(rules[2].3, 1.0)
+  let baseline = 3.6 + (runs[2].baseline_pt - 3.6).round()
+  assert_true((rules[2].2 - baseline - 1.5).abs() < 0.001)
+}
+
+///|
+test "Calibri fallback link rules keep the inset and meet at shared endpoints" {
+  let body =
+    #|<p:txBody><a:bodyPr wrap="none" tIns="0"/><a:lstStyle><a:defPPr>
+    #|<a:defRPr sz="1800" u="sng"><a:latin typeface="Calibri"/></a:defRPr>
+    #|</a:defPPr></a:lstStyle><a:p>
+    #|<a:r><a:t>Web Page</a:t></a:r>
+    #|<a:r><a:rPr><a:solidFill><a:srgbClr val="234567"/></a:solidFill></a:rPr><a:t>Link</a:t></a:r>
+    #|<a:r><a:rPr><a:uLn w="6350"/></a:rPr><a:t>Thin</a:t></a:r>
+    #|</a:p></p:txBody>
+  let layout = layout_presentation(
+    source_package([source_slide(source_shape(body))], [0]),
+    allow_bundled_fallbacks=true,
+  )
+  let runs = text_runs(layout.model, 0)
+  let lines = decoration_lines(layout.model)
+  assert_eq(lines.length(), 3)
+  assert_eq((lines[0].0, lines[0].1), (7.2, 80.2))
+  assert_eq(lines[0].1, lines[1].0)
+  assert_eq(lines[1].1, lines[2].0)
+  assert_eq(lines[0].3, 1.0)
+  assert_eq(lines[0].2 - runs[0].baseline_pt, 2.5)
+  assert_eq(lines[2].3, 0.5)
+}

@@ -1,6 +1,9 @@
 supported_targets = "native+wasm"
 
 import {
+  "moonbitlang/pagelayout/internal/bitmap",
+  "moonbitlang/pagelayout/internal/fontmatch",
+  "moonbitlang/pagelayout/internal/hatch",
   "moonbitlang/pagelayout",
   "moonbitlang/pagelayout/fonts",
   "moonbitlang/pagelayout/fontoutlines",
@@ -18,6 +21,7 @@ import {
 import {
   "moonbitlang/pagelayout",
   "moonbitlang/pagelayout/docx",
+  "moonbitlang/pagelayout/internal/testfonts",
   "moonbitlang/pagelayout/fontoutlines",
   "moonbitlang/pagelayout/fonts",
   "moonbitlang/pagelayout/paginate",

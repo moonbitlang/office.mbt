@@ -1,4 +1,9 @@
 import {
+  "moonbitlang/pagelayout/internal/bitmap",
+  "moonbitlang/pagelayout/internal/fontmatch",
+  "moonbitlang/pagelayout/internal/hatch",
+  "moonbitlang/ooxml/checksum",
+  "moonbitlang/pdflite/flate",
   "moonbitlang/pagelayout",
   "moonbitlang/pagelayout/fonts",
 }
@@ -9,3 +14,8 @@ import {
   "moonbitlang/pagelayout/paginate",
   "moonbitlang/core/string",
 } for "test"
+
+import {
+  "moonbitlang/pdflite",
+  "moonbitlang/pagelayout/internal/testfonts",
+} for "wbtest"

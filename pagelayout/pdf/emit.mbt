@@ -13,7 +13,7 @@
 // one, is embedded. Both come from that single face (`pdf_face`), so what
 // the dictionary declares and what the content stream shows agree.
 //
-// A font comes out one of four ways.
+// A font comes out one of five ways.
 //
 // A face with a TrueType program (every bundled face; a registered face
 // whose bytes carry `glyf` and `loca`) whose text stays within WinAnsi is a
@@ -29,6 +29,10 @@
 // embedded program — so this shape exists only with a program, since a
 // reader that substituted a different face would draw whatever glyphs sat
 // at those indices: mojibake, not a near miss.
+//
+// An OpenType face carrying CFF or CFF2 outlines uses a composite
+// subset even for Latin. The subset encoder supplies remapped glyph
+// codes and their corresponding widths to the text writer.
 //
 // A face without a program (a registered metrics-only sfnt) is a simple
 // TrueType font declared by name, with `/Widths` and no font file; the
@@ -101,11 +105,17 @@ fn winansi_unicode(code : Int32) -> Int32 {
 /// program when it has one (see `pdf_face`).
 priv struct PdfFace {
   spec : @pagelayout.FontSpec
+  /// Y scale for the bundled metric substitute, leaving text advances intact.
+  height_scale : Double
   metrics : @fonts.FaceMetrics
   /// The complete sfnt of the face `metrics` describes, when it has
-  /// TrueType outlines. A face without one is declared and not embedded,
-  /// and the viewer substitutes.
+  /// TrueType outlines.
   program : Bytes?
+  /// An OpenType face with compact outlines uses a different subsetter.
+  cff : Bytes?
+  /// OpenType CFF subsetting remaps glyphs to a dense set of CIDs. The
+  /// writer supplies their codes and actual widths together.
+  subset_encoder : @pdflite.PdfVerifiedFontEncoder?
   /// Whether this font is written as a Type0 composite rather than a
   /// simple TrueType font. Decided from the characters the document
   /// actually uses, not from the family — see `needs_composite`.
@@ -203,7 +213,7 @@ fn PdfFace::is_composite(self : PdfFace) -> Bool {
 }
 
 ///|
-/// A font goes composite exactly when it can draw something WinAnsi
+/// A TrueType font goes composite when it can draw something WinAnsi
 /// cannot address — a codepoint outside the encoding that this face has a
 /// glyph for. That is what CJK requires and what nothing else does: a
 /// simple font is smaller, more widely understood, and spaces text from

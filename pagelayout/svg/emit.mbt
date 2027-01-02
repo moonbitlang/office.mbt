@@ -92,6 +92,7 @@ fn emit_text(
   sb : StringBuilder,
   model : @pagelayout.PageModel,
   run : @pagelayout.GlyphRun,
+  fonts : @fonts.FontRegistry?,
   paint? : String,
   num~ : (Double) -> String = fmt_num,
 ) -> Unit {
@@ -99,10 +100,20 @@ fn emit_text(
     return
   }
   let font = model.fonts[run.font]
+  let fallback = local_fallback(font.family)
+  let supplied = fonts is Some(catalog) && catalog.is_registered(font.family)
+  let x_height = if fallback is Some("Noto Sans SC") && !supplied {
+    @fontmatch.ideograph_x_height(font, run.text)
+  } else {
+    None
+  }
   // one x per code unit, from the run's own advances (trail surrogates
   // carry advance 0 and are covered by their lead's position)
   let xs = StringBuilder()
-  let mut x = run.x_pt
+  // An absolute x starts a new SVG text chunk. Anchoring each chunk
+  // at the cell centre keeps the same grid with or without the local face.
+  let mut x = run.x_pt +
+    (if x_height is Some(_) { run.size_pt / 2 } else { 0.0 })
   let mut first = true
   let mut i = 0
   while i < run.text.length() {
@@ -122,7 +133,20 @@ fn emit_text(
   sb.write_string("\" y=\"")
   sb.write_string(num(run.baseline_pt))
   sb.write_string("\" font-family=\"")
-  sb.write_string(escape_xml(font.family))
+  sb.write_string(svg_family(font.family))
+  // A presentation can preserve the authored face for local display
+  // while laying out against its metric fallback. Glyph positions are
+  // explicit so using the installed face cannot reflow the line.
+  if fallback is Some(fallback) {
+    // The family in macOS font menus can be the localized name. Some
+    // browsers expose only its English name in the CSS font list.
+    if font.family == "簡宋" {
+      sb.write_string(", SimSong")
+    } else if !supplied && font.family.to_lower() == "klee" {
+      sb.write_string(", Klee One")
+    }
+    sb.write_string(", " + fallback)
+  }
   sb.write_string("\" font-size=\"")
   sb.write_string(num(run.size_pt))
   sb.write_string("\"")
@@ -131,6 +155,17 @@ fn emit_text(
   }
   if font.italic {
     sb.write_string(" font-style=\"italic\"")
+  }
+  // Adjust the displayed fallback without moving any origins. Keep an
+  // explicitly supplied face at its own design proportions.
+  if x_height is Some(height) {
+    sb.write_string(
+      " text-anchor=\"middle\" style=\"font-size-adjust:ex-height \{height}\"",
+    )
+  } else if fallback is Some("Carlito") &&
+    !supplied &&
+    @fontmatch.cap_height(font) is Some(height) {
+    sb.write_string(" style=\"font-size-adjust:cap-height \{height}\"")
   }
   match paint {
     Some(attributes) => sb.write_string(attributes)
@@ -197,6 +232,13 @@ fn emit_image(
   fill~ : Bool = false,
 ) -> Unit {
   guard safe_raster_image_mime(image.mime) is Some(mime) else { return }
+  let (mime, data) = if fill &&
+    mime == "image/bmp" &&
+    poster_png(image) is Some(png) {
+    ("image/png", png)
+  } else {
+    (mime, image.data)
+  }
   sb.write_string("  <image x=\"")
   sb.write_string(num(image.x_pt))
   sb.write_string("\" y=\"")
@@ -211,7 +253,7 @@ fn emit_image(
   sb.write_string("\" href=\"data:")
   sb.write_string(escape_xml(mime))
   sb.write_string(";base64,")
-  sb.write_string(base64_encode(image.data))
+  sb.write_string(base64_encode(data))
   sb.write_string("\"/>\n")
 }
 
@@ -225,6 +267,37 @@ pub fn render_page(
   model : @pagelayout.PageModel,
   page_index : Int32,
   fonts? : @fonts.FontRegistry,
+) -> String {
+  render_page_svg(model, page_index, fonts, Set([]), inline_html=false)
+}
+
+///|
+/// Render pages lazily for insertion, in order, into a single HTML document.
+/// Each registered face is embedded on its first use only. Large programs
+/// can use lossless WOFF wrapping to limit HTML size. Use render_page
+/// or render_pages instead for standalone SVG files or isolated DOM trees.
+pub fn render_inline_pages(
+  model : @pagelayout.PageModel,
+  fonts~ : @fonts.FontRegistry,
+) -> Iter[(Int32, String)] {
+  let embedded : Set[String] = Set([])
+  model.pages
+  .iter()
+  .mapi((index, _) => {
+    (
+      index,
+      render_page_svg(model, index, Some(fonts), embedded, inline_html=true),
+    )
+  })
+}
+
+///|
+fn render_page_svg(
+  model : @pagelayout.PageModel,
+  page_index : Int32,
+  fonts : @fonts.FontRegistry?,
+  embedded : Set[String],
+  inline_html~ : Bool,
 ) -> String {
   let page = model.pages[page_index]
   let sb = StringBuilder()
@@ -244,7 +317,7 @@ pub fn render_page(
     }),
   )
   if fonts is Some(fonts) {
-    emit_fonts(sb, model, page, fonts)
+    emit_fonts(sb, model, page, fonts, embedded, inline_html~)
   }
   // explicit page background keeps the golden self-describing
   sb.write_string(
@@ -257,10 +330,10 @@ pub fn render_page(
   let defs = Defs::new(id_scope="page\{page_index + 1}-")
   for item in page.items {
     match item {
-      Text(run) => emit_text(sb, model, run)
+      Text(run) => emit_text(sb, model, run, fonts)
       Rect(rect) => emit_rect(sb, rect)
       Image(image) => emit_image(sb, image)
-      Graphic(graphic) => emit_graphic(sb, model, graphic, defs)
+      Graphic(graphic) => emit_graphic(sb, model, graphic, defs, fonts)
       // non-visual; link regions and anchors belong to the PDF backend
       Link(_) | Anchor(_) => ()
     }

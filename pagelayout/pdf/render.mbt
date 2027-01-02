@@ -102,6 +102,21 @@ fn emit_run(
   page_height : Double,
 ) -> Unit {
   if face.is_composite() {
+    // A smaller full-width fallback still occupies its original em cell.
+    // TJ uses the authored advances, including tracking and justification.
+    let run = if face.metrics.family == "Noto Sans SC" &&
+      @fontmatch.ideograph_x_height(face.spec, run.text) is Some(target) &&
+      face.program is Some(sfnt) &&
+      os2_int16(sfnt, 86, version=2) is Some(height) &&
+      height > 0 {
+      let size_pt = run.size_pt *
+        target *
+        face.metrics.units_per_em.to_double() /
+        height.to_double()
+      { ..run, x_pt: run.x_pt + (run.size_pt - size_pt) / 2, size_pt, }
+    } else {
+      run
+    }
     emit_run_composite(ops, run, face, resource, page_height)
     return
   }
@@ -117,7 +132,9 @@ fn emit_run(
     ops.push(Op_BT)
     ops.push(Op_Tf(resource, run.size_pt))
     ops.push(Op_rg(r, g, b))
-    ops.push(Op_Tm({ a: 1, b: 0, c: 0, d: 1, e: x, f: baseline, }))
+    ops.push(
+      Op_Tm({ a: 1, b: 0, c: 0, d: face.height_scale, e: x, f: baseline, }),
+    )
     ops.push(show.take())
     ops.push(Op_ET)
   }
@@ -189,16 +206,41 @@ fn emit_run_composite(
   let mut i = 0
   while i < run.text.length() {
     let (codepoint, next) = codepoint_at(run.text, i)
-    // Identity-H: the code is the glyph index itself, or for a character
-    // the face lacks, its own code drawn with glyph 0 (`notdef_cids`)
-    let glyph = face.metrics.glyph_id(codepoint).unwrap_or(0)
-    let code = if glyph != 0 {
-      Some(glyph)
-    } else {
-      match face.notdef_cids.get(codepoint) {
-        Some(cid) => Some(cid)
-        None if face.notdef_text => None
-        None => Some(0)
+    // A TrueType subset retains its glyph indices. A CFF subset uses
+    // the codes returned by the writer instead of those original indices.
+    let (code, declared) = match face.subset_encoder {
+      Some(encoder) =>
+        match encoder.encode(codepoint) {
+          Some((cid, width)) => (Some(cid), width * run.size_pt)
+          None =>
+            (
+              if face.notdef_text {
+                None
+              } else {
+                Some(0)
+              },
+              face.metrics.advance_pt(0, run.size_pt),
+            )
+        }
+      None => {
+        let glyph = face.metrics.glyph_id(codepoint).unwrap_or(0)
+        let code = if glyph != 0 {
+          Some(glyph)
+        } else {
+          match face.notdef_cids.get(codepoint) {
+            Some(cid) => Some(cid)
+            None if face.notdef_text => None
+            None => Some(0)
+          }
+        }
+        (
+          code,
+          if code == Some(0) || code is None {
+            run.size_pt
+          } else {
+            face.declared_width(codepoint) * run.size_pt / 1000.0
+          },
+        )
       }
     }
     let mut advance = 0.0
@@ -206,20 +248,12 @@ fn emit_run_composite(
       advance += run.advances_pt[j]
     }
     match code {
-      Some(code) => {
-        // the width `composite_font_object` declares: `/W` for glyphs the
-        // face has and for `notdef_cids`, the 1000-unit default for .notdef
-        let declared = if code == 0 {
-          run.size_pt
-        } else {
-          face.declared_width(codepoint) * run.size_pt / 1000.0
-        }
+      Some(code) =>
         show.push(
           [(code >> 8).to_byte(), (code & 0xFF).to_byte()],
           advance - declared,
           run.size_pt,
         )
-      }
       None => {
         if !show.is_empty() {
           body.push(show.take())
@@ -235,7 +269,7 @@ fn emit_run_composite(
             ]),
           ),
         )
-        show.push([b'\x00', b'\x00'], advance - run.size_pt, run.size_pt)
+        show.push([b'\x00', b'\x00'], advance - declared, run.size_pt)
         body.push(show.take())
         body.push(Op_EMC)
       }
@@ -257,7 +291,7 @@ fn emit_run_composite(
       a: 1,
       b: 0,
       c: 0,
-      d: 1,
+      d: face.height_scale,
       e: run.x_pt,
       f: flip(page_height, run.baseline_pt),
     }),
@@ -307,7 +341,7 @@ fn emit_rect(
 fn pdf_face(spec : @pagelayout.FontSpec, options : RenderOptions) -> PdfFace {
   let fonts = options.fonts
   let family = fonts.resolve_family(spec.family)
-  let (metrics, program, standard) = match
+  let (metrics, program, cff, standard) = match
     fonts.registered_face(family, bold=spec.bold, italic=spec.italic) {
     Some(registered) => {
       // the registry admits only the names of `@fonts.standard_fonts`,
@@ -318,7 +352,8 @@ fn pdf_face(spec : @pagelayout.FontSpec, options : RenderOptions) -> PdfFace {
         }
         font
       })
-      (registered.metrics, registered.program, standard)
+      let cff = if registered.program is None { registered.sfnt } else { None }
+      (registered.metrics, registered.program, cff, standard)
     }
     None => {
       let metrics = @fonts.face(family, bold=spec.bold, italic=spec.italic)
@@ -328,13 +363,28 @@ fn pdf_face(spec : @pagelayout.FontSpec, options : RenderOptions) -> PdfFace {
         bold=metrics.bold,
         italic=metrics.italic,
       )
-      (metrics, program, None)
+      (metrics, program, None, None)
     }
+  }
+  // The CLI also registers the bundled program for offline output. Use
+  // the resolved family to recognise a substitution in either path. A
+  // program registered under the authored name keeps its own proportions.
+  let height_scale = if metrics.family == "Carlito" &&
+    @fontmatch.cap_height(spec) is Some(target) &&
+    program is Some(sfnt) &&
+    os2_int16(sfnt, 88, version=2) is Some(cap) &&
+    cap > 0 {
+    target * metrics.units_per_em.to_double() / cap.to_double()
+  } else {
+    1.0
   }
   {
     spec,
+    height_scale,
     metrics,
     program,
+    cff,
+    subset_encoder: None,
     // decided once the document's character set is known
     composite: false,
     truncate_widths: options.truncate_widths,
@@ -351,9 +401,9 @@ fn pdf_face(spec : @pagelayout.FontSpec, options : RenderOptions) -> PdfFace {
 /// Every face with a TrueType program — the bundled ones, and registered
 /// ones whose bytes carry outlines — is embedded, subset to the characters
 /// the document uses: as a simple WinAnsi font while the text stays within
-/// that encoding, as a Type0 composite font when it needs more. Any other
-/// registered face is declared by name and not embedded: a PDF standard
-/// font (`@fonts.FontRegistry::register_standard`) as a WinAnsi Type1
+/// that encoding, as a Type0 composite font when it needs more. CFF and
+/// CFF2 programs use remapped composite subsets. Other registered faces
+/// are declared by name. The renderer emits a PDF standard font (`@fonts.FontRegistry::register_standard`) as a WinAnsi Type1
 /// font the viewer draws with its own copy and widths, a face without a
 /// program as a TrueType font with `/Widths` from its metrics, drawn by
 /// whatever the viewer substitutes. Either way characters outside WinAnsi
@@ -431,6 +481,17 @@ pub fn render_pdf(
   // one PDF font object per interned IR font, shared by every page
   let font_objects : Array[Int32] = []
   for index, face in faces {
+    // Non-TrueType OpenType programs need a CIDFontType0C (or a CFF2
+    // conversion). Only subset faces used by the selected pages.
+    if face.cff is Some(sfnt) && !used_codepoints[index].is_empty() {
+      let (number, encoder) = document.embed_cid_font_subset(
+        sfnt,
+        used_codepoints[index],
+      )
+      font_objects.push(number)
+      faces[index] = { ..face, composite: true, subset_encoder: Some(encoder), }
+      continue
+    }
     font_objects.push(
       match (face.composite, face.program) {
         // needs_composite only says yes with a program to address glyphs in,
@@ -980,7 +1041,11 @@ fn collect_codepoints(
         Text(run) => collect(run)
         Graphic(graphic) =>
           for op in graphic.ops {
-            if op is (Text(run) | PaintedText(run, _)) {
+            if op
+              is (Text(run)
+              | PaintedText(run, _)
+              | ClipText(run)
+              | GlowingText(run, _, _)) {
               collect(run)
             }
           }
@@ -1077,6 +1142,10 @@ fn image_object(
         _ => return None
       }
       (document.add_object(object), 1.0, 1.0)
+    }
+    "image/bmp" | "image/x-ms-bmp" => {
+      guard @bitmap.parse(image.data) is Some(bitmap) else { return None }
+      (document.add_object(bitmap_object(bitmap)), 1.0, 1.0)
     }
     mime =>
       match pdf_image_page(mime) {
@@ -1212,6 +1281,12 @@ fn image_verdict(
         None
       } catch {
         _ => Some("JPEG this backend cannot read")
+      }
+    "image/bmp" | "image/x-ms-bmp" =>
+      if @bitmap.parse(image.data) is Some(_) {
+        None
+      } else {
+        Some("BMP this backend cannot read")
       }
     other =>
       match pdf_image_page(other) {

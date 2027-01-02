@@ -693,3 +693,34 @@ test "stop opacity distinguishes gradients and multiplies path opacity" {
   assert_true(svg.contains("fill=\"#0000ff\" fill-opacity=\"0.125\""))
   assert_true(svg.contains("stroke-opacity=\"0.1875\""))
 }
+
+///|
+test "a wide glow on a single letter keeps independent alpha and a generous filter box" {
+  let model = text_graphic(run => {
+    [Alpha(0.5, 0.75), GlowingText(run, @pagelayout.Color::rgb(0, 0, 255), 20)]
+  })
+  let svg = @svg.render_page(model, 0)
+  assert_true(svg.contains("filterUnits=\"userSpaceOnUse\""))
+  assert_true(svg.contains("flood-opacity=\"0.75\""))
+  assert_true(svg.contains("slope=\"0.5\""))
+  assert_eq(svg.split(">A</text>").to_array().length(), 2)
+  assert_true(svg.contains("in2=\"mask\"") && svg.contains("in=\"face\""))
+}
+
+///|
+test "glow spread and soft edge scale together with the effect radius" {
+  let svg = @svg.render_page(
+    text_graphic(run => {
+      let blue = @pagelayout.Color::rgb(0, 0, 255)
+      [GlowingText(run, blue, 12.5), GlowingText(run, blue, 25)]
+    }),
+    0,
+  )
+  // The first blur reaches 2.5% of full alpha at one third of
+  // the radius. Amplifying that to half coverage sets the spread.
+  assert_true(svg.contains("in=\"SourceAlpha\" stdDeviation=\"2.125\""))
+  assert_true(svg.contains("in=\"SourceAlpha\" stdDeviation=\"4.25\""))
+  assert_eq(svg.split("slope=\"20\"").to_array().length(), 3)
+  assert_true(svg.contains("in=\"spread\" stdDeviation=\"1.125\""))
+  assert_true(svg.contains("in=\"spread\" stdDeviation=\"2.25\""))
+}

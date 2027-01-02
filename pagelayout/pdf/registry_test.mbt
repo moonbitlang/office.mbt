@@ -1080,3 +1080,16 @@ test "notdef_text needs an embedded program" {
   let (shown, _) = extracted(bytes)
   inspect(shown, content="ab")
 }
+
+///|
+test "OpenType CFF embeds remapped CIDs with their own widths and ToUnicode" {
+  let fonts = @fonts.FontRegistry::new()
+  let face = fonts.register("Probe", @testfonts.probe_cff())
+  let model = family_model("Probe", "BAAB", face)
+  let data = @pdf.render_pdf(model, options=@pdf.RenderOptions::new(fonts~))
+  let raw = as_text(data)
+  assert_true(raw.contains("/FontFile3") && raw.contains("/CIDFontType0C"))
+  let (text, bytes) = extracted(data)
+  assert_eq(text, "BAAB")
+  assert_eq(bytes, "0002000100010002")
+}

@@ -54,11 +54,49 @@ fn escape_css_string(text : String) -> String {
 }
 
 ///|
+/// SVG presentation attributes parse a family as a CSS value. An unquoted
+/// numeric word (for instance a script level) invalidates the entire name.
+/// Preserve simple identifiers and quote literal families where needed.
+fn svg_family(name : String) -> String {
+  let mut start = true
+  for c in name {
+    if c == ' ' {
+      if start {
+        return "'" + escape_xml(escape_css_string(name)) + "'"
+      }
+      start = true
+      continue
+    }
+    if c.to_int() < 128 &&
+      !(c is ('a'..<='z' | 'A'..<='Z' | '_') ||
+      (!start && c is ('0'..<='9' | '-'))) {
+      return "'" + escape_xml(escape_css_string(name)) + "'"
+    }
+    start = false
+  }
+  escape_xml(name)
+}
+
+///|
+fn local_fallback(family : String) -> String? {
+  if family.to_lower() is ("calibri" | "calibri light") {
+    Some("Carlito")
+  } else if family != "Noto Sans SC" &&
+    @fonts.resolve_family(family) == "Noto Sans SC" {
+    Some("Noto Sans SC")
+  } else {
+    None
+  }
+}
+
+///|
 fn emit_fonts(
   sb : StringBuilder,
   model : @pagelayout.PageModel,
   page : @pagelayout.Page,
   fonts : @fonts.FontRegistry,
+  embedded : Set[String],
+  inline_html~ : Bool,
 ) -> Unit {
   let used : Map[Int32, Unit] = Map([])
   fn record(run : @pagelayout.GlyphRun) {
@@ -70,7 +108,10 @@ fn emit_fonts(
       Graphic(graphic) =>
         for op in graphic.ops {
           match op {
-            Text(run) | PaintedText(run, _) => record(run)
+            Text(run)
+            | PaintedText(run, _)
+            | ClipText(run)
+            | GlowingText(run, _, _) => record(run)
             _ => ()
           }
         }
@@ -80,22 +121,36 @@ fn emit_fonts(
   let faces : Map[String, @fonts.RegisteredFace] = Map([])
   for font_id, _ in used {
     let font = model.fonts[font_id]
-    guard fonts.registered_face(font.family, bold=font.bold, italic=font.italic)
+    let family = if local_fallback(font.family) is Some(_) {
+      fonts.resolve_family(font.family)
+    } else {
+      font.family
+    }
+    guard fonts.registered_face(family, bold=font.bold, italic=font.italic)
       is Some(face) &&
       face.sfnt is Some(_) else {
       continue
     }
     let key = "\{face.metrics.family}|\{face.metrics.bold}|\{face.metrics.italic}"
-    faces[key] = face
+    if embedded.insert_and_check(key) {
+      faces[key] = face
+    }
   }
   let keys = faces.keys().to_array()
   keys.sort()
   for key in keys {
     let face = faces[key]
     let program = face.sfnt.unwrap()
-    // PDF subsets intentionally omit browser-required OS/2, name and post
-    // tables. Keep the original sfnt so OpenType sanitizers accept the face.
-    let data = program
+    // Large CJK fonts can exhaust an offline HTML preview's byte budget.
+    // Compress their tables without removing browser-required metadata.
+    // Smaller programs and standalone SVGs keep the original SFNT.
+    let (mime, data) = if inline_html &&
+      program.length() >= 1024 * 1024 &&
+      web_font(program) is Some(woff) {
+      ("woff", woff)
+    } else {
+      ("otf", program)
+    }
     let family = escape_css_string(face.metrics.family)
     sb.write_string("<style>@font-face{font-family:'")
     sb.write_string(escape_xml(family))
@@ -103,7 +158,13 @@ fn emit_fonts(
     sb.write_string(if face.metrics.bold { "bold" } else { "normal" })
     sb.write_string(";font-style:")
     sb.write_string(if face.metrics.italic { "italic" } else { "normal" })
-    sb.write_string(";src:url(data:font/otf;base64,")
+    sb.write_string(";src:")
+    if face.local_name is Some(name) && name != "" {
+      sb.write_string("local('")
+      sb.write_string(escape_xml(escape_css_string(name)))
+      sb.write_string("'),")
+    }
+    sb.write_string("url(data:font/\{mime};base64,")
     sb.write_string(base64_encode(data))
     sb.write_string(")}</style>\n")
   }

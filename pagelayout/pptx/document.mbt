@@ -31,6 +31,7 @@ pub struct PresentationLayout {
   font_substitutions : Array[String]
   /// Per-slide occurrences, including repeated master artwork. These can
   /// differ from counts of distinct warnings in preview mode.
+  charts_rendered : Int32
   chart_placeholders : Int32
   images_omitted : Int32
   /// What `skip_unsupported` changed, each distinct finding once, in the order
@@ -87,12 +88,14 @@ pub impl Show for PresentationFinding with fn output(self, logger) {
 
 ///|
 priv struct PreviewCounts {
+  mut charts_rendered : Int32
   mut chart_placeholders : Int32
   mut images_omitted : Int32
 }
 
 ///|
 priv struct SlideContext {
+  slide_offset : (Double, Double)
   pkg : @opc.Package
   part : String
   fonts : PresentationFonts
@@ -104,8 +107,10 @@ priv struct SlideContext {
   font_fallbacks : Map[String, Array[String]]
   kinsoku : KinsokuSettings?
   allow_bundled_fallbacks : Bool
+  pdf_text_metrics : Bool
   font_substitutions : Map[String, Unit]
   slide : Int32
+  fields : FieldValues
   slide_part : String
   skip_unsupported : Bool
   unsupported : Map[String, PresentationFinding]
@@ -141,41 +146,85 @@ fn approximate(context : SlideContext, feature : String) -> Unit raise {
 }
 
 ///|
-/// Run one drawing step: a shape or a background. With `skip_unsupported`, a
-/// step that is unsupported or whose own source data is invalid is left out
-/// completely: its operations and the fonts it added are removed, so
-/// Save/Restore pairs stay balanced, and neither its approximations nor its
-/// font substitutions are reported. The rest of the slide still renders.
-/// Missing fonts are a document input, not a property of one shape, and
-/// still raise.
+/// Commit a drawing alternative only if the entire element was supported.
+/// In particular a partially drawn SVG must not bleed into its raster
+/// alternate, nor a rejected chart leave labels or fonts on its placeholder.
+fn draw_step(
+  context : SlideContext,
+  ops : Array[@pagelayout.GraphicOp],
+  draw : (SlideContext) -> Bool raise,
+) -> Bool raise {
+  let mark = ops.length()
+  // Font registration is append-only on the model. Supplemental faces
+  // are added to a new catalog, so we only need a separate holder here.
+  let font_mark = context.model.fonts.length()
+  let step = {
+    ..context,
+    fonts: { ..context.fonts, catalog: context.fonts.catalog, },
+    unsupported: Map([]),
+    font_substitutions: Map([]),
+    counts: { charts_rendered: 0, chart_placeholders: 0, images_omitted: 0, },
+  }
+  fn rollback() {
+    ops.truncate(mark)
+    context.model.fonts.truncate(font_mark)
+  }
+  errdefer rollback()
+  if !draw(step) {
+    rollback()
+    return false
+  }
+  context.fonts.catalog = step.fonts.catalog
+  context.fonts.cuts = step.fonts.cuts
+  for name, _ in step.font_substitutions {
+    context.font_substitutions[name] = ()
+  }
+  for name, finding in step.unsupported {
+    context.unsupported[name] = finding
+  }
+  context.counts.charts_rendered += step.counts.charts_rendered
+  context.counts.chart_placeholders += step.counts.chart_placeholders
+  context.counts.images_omitted += step.counts.images_omitted
+  true
+}
+
+///|
+fn try_artwork(
+  context : SlideContext,
+  ops : Array[@pagelayout.GraphicOp],
+  draw : (SlideContext) -> Bool raise,
+) -> Bool raise {
+  draw_step(context, ops, draw) catch {
+    Unsupported(_) | InvalidPresentation(_) => false
+    error => raise error
+  }
+}
+
+///|
+/// Skip malformed or unsupported shapes as a unit in preview. Missing
+/// fonts are document inputs, not a property of a shape, and still raise.
 fn skippable(
   context : SlideContext,
   ops : Array[@pagelayout.GraphicOp],
   draw : (SlideContext) -> Unit raise,
 ) -> Unit raise {
   guard context.skip_unsupported else { return draw(context) }
-  let mark = ops.length()
-  // `PageModel::add_font` appends, so fonts added by this step are a suffix.
-  let font_mark = context.model.fonts.length()
-  let step = { ..context, unsupported: Map([]), font_substitutions: Map([]), }
-  fn leave_out(detail : String) {
-    ops.truncate(mark)
-    context.model.fonts.truncate(font_mark)
-    record_unsupported(context, Omitted, detail)
-  }
-  draw(step) catch {
-    Unsupported(feature) => return leave_out(feature)
-    // Source-data messages do not all name their part; add it.
-    InvalidPresentation(_) as error =>
-      return leave_out("\{error} in \{context.part}")
-    error => raise error
-  }
-  for key, finding in step.unsupported {
-    context.unsupported[key] = finding
-  }
-  for key, _ in step.font_substitutions {
-    context.font_substitutions[key] = ()
-  }
+  ignore(
+    draw_step(context, ops, step => {
+      draw(step)
+      true
+    }) catch {
+      Unsupported(feature) =>
+        return record_unsupported(context, Omitted, feature)
+      InvalidPresentation(_) as error =>
+        return record_unsupported(
+          context,
+          Omitted,
+          "\{error} in \{context.part}",
+        )
+      error => raise error
+    },
+  )
 }
 
 ///|
@@ -263,6 +312,11 @@ fn emu(value : @units.Emu) -> Double {
 /// or glyphs. Use the returned catalog with `@svg.render_pages` so that the same
 /// TrueType or CFF programs are measured and embedded in the output.
 ///
+/// Use `pdf_text_metrics=true` to match PowerPoint's PDF export. It paints
+/// horizontal text at whole point sizes on a 300 dpi baseline grid after
+/// measuring line breaks, glyph advances and decoration geometry.
+/// The default retains fractional sizes for presentation and SVG output.
+///
 /// By default a recognized but unsupported feature raises `Unsupported`, so no
 /// incomplete slide is returned. Previews can pass `skip_unsupported=true`:
 /// features with a close approximation (effects, auto-fit, text decorations,
@@ -278,6 +332,7 @@ pub fn layout_presentation(
   font_fallbacks~ : Map[String, Array[String]] = {},
   allow_bundled_fallbacks~ : Bool = false,
   skip_unsupported~ : Bool = false,
+  pdf_text_metrics~ : Bool = false,
 ) -> PresentationLayout raise {
   let pkg = open_package(bytes)
   guard related(pkg, @opc.package_root, @opc.rt_office_document) is Some(main) else {
@@ -290,8 +345,12 @@ pub fn layout_presentation(
   }
   let catalog = fonts.unwrap_or(@fonts.FontRegistry::new()).clone()
   register_embedded_fonts(pkg, main, root, catalog)
-  let fonts = PresentationFonts::{ catalog, }
-  let counts = PreviewCounts::{ chart_placeholders: 0, images_omitted: 0, }
+  let fonts = PresentationFonts::new(catalog)
+  let counts = PreviewCounts::{
+    charts_rendered: 0,
+    chart_placeholders: 0,
+    images_omitted: 0,
+  }
   let model = @pagelayout.PageModel::new()
   let font_substitutions : Map[String, Unit] = Map([])
   let unsupported : Map[String, PresentationFinding] = Map([])
@@ -322,6 +381,13 @@ pub fn layout_presentation(
     12700.0
   guard width > 0 && height > 0 else {
     raise InvalidPresentation("invalid slide dimensions")
+  }
+  let fields = FieldValues::{
+    first_slide: attribute(root, "firstSlideNum")
+    .bind(@oxml.parse_signed_int)
+    .unwrap_or(1)
+    .to_int64(),
+    today: None,
   }
   for slide_index, id in ids {
     let r_id = attribute(id, "id").unwrap_or("")
@@ -396,6 +462,7 @@ pub fn layout_presentation(
         }
     }
     let context = SlideContext::{
+      slide_offset: (0, 0),
       pkg,
       part,
       fonts,
@@ -407,8 +474,10 @@ pub fn layout_presentation(
       font_fallbacks,
       kinsoku,
       allow_bundled_fallbacks,
+      pdf_text_metrics,
       font_substitutions,
       slide: slide_index + 1,
+      fields,
       slide_part: part,
       skip_unsupported,
       unsupported,
@@ -468,6 +537,7 @@ pub fn layout_presentation(
   {
     model,
     fonts: fonts.catalog,
+    charts_rendered: counts.charts_rendered,
     chart_placeholders: counts.chart_placeholders,
     images_omitted: counts.images_omitted,
     slide_parts: parts,
